@@ -1,0 +1,29 @@
+using Noa.Atlas.Abstractions.Domain;
+
+namespace Noa.Atlas.Modules.Issues.Domain;
+
+public sealed class Workflow
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public required string Key { get; set; }
+    public required string Name { get; set; }
+    public string? Description { get; set; }
+    public bool StrictTransitions { get; set; }
+    public bool IsSystem { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public List<WorkflowState> States { get; set; } = [];
+}
+
+public sealed class WorkflowState
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkflowId { get; set; }
+    public required string Name { get; set; }
+    public StateCategory Category { get; set; }
+    public string Color { get; set; } = "#6366f1";
+    public int SortOrder { get; set; }
+    public bool IsDefault { get; set; }
+
+    public Workflow? Workflow { get; set; }
+}

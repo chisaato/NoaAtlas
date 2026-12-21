@@ -8,7 +8,6 @@ builder.Services
     .AddMvc()
     .Configure((app, routes, services) =>
     {
-        // 根路径返回服务与模块状态概览，方便确认 ocmvc 与 PostgreSQL 已就绪
         routes.MapGet("/", async (HttpContext ctx) =>
         {
             var extensionManager = ctx.RequestServices.GetRequiredService<IExtensionManager>();
@@ -32,13 +31,33 @@ builder.Services
                 modules,
                 endpoints = new[]
                 {
+                    "GET    /api/me",
+                    "GET    /api/principals",
+                    "POST   /api/principals/agents",
+                    "GET/POST /api/tokens",
+                    "DELETE /api/tokens/{id}",
+                    "GET    /api/workflows",
                     "GET    /api/projects",
                     "POST   /api/projects",
-                    "GET    /api/issues?projectKey=ENG&status=Todo",
-                    "GET    /api/issues/{id}",
-                    "POST   /api/issues",
-                    "PATCH  /api/issues/{id}",
-                    "DELETE /api/issues/{id}"
+                    "PATCH  /api/projects/{id}",
+                    "GET/PUT /api/projects/{id}/acl",
+                    "DELETE /api/projects/{id}/acl/{principalId}",
+                    "GET    /api/tasks?jql=...&projectId=...&cycleId=...",
+                    "GET    /api/tasks/{idOrKey}",
+                    "POST   /api/tasks",
+                    "PATCH  /api/tasks/{idOrKey}",
+                    "DELETE /api/tasks/{idOrKey}",
+                    "POST   /api/tasks/{idOrKey}/activities",
+                    "POST/DELETE /api/tasks/{idOrKey}/links",
+                    "POST/DELETE /api/tasks/{idOrKey}/projects/{projectId}",
+                    "GET/POST /api/cycles",
+                    "POST   /api/cycles/{cycleId}/tasks",
+                    "DELETE /api/cycles/{cycleId}/tasks/{idOrKey}",
+                    "GET/POST /api/views",
+                    "DELETE /api/views/{id}",
+                    "GET    /api/starmap",
+                    "POST   /api/jql/validate",
+                    "POST   /api/mcp"
                 }
             });
         });

@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Noa.Atlas.Abstractions/Noa.Atlas.Abstractions.csproj" />
     <Project Path="src/Noa.Atlas.Modules.Issues/Noa.Atlas.Modules.Issues.csproj" />
     <Project Path="src/Noa.Atlas.Web/Noa.Atlas.Web.csproj" />
   </Folder>

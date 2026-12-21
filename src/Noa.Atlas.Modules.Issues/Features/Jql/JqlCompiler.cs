@@ -1,0 +1,631 @@
+using System.Linq.Expressions;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Noa.Atlas.Abstractions.Domain;
+using Noa.Atlas.Modules.Issues.Data;
+using Noa.Atlas.Modules.Issues.Domain;
+
+namespace Noa.Atlas.Modules.Issues.Features.Jql;
+
+public sealed partial class JqlCompiler(IssuesDbContext db)
+{
+    public static readonly string[] SupportedFields =
+    [
+        "project", "key", "number", "title", "text", "status", "category",
+        "resolution", "priority", "assignee", "creator", "cycle", "parent",
+        "isImplicit", "created", "updated", "closed"
+    ];
+
+    public async Task<Expression<Func<TaskItem, bool>>> CompileAsync(
+        string? jql,
+        Guid currentPrincipalId,
+        CancellationToken ct = default)
+    {
+        var ast = JqlParser.Parse(jql);
+        if (ast is null)
+        {
+            return _ => true;
+        }
+
+        var param = Expression.Parameter(typeof(TaskItem), "t");
+        var body = await BuildExprAsync(ast, param, currentPrincipalId, ct);
+        return Expression.Lambda<Func<TaskItem, bool>>(body, param);
+    }
+
+    private async Task<Expression> BuildExprAsync(
+        JqlExpr node,
+        ParameterExpression param,
+        Guid currentPrincipalId,
+        CancellationToken ct)
+    {
+        switch (node)
+        {
+            case JqlOrExpr orExpr:
+                return Expression.OrElse(
+                    await BuildExprAsync(orExpr.Left, param, currentPrincipalId, ct),
+                    await BuildExprAsync(orExpr.Right, param, currentPrincipalId, ct));
+
+            case JqlAndExpr andExpr:
+                return Expression.AndAlso(
+                    await BuildExprAsync(andExpr.Left, param, currentPrincipalId, ct),
+                    await BuildExprAsync(andExpr.Right, param, currentPrincipalId, ct));
+
+            case JqlNotExpr notExpr:
+                return Expression.Not(await BuildExprAsync(notExpr.Inner, param, currentPrincipalId, ct));
+
+            case JqlFunctionPredicateExpr fn:
+                return await CompileFunctionPredicateAsync(fn, param, ct);
+
+            case JqlIsEmptyExpr emptyExpr:
+                return CompileIsEmpty(emptyExpr, param);
+
+            case JqlInExpr inExpr:
+                return await CompileInAsync(inExpr, param, currentPrincipalId, ct);
+
+            case JqlCompareExpr cmpExpr:
+                return await CompileCompareAsync(cmpExpr, param, currentPrincipalId, ct);
+
+            default:
+                throw new InvalidOperationException("未知的 JQL AST 节点。");
+        }
+    }
+
+    private async Task<Expression> CompileFunctionPredicateAsync(
+        JqlFunctionPredicateExpr fn,
+        ParameterExpression param,
+        CancellationToken ct)
+    {
+        var name = fn.Name.ToLowerInvariant();
+        switch (name)
+        {
+            case "isready":
+            {
+                var blockedTaskIds = await db.TaskLinks
+                    .AsNoTracking()
+                    .Where(l => l.LinkType == TaskLinkType.Blocks &&
+                                l.SourceTask!.State!.Category != StateCategory.Closed)
+                    .Select(l => l.TargetTaskId)
+                    .Distinct()
+                    .ToListAsync(ct);
+
+                Expression<Func<TaskItem, bool>> pred = t =>
+                    t.State!.Category != StateCategory.Closed &&
+                    !blockedTaskIds.Contains(t.Id);
+                return Rebind(pred, param);
+            }
+
+            case "insubtree":
+            {
+                if (fn.Args.Count != 1)
+                {
+                    throw new JqlParseException("inSubtree(projectKey) 需要 1 个参数", fn.Line, fn.Column);
+                }
+                var key = fn.Args[0].Trim().ToUpperInvariant();
+                var rootPath = await db.Projects
+                    .AsNoTracking()
+                    .Where(p => p.KeyPrefix == key || p.Name.ToUpper() == key)
+                    .Select(p => p.Path.ToString())
+                    .FirstOrDefaultAsync(ct);
+
+                if (rootPath is null)
+                {
+                    return Expression.Constant(false);
+                }
+
+                var allProjects = await db.Projects
+                    .AsNoTracking()
+                    .Select(p => new { p.Id, Path = p.Path.ToString() })
+                    .ToListAsync(ct);
+
+                var subtreeIds = allProjects
+                    .Where(p => p.Path == rootPath || p.Path.StartsWith(rootPath + ".", StringComparison.Ordinal))
+                    .Select(p => p.Id)
+                    .ToHashSet();
+
+                Expression<Func<TaskItem, bool>> pred = t =>
+                    subtreeIds.Contains(t.ProjectId) ||
+                    t.ProjectLinks.Any(pl => subtreeIds.Contains(pl.ProjectId));
+                return Rebind(pred, param);
+            }
+
+            case "linkedissues":
+            {
+                if (fn.Args.Count is < 1 or > 2)
+                {
+                    throw new JqlParseException("linkedIssues(idOrKey, [linkType]) 需要 1 或 2 个参数", fn.Line, fn.Column);
+                }
+
+                var targetArg = fn.Args[0].Trim().TrimStart('#');
+                Guid? seedId = null;
+                if (Guid.TryParse(targetArg, out var g))
+                {
+                    seedId = g;
+                }
+                else if (long.TryParse(targetArg, out var num))
+                {
+                    seedId = await db.Tasks.AsNoTracking().Where(t => t.Number == num).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct);
+                }
+                else
+                {
+                    var upper = targetArg.ToUpperInvariant();
+                    seedId = await db.Tasks.AsNoTracking().Where(t => t.ShortKey == upper).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct)
+                        ?? await db.TaskKeyAliases.AsNoTracking().Where(a => a.OldKey == upper).Select(a => (Guid?)a.TaskId).FirstOrDefaultAsync(ct);
+                }
+
+                if (!seedId.HasValue)
+                {
+                    return Expression.Constant(false);
+                }
+
+                TaskLinkType? linkTypeFilter = null;
+                if (fn.Args.Count == 2 && Enum.TryParse<TaskLinkType>(fn.Args[1].Replace("_", ""), true, out var lt))
+                {
+                    linkTypeFilter = lt;
+                }
+
+                var linkQuery = db.TaskLinks.AsNoTracking()
+                    .Where(l => l.SourceTaskId == seedId.Value || l.TargetTaskId == seedId.Value);
+
+                if (linkTypeFilter.HasValue)
+                {
+                    linkQuery = linkQuery.Where(l => l.LinkType == linkTypeFilter.Value);
+                }
+
+                var relatedIds = (await linkQuery
+                    .Select(l => l.SourceTaskId == seedId.Value ? l.TargetTaskId : l.SourceTaskId)
+                    .Distinct()
+                    .ToListAsync(ct)).ToHashSet();
+
+                Expression<Func<TaskItem, bool>> pred = t => relatedIds.Contains(t.Id);
+                return Rebind(pred, param);
+            }
+
+            default:
+                throw new JqlParseException($"未知的谓词函数 '{fn.Name}()'", fn.Line, fn.Column);
+        }
+    }
+
+    private static Expression CompileIsEmpty(JqlIsEmptyExpr expr, ParameterExpression param)
+    {
+        var field = expr.Field.ToLowerInvariant();
+        Expression<Func<TaskItem, bool>> pred = field switch
+        {
+            "assignee" => t => t.AssigneePrincipalId == null,
+            "parent" => t => t.ParentTaskId == null,
+            "description" or "text" => t => t.DescriptionMd == null || t.DescriptionMd == "",
+            "key" => t => t.ShortKey == null,
+            "cycle" => t => !t.CycleLinks.Any(),
+            "closed" => t => t.ClosedAt == null,
+            _ => throw new JqlParseException(
+                $"字段 '{expr.Field}' 不支持 IS EMPTY；可用字段：{string.Join(", ", SupportedFields)}",
+                expr.Line, expr.Column)
+        };
+
+        var bound = Rebind(pred, param);
+        return expr.Negated ? Expression.Not(bound) : bound;
+    }
+
+    private async Task<Expression> CompileInAsync(
+        JqlInExpr expr,
+        ParameterExpression param,
+        Guid currentPrincipalId,
+        CancellationToken ct)
+    {
+        if (expr.Values.Count == 0)
+        {
+            return Expression.Constant(expr.Negated);
+        }
+
+        Expression? combined = null;
+        foreach (var val in expr.Values)
+        {
+            var eq = await CompileCompareAsync(
+                new JqlCompareExpr(expr.Field, "=", val, expr.Line, expr.Column),
+                param,
+                currentPrincipalId,
+                ct);
+            combined = combined is null ? eq : Expression.OrElse(combined, eq);
+        }
+
+        return expr.Negated ? Expression.Not(combined!) : combined!;
+    }
+
+    private async Task<Expression> CompileCompareAsync(
+        JqlCompareExpr expr,
+        ParameterExpression param,
+        Guid currentPrincipalId,
+        CancellationToken ct)
+    {
+        var field = expr.Field.ToLowerInvariant();
+        var op = expr.Operator;
+
+        if (op == "!=")
+        {
+            var eq = await CompileCompareAsync(expr with { Operator = "=" }, param, currentPrincipalId, ct);
+            return Expression.Not(eq);
+        }
+
+        switch (field)
+        {
+            case "project":
+            {
+                var raw = ExpectString(expr.Value, expr);
+                Guid? projectId = Guid.TryParse(raw, out var gid) ? gid : null;
+                var upper = raw.ToUpperInvariant();
+                if (!projectId.HasValue)
+                {
+                    projectId = await db.Projects
+                        .AsNoTracking()
+                        .Where(p => p.KeyPrefix == upper || p.Name.ToUpper() == upper)
+                        .Select(p => (Guid?)p.Id)
+                        .FirstOrDefaultAsync(ct);
+                }
+
+                if (!projectId.HasValue)
+                {
+                    return Expression.Constant(false);
+                }
+
+                var pid = projectId.Value;
+                Expression<Func<TaskItem, bool>> pred = t =>
+                    t.ProjectId == pid || t.ProjectLinks.Any(pl => pl.ProjectId == pid);
+                return Rebind(pred, param);
+            }
+
+            case "key":
+            {
+                var raw = ExpectString(expr.Value, expr).ToUpperInvariant();
+                if (op == "~")
+                {
+                    Expression<Func<TaskItem, bool>> pred = t => t.ShortKey != null && t.ShortKey.Contains(raw);
+                    return Rebind(pred, param);
+                }
+                Expression<Func<TaskItem, bool>> exact = t =>
+                    t.ShortKey == raw || t.KeyAliases.Any(a => a.OldKey == raw);
+                return Rebind(exact, param);
+            }
+
+            case "number":
+            {
+                var raw = ExpectString(expr.Value, expr).TrimStart('#');
+                if (!long.TryParse(raw, out var num))
+                {
+                    throw new JqlParseException($"number 期望整数，实际为 '{raw}'", expr.Line, expr.Column);
+                }
+                return CompareNumeric(t => t.Number, num, op, param, expr);
+            }
+
+            case "title":
+            {
+                var raw = ExpectString(expr.Value, expr);
+                Expression<Func<TaskItem, bool>> pred = op == "~"
+                    ? t => EF.Functions.ILike(t.Title, $"%{raw}%")
+                    : t => t.Title == raw;
+                return Rebind(pred, param);
+            }
+
+            case "text":
+            {
+                var raw = ExpectString(expr.Value, expr);
+                Expression<Func<TaskItem, bool>> pred = t =>
+                    EF.Functions.ILike(t.Title, $"%{raw}%") ||
+                    (t.DescriptionMd != null && EF.Functions.ILike(t.DescriptionMd, $"%{raw}%")) ||
+                    (t.ShortKey != null && EF.Functions.ILike(t.ShortKey, $"%{raw}%"));
+                return Rebind(pred, param);
+            }
+
+            case "status":
+            {
+                var raw = ExpectString(expr.Value, expr).ToLowerInvariant();
+                Expression<Func<TaskItem, bool>> pred = t => t.State!.Name.ToLower() == raw;
+                return Rebind(pred, param);
+            }
+
+            case "category":
+            {
+                var cat = ParseEnum<StateCategory>(ExpectString(expr.Value, expr), expr);
+                Expression<Func<TaskItem, bool>> pred = t => t.State!.Category == cat;
+                return Rebind(pred, param);
+            }
+
+            case "resolution":
+            {
+                var res = ParseEnum<TaskResolution>(ExpectString(expr.Value, expr), expr);
+                Expression<Func<TaskItem, bool>> pred = t => t.Resolution == res;
+                return Rebind(pred, param);
+            }
+
+            case "priority":
+            {
+                var prio = ParseEnum<TaskPriority>(ExpectString(expr.Value, expr), expr);
+                return op switch
+                {
+                    "=" => Rebind<TaskItem>(t => t.Priority == prio, param),
+                    ">" => Rebind<TaskItem>(t => t.Priority > prio, param),
+                    ">=" => Rebind<TaskItem>(t => t.Priority >= prio, param),
+                    "<" => Rebind<TaskItem>(t => t.Priority < prio, param),
+                    "<=" => Rebind<TaskItem>(t => t.Priority <= prio, param),
+                    _ => throw new JqlParseException($"priority 不支持操作符 '{op}'", expr.Line, expr.Column)
+                };
+            }
+
+            case "assignee":
+            case "creator":
+            {
+                var ids = await ResolvePrincipalIdsAsync(expr.Value, currentPrincipalId, expr, ct);
+                Expression<Func<TaskItem, bool>> pred = field == "assignee"
+                    ? t => t.AssigneePrincipalId.HasValue && ids.Contains(t.AssigneePrincipalId.Value)
+                    : t => ids.Contains(t.CreatorPrincipalId);
+                return Rebind(pred, param);
+            }
+
+            case "cycle":
+            {
+                var cycleIds = await ResolveCycleIdsAsync(expr.Value, expr, ct);
+                Expression<Func<TaskItem, bool>> pred = t => t.CycleLinks.Any(cl => cycleIds.Contains(cl.CycleId));
+                return Rebind(pred, param);
+            }
+
+            case "parent":
+            {
+                var raw = ExpectString(expr.Value, expr).TrimStart('#').ToUpperInvariant();
+                if (Guid.TryParse(raw, out var pid))
+                {
+                    return Rebind<TaskItem>(t => t.ParentTaskId == pid, param);
+                }
+                if (long.TryParse(raw, out var pnum))
+                {
+                    return Rebind<TaskItem>(t => t.ParentTask != null && t.ParentTask.Number == pnum, param);
+                }
+                return Rebind<TaskItem>(t => t.ParentTask != null && t.ParentTask.ShortKey == raw, param);
+            }
+
+            case "isimplicit":
+            {
+                var raw = ExpectString(expr.Value, expr);
+                if (!bool.TryParse(raw, out var flag))
+                {
+                    throw new JqlParseException("isImplicit 期望 true 或 false", expr.Line, expr.Column);
+                }
+                return Rebind<TaskItem>(t => t.Project!.IsImplicit == flag, param);
+            }
+
+            case "created":
+            case "updated":
+            case "closed":
+            {
+                var dt = ResolveDateTime(expr.Value, expr);
+                Expression<Func<TaskItem, DateTimeOffset>> selector = field switch
+                {
+                    "created" => t => t.CreatedAt,
+                    "updated" => t => t.UpdatedAt,
+                    _ => t => t.ClosedAt ?? DateTimeOffset.MinValue
+                };
+                var prop = Rebind(selector, param);
+                var constant = Expression.Constant(dt, typeof(DateTimeOffset));
+                return op switch
+                {
+                    "=" => Expression.Equal(prop, constant),
+                    ">" => Expression.GreaterThan(prop, constant),
+                    ">=" => Expression.GreaterThanOrEqual(prop, constant),
+                    "<" => Expression.LessThan(prop, constant),
+                    "<=" => Expression.LessThanOrEqual(prop, constant),
+                    _ => throw new JqlParseException($"日期字段不支持操作符 '{op}'", expr.Line, expr.Column)
+                };
+            }
+
+            default:
+                throw new JqlParseException(
+                    $"未知字段 '{expr.Field}'；支持字段：{string.Join(", ", SupportedFields)}",
+                    expr.Line, expr.Column);
+        }
+    }
+
+    private async Task<HashSet<Guid>> ResolvePrincipalIdsAsync(
+        JqlValue value,
+        Guid currentPrincipalId,
+        JqlCompareExpr expr,
+        CancellationToken ct)
+    {
+        if (value is JqlFunctionValue fn)
+        {
+            switch (fn.Name.ToLowerInvariant())
+            {
+                case "currentuser":
+                    return [currentPrincipalId];
+                case "membersof":
+                    if (fn.Args.Count != 1)
+                    {
+                        throw new JqlParseException("membersOf(groupName) 需要 1 个参数", fn.Line, fn.Column);
+                    }
+                    var groupName = fn.Args[0].ToLowerInvariant();
+                    var memberIds = await db.GroupMembers
+                        .AsNoTracking()
+                        .Where(gm => gm.Group!.Name.ToLower() == groupName)
+                        .Select(gm => gm.MemberId)
+                        .ToListAsync(ct);
+                    return memberIds.ToHashSet();
+                default:
+                    throw new JqlParseException($"人员字段不支持函数 '{fn.Name}()'", fn.Line, fn.Column);
+            }
+        }
+
+        var raw = ((JqlLiteralValue)value).Raw;
+        if (Guid.TryParse(raw, out var id))
+        {
+            return [id];
+        }
+
+        var lower = raw.ToLowerInvariant();
+        var matched = await db.Principals
+            .AsNoTracking()
+            .Where(p => p.DisplayName.ToLower() == lower ||
+                        (p.UserProfile != null && p.UserProfile.Username == lower))
+            .Select(p => p.Id)
+            .ToListAsync(ct);
+
+        _ = expr;
+        return matched.ToHashSet();
+    }
+
+    private async Task<HashSet<Guid>> ResolveCycleIdsAsync(
+        JqlValue value,
+        JqlCompareExpr expr,
+        CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (value is JqlFunctionValue fn)
+        {
+            return fn.Name.ToLowerInvariant() switch
+            {
+                "currentcycle" or "opensprints" => (await db.Cycles
+                    .AsNoTracking()
+                    .Where(c => c.IsActive)
+                    .Select(c => c.Id)
+                    .ToListAsync(ct)).ToHashSet(),
+                "futuresprints" => (await db.Cycles
+                    .AsNoTracking()
+                    .Where(c => c.StartsAt.HasValue && c.StartsAt.Value > now)
+                    .Select(c => c.Id)
+                    .ToListAsync(ct)).ToHashSet(),
+                "closedsprints" => (await db.Cycles
+                    .AsNoTracking()
+                    .Where(c => !c.IsActive || (c.EndsAt.HasValue && c.EndsAt.Value < now))
+                    .Select(c => c.Id)
+                    .ToListAsync(ct)).ToHashSet(),
+                _ => throw new JqlParseException($"cycle 字段不支持函数 '{fn.Name}()'", fn.Line, fn.Column)
+            };
+        }
+
+        var raw = ((JqlLiteralValue)value).Raw;
+        if (Guid.TryParse(raw, out var cid))
+        {
+            return [cid];
+        }
+
+        var lower = raw.ToLowerInvariant();
+        var matched = await db.Cycles
+            .AsNoTracking()
+            .Where(c => c.Name.ToLower() == lower)
+            .Select(c => c.Id)
+            .ToListAsync(ct);
+
+        _ = expr;
+        return matched.ToHashSet();
+    }
+
+    private static DateTimeOffset ResolveDateTime(JqlValue value, JqlCompareExpr expr)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (value is JqlFunctionValue fn)
+        {
+            var anchor = fn.Name.ToLowerInvariant() switch
+            {
+                "now" => now,
+                "startofday" => new DateTimeOffset(now.Year, now.Month, now.Day, 0, 0, 0, TimeSpan.Zero),
+                "endofday" => new DateTimeOffset(now.Year, now.Month, now.Day, 23, 59, 59, TimeSpan.Zero),
+                "startofweek" => StartOfWeek(now),
+                "endofweek" => StartOfWeek(now).AddDays(7).AddSeconds(-1),
+                "startofmonth" => new DateTimeOffset(now.Year, now.Month, 1, 0, 0, 0, TimeSpan.Zero),
+                _ => throw new JqlParseException($"不支持的时间函数 '{fn.Name}()'", fn.Line, fn.Column)
+            };
+
+            if (fn.Args.Count > 0)
+            {
+                anchor = ApplyOffset(anchor, fn.Args[0], fn.Line, fn.Column);
+            }
+            return anchor;
+        }
+
+        var raw = ((JqlLiteralValue)value).Raw;
+        if (DateTimeOffset.TryParse(raw, out var parsed))
+        {
+            return parsed.ToUniversalTime();
+        }
+
+        if (OffsetRegex().IsMatch(raw))
+        {
+            return ApplyOffset(now, raw, expr.Line, expr.Column);
+        }
+
+        throw new JqlParseException($"无法解析时间值 '{raw}'", expr.Line, expr.Column);
+    }
+
+    private static DateTimeOffset StartOfWeek(DateTimeOffset dt)
+    {
+        var diff = (7 + (dt.DayOfWeek - DayOfWeek.Monday)) % 7;
+        var monday = dt.AddDays(-diff);
+        return new DateTimeOffset(monday.Year, monday.Month, monday.Day, 0, 0, 0, TimeSpan.Zero);
+    }
+
+    private static DateTimeOffset ApplyOffset(DateTimeOffset anchor, string offsetStr, int line, int col)
+    {
+        var m = OffsetRegex().Match(offsetStr.Trim());
+        if (!m.Success)
+        {
+            throw new JqlParseException($"非法时间偏移 '{offsetStr}'，示例: -7d, +2w, -4h", line, col);
+        }
+
+        var amount = int.Parse(m.Groups[1].Value);
+        var unit = m.Groups[2].Value.ToLowerInvariant();
+        return unit switch
+        {
+            "m" => anchor.AddMinutes(amount),
+            "h" => anchor.AddHours(amount),
+            "d" => anchor.AddDays(amount),
+            "w" => anchor.AddDays(amount * 7),
+            _ => anchor
+        };
+    }
+
+    private static string ExpectString(JqlValue value, JqlCompareExpr expr) => value switch
+    {
+        JqlLiteralValue lit => lit.Raw,
+        _ => throw new JqlParseException($"字段 '{expr.Field}' 不支持函数值", expr.Line, expr.Column)
+    };
+
+    private static TEnum ParseEnum<TEnum>(string raw, JqlCompareExpr expr) where TEnum : struct, Enum
+    {
+        if (Enum.TryParse<TEnum>(raw, ignoreCase: true, out var val))
+        {
+            return val;
+        }
+        throw new JqlParseException(
+            $"'{raw}' 不是合法的 {typeof(TEnum).Name} 值（可选：{string.Join(", ", Enum.GetNames<TEnum>())}）",
+            expr.Line, expr.Column);
+    }
+
+    private static Expression CompareNumeric<TProp>(
+        Expression<Func<TaskItem, TProp>> selector,
+        TProp value,
+        string op,
+        ParameterExpression param,
+        JqlCompareExpr expr)
+    {
+        var left = Rebind(selector, param);
+        var right = Expression.Constant(value, typeof(TProp));
+        return op switch
+        {
+            "=" => Expression.Equal(left, right),
+            ">" => Expression.GreaterThan(left, right),
+            ">=" => Expression.GreaterThanOrEqual(left, right),
+            "<" => Expression.LessThan(left, right),
+            "<=" => Expression.LessThanOrEqual(left, right),
+            _ => throw new JqlParseException($"数值字段不支持操作符 '{op}'", expr.Line, expr.Column)
+        };
+    }
+
+    private static Expression Rebind<T>(Expression<Func<T, bool>> expr, ParameterExpression target) =>
+        new ParameterReplacer(expr.Parameters[0], target).Visit(expr.Body);
+
+    private static Expression Rebind<T, TProp>(Expression<Func<T, TProp>> expr, ParameterExpression target) =>
+        new ParameterReplacer(expr.Parameters[0], target).Visit(expr.Body);
+
+    private sealed class ParameterReplacer(ParameterExpression source, ParameterExpression target) : ExpressionVisitor
+    {
+        protected override Expression VisitParameter(ParameterExpression node) => node == source ? target : base.VisitParameter(node);
+    }
+
+    [GeneratedRegex(@"^([+-]?\d+)([mhdw])$", RegexOptions.IgnoreCase)]
+    private static partial Regex OffsetRegex();
+}

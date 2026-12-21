@@ -1,0 +1,448 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Noa.Atlas.Abstractions.Domain;
+using Noa.Atlas.Modules.Issues.Data;
+using Noa.Atlas.Modules.Issues.Domain;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.Workflows;
+
+namespace Noa.Atlas.Modules.Issues.Features.Projects;
+
+[ApiController]
+[Route("api/projects")]
+public sealed class ProjectsController(
+    IssuesDbContext db,
+    ICurrentPrincipalAccessor principalAccessor,
+    ProjectAccessService accessService,
+    ProjectsService projectsService,
+    WorkflowService workflowService) : ControllerBase
+{
+    public sealed record CreateProjectRequest(
+        string Name,
+        string? KeyPrefix,
+        string? Description,
+        Guid? ParentId,
+        Guid? WorkflowId,
+        bool IsImplicit = false,
+        ProjectVisibility Visibility = ProjectVisibility.Private);
+
+    public sealed record UpdateProjectRequest(
+        string? Name,
+        string? Description,
+        string? KeyPrefix,
+        bool ClearKeyPrefix = false,
+        bool? IsImplicit = null,
+        ProjectVisibility? Visibility = null,
+        Guid? WorkflowId = null);
+
+    public sealed record UpsertAclRequest(Guid PrincipalId, AclRole Role);
+
+    [HttpGet]
+    public async Task<IActionResult> List(CancellationToken ct)
+    {
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        var accessibleIds = await accessService.GetAccessibleProjectIdsAsync(current.PrincipalId, AclRole.Viewer, ct);
+
+        var projects = await db.Projects
+            .AsNoTracking()
+            .Where(p => accessibleIds.Contains(p.Id))
+            .OrderBy(p => p.IsImplicit ? 0 : 1)
+            .ThenBy(p => p.Path)
+            .ThenBy(p => p.CreatedAt)
+            .Select(p => new
+            {
+                p.Id,
+                p.ParentId,
+                Path = p.Path.ToString(),
+                p.Name,
+                p.Description,
+                p.KeyPrefix,
+                p.SeqCounter,
+                p.WorkflowId,
+                p.IsImplicit,
+                p.Visibility,
+                p.OwnerPrincipalId,
+                p.CreatedAt,
+                OwnedTaskCount = p.OwnedTasks.Count,
+                MountedTaskCount = p.MountedTasks.Count
+            })
+            .ToListAsync(ct);
+
+        var result = new List<object>(projects.Count);
+        foreach (var p in projects)
+        {
+            var effectiveNs = await projectsService.ResolveNamespaceAsync(p.Id, ct);
+            var wf = await workflowService.ResolveProjectWorkflowAsync(p.Id, ct);
+            result.Add(new
+            {
+                p.Id,
+                p.ParentId,
+                p.Path,
+                p.Name,
+                p.Description,
+                p.KeyPrefix,
+                EffectivePrefix = effectiveNs.KeyPrefix,
+                NamespaceProjectId = effectiveNs.NamespaceProjectId,
+                p.SeqCounter,
+                p.WorkflowId,
+                EffectiveWorkflow = new
+                {
+                    wf.Id,
+                    wf.Key,
+                    wf.Name,
+                    wf.StrictTransitions,
+                    States = wf.States.OrderBy(s => s.SortOrder).Select(s => new
+                    {
+                        s.Id,
+                        s.Name,
+                        s.Category,
+                        s.Color,
+                        s.SortOrder,
+                        s.IsDefault
+                    })
+                },
+                p.IsImplicit,
+                p.Visibility,
+                p.OwnerPrincipalId,
+                TaskCount = p.OwnedTaskCount + p.MountedTaskCount,
+                p.CreatedAt
+            });
+        }
+
+        return Ok(result);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Create([FromBody] CreateProjectRequest req, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(req.Name))
+        {
+            return BadRequest(new { error = "项目名称不能为空。" });
+        }
+
+        var current = await principalAccessor.GetCurrentAsync(ct);
+
+        string? parentPath = null;
+        if (req.ParentId.HasValue)
+        {
+            var canAccessParent = await accessService.HasProjectAccessAsync(
+                current.PrincipalId, req.ParentId.Value, AclRole.Member, ct);
+            if (!canAccessParent)
+            {
+                return Forbid();
+            }
+
+            var parent = await db.Projects
+                .AsNoTracking()
+                .Where(p => p.Id == req.ParentId.Value)
+                .Select(p => new { p.Id, Path = p.Path.ToString() })
+                .FirstOrDefaultAsync(ct);
+
+            if (parent is null)
+            {
+                return NotFound(new { error = "未找到指定的父级项目。" });
+            }
+
+            parentPath = parent.Path;
+        }
+
+        string? normalizedPrefix = null;
+        if (!string.IsNullOrWhiteSpace(req.KeyPrefix))
+        {
+            normalizedPrefix = req.KeyPrefix.Trim().ToUpperInvariant();
+            if (await db.Projects.AnyAsync(p => p.KeyPrefix == normalizedPrefix, ct))
+            {
+                return Conflict(new { error = $"项目前缀 '{normalizedPrefix}' 已被占用。" });
+            }
+        }
+
+        Guid? workflowId = req.WorkflowId;
+        if (!workflowId.HasValue && !req.ParentId.HasValue)
+        {
+            workflowId = await projectsService.ResolveDefaultWorkflowIdAsync(
+                req.IsImplicit ? "todo" : "simple", ct);
+        }
+
+        var projectId = Guid.CreateVersion7();
+        var pathStr = ProjectsService.BuildPathString(parentPath, projectId);
+
+        var project = new Project
+        {
+            Id = projectId,
+            ParentId = req.ParentId,
+            Path = new LTree(pathStr),
+            Name = req.Name.Trim(),
+            Description = req.Description?.Trim(),
+            KeyPrefix = normalizedPrefix,
+            WorkflowId = workflowId,
+            IsImplicit = req.IsImplicit,
+            Visibility = req.Visibility,
+            OwnerPrincipalId = current.PrincipalId
+        };
+
+        db.Projects.Add(project);
+        await db.SaveChangesAsync(ct);
+
+        return Created($"/api/projects/{project.Id}", await BuildProjectItemAsync(project.Id, ct));
+    }
+
+    [HttpPatch("{id:guid}")]
+    public async Task<IActionResult> Update(Guid id, [FromBody] UpdateProjectRequest req, CancellationToken ct)
+    {
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
+        {
+            return Forbid();
+        }
+
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null)
+        {
+            return NotFound();
+        }
+
+        if (!string.IsNullOrWhiteSpace(req.Name))
+        {
+            project.Name = req.Name.Trim();
+        }
+
+        if (req.Description is not null)
+        {
+            project.Description = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim();
+        }
+
+        if (req.IsImplicit.HasValue)
+        {
+            project.IsImplicit = req.IsImplicit.Value;
+        }
+
+        if (req.Visibility.HasValue)
+        {
+            project.Visibility = req.Visibility.Value;
+        }
+
+        if (req.WorkflowId.HasValue)
+        {
+            if (!await db.Workflows.AnyAsync(w => w.Id == req.WorkflowId.Value, ct))
+            {
+                return BadRequest(new { error = "指定的工作流方案不存在。" });
+            }
+            project.WorkflowId = req.WorkflowId.Value;
+        }
+
+        if (req.ClearKeyPrefix)
+        {
+            if (!string.IsNullOrWhiteSpace(project.KeyPrefix))
+            {
+                // 清除前缀时同样将本命名空间下既有任务的旧短 ID 写入历史别名表，保证原链接不 404
+                var existingTasks = await db.Tasks
+                    .Where(t => t.NamespaceProjectId == id && t.ShortKey != null)
+                    .ToListAsync(ct);
+
+                foreach (var task in existingTasks)
+                {
+                    var oldKey = task.ShortKey!;
+                    if (!await db.TaskKeyAliases.AnyAsync(a => a.OldKey == oldKey, ct))
+                    {
+                        db.TaskKeyAliases.Add(new TaskKeyAlias { OldKey = oldKey, TaskId = task.Id });
+                    }
+
+                    task.ShortKey = null;
+                }
+            }
+
+            project.KeyPrefix = null;
+        }
+        else if (!string.IsNullOrWhiteSpace(req.KeyPrefix))
+        {
+            var newPrefix = req.KeyPrefix.Trim().ToUpperInvariant();
+            if (!string.Equals(project.KeyPrefix, newPrefix, StringComparison.Ordinal))
+            {
+                if (await db.Projects.AnyAsync(p => p.KeyPrefix == newPrefix && p.Id != id, ct))
+                {
+                    return Conflict(new { error = $"项目前缀 '{newPrefix}' 已被占用。" });
+                }
+
+                // 前缀变更时，将本命名空间下既有任务的旧短 ID 写入历史别名表，保证原链接不 404
+                var existingTasks = await db.Tasks
+                    .Where(t => t.NamespaceProjectId == id && t.ShortKey != null)
+                    .ToListAsync(ct);
+
+                foreach (var task in existingTasks)
+                {
+                    var oldKey = task.ShortKey!;
+                    var nextKey = $"{newPrefix}-{task.SeqNum}";
+                    if (!await db.TaskKeyAliases.AnyAsync(a => a.OldKey == oldKey, ct))
+                    {
+                        db.TaskKeyAliases.Add(new TaskKeyAlias { OldKey = oldKey, TaskId = task.Id });
+                    }
+                    task.ShortKey = nextKey;
+                }
+
+                project.KeyPrefix = newPrefix;
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        return Ok(await BuildProjectItemAsync(project.Id, ct));
+    }
+
+    [HttpGet("{id:guid}/acl")]
+    public async Task<IActionResult> ListAcl(Guid id, CancellationToken ct)
+    {
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Viewer, ct))
+        {
+            return Forbid();
+        }
+
+        var entries = await db.AclEntries
+            .AsNoTracking()
+            .Include(a => a.Principal)
+                .ThenInclude(p => p!.UserProfile)
+            .Where(a => a.ResourceType == "Project" && a.ResourceId == id)
+            .OrderBy(a => a.CreatedAt)
+            .Select(a => new
+            {
+                a.Id,
+                a.PrincipalId,
+                DisplayName = a.Principal!.DisplayName,
+                Kind = a.Principal.UserProfile != null ? a.Principal.UserProfile.Kind : (PrincipalKind?)null,
+                a.Role,
+                a.CreatedAt
+            })
+            .ToListAsync(ct);
+
+        return Ok(entries);
+    }
+
+    [HttpPut("{id:guid}/acl")]
+    public async Task<IActionResult> UpsertAcl(Guid id, [FromBody] UpsertAclRequest req, CancellationToken ct)
+    {
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
+        {
+            return Forbid();
+        }
+
+        if (!await db.Principals.AnyAsync(p => p.Id == req.PrincipalId, ct))
+        {
+            return NotFound(new { error = "未找到授权主体。" });
+        }
+
+        var entry = await db.AclEntries
+            .FirstOrDefaultAsync(a => a.ResourceType == "Project" && a.ResourceId == id && a.PrincipalId == req.PrincipalId, ct);
+
+        if (entry is null)
+        {
+            entry = new AclEntry
+            {
+                PrincipalId = req.PrincipalId,
+                ResourceType = "Project",
+                ResourceId = id,
+                Role = req.Role
+            };
+            db.AclEntries.Add(entry);
+        }
+        else
+        {
+            entry.Role = req.Role;
+        }
+
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is not null && project.Visibility == ProjectVisibility.Private)
+        {
+            project.Visibility = ProjectVisibility.Shared;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return Ok(new { entry.Id, entry.PrincipalId, entry.ResourceId, entry.Role });
+    }
+
+    [HttpDelete("{id:guid}/acl/{principalId:guid}")]
+    public async Task<IActionResult> DeleteAcl(Guid id, Guid principalId, CancellationToken ct)
+    {
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
+        {
+            return Forbid();
+        }
+
+        var entry = await db.AclEntries
+            .FirstOrDefaultAsync(a => a.ResourceType == "Project" && a.ResourceId == id && a.PrincipalId == principalId, ct);
+
+        if (entry is null)
+        {
+            return NotFound();
+        }
+
+        db.AclEntries.Remove(entry);
+        await db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    // 构造与 List 返回结构一致的完整项目对象，供 Create / Update 复用
+    private async Task<object> BuildProjectItemAsync(Guid projectId, CancellationToken ct)
+    {
+        var p = await db.Projects
+            .AsNoTracking()
+            .Where(x => x.Id == projectId)
+            .Select(x => new
+            {
+                x.Id,
+                x.ParentId,
+                Path = x.Path.ToString(),
+                x.Name,
+                x.Description,
+                x.KeyPrefix,
+                x.SeqCounter,
+                x.WorkflowId,
+                x.IsImplicit,
+                x.Visibility,
+                x.OwnerPrincipalId,
+                x.CreatedAt,
+                OwnedTaskCount = x.OwnedTasks.Count,
+                MountedTaskCount = x.MountedTasks.Count
+            })
+            .FirstAsync(ct);
+
+        var effectiveNs = await projectsService.ResolveNamespaceAsync(p.Id, ct);
+        var wf = await workflowService.ResolveProjectWorkflowAsync(p.Id, ct);
+
+        return new
+        {
+            p.Id,
+            p.ParentId,
+            p.Path,
+            p.Name,
+            p.Description,
+            p.KeyPrefix,
+            EffectivePrefix = effectiveNs.KeyPrefix,
+            NamespaceProjectId = effectiveNs.NamespaceProjectId,
+            p.SeqCounter,
+            p.WorkflowId,
+            EffectiveWorkflow = new
+            {
+                wf.Id,
+                wf.Key,
+                wf.Name,
+                wf.StrictTransitions,
+                States = wf.States.OrderBy(s => s.SortOrder).Select(s => new
+                {
+                    s.Id,
+                    s.Name,
+                    s.Category,
+                    s.Color,
+                    s.SortOrder,
+                    s.IsDefault
+                })
+            },
+            p.IsImplicit,
+            p.Visibility,
+            p.OwnerPrincipalId,
+            TaskCount = p.OwnedTaskCount + p.MountedTaskCount,
+            p.CreatedAt
+        };
+    }
+}

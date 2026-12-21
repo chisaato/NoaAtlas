@@ -1,0 +1,400 @@
+using Microsoft.EntityFrameworkCore;
+using Noa.Atlas.Abstractions.Domain;
+using Noa.Atlas.Abstractions.Extensibility;
+using Noa.Atlas.Modules.Issues.Data;
+using Noa.Atlas.Modules.Issues.Domain;
+using Noa.Atlas.Modules.Issues.Features.Projects;
+using Noa.Atlas.Modules.Issues.Features.Workflows;
+
+namespace Noa.Atlas.Modules.Issues.Features.Tasks;
+
+public sealed record CreateTaskInput(
+    Guid? ProjectId,
+    string? ProjectKey,
+    string Title,
+    string? DescriptionMd = null,
+    string? Emoji = null,
+    Guid? StateId = null,
+    StateCategory? InitialCategory = null,
+    TaskPriority Priority = TaskPriority.Medium,
+    Guid? ParentTaskId = null,
+    Guid? AssigneePrincipalId = null,
+    Guid? CycleId = null);
+
+public sealed record UpdateTaskInput(
+    string? Title = null,
+    string? DescriptionMd = null,
+    string? Emoji = null,
+    Guid? StateId = null,
+    StateCategory? TargetCategory = null,
+    TaskResolution? Resolution = null,
+    TaskPriority? Priority = null,
+    double? SortOrder = null,
+    Guid? AssigneePrincipalId = null,
+    bool ClearAssignee = false,
+    Guid? ParentTaskId = null,
+    bool ClearParent = false,
+    Guid? MoveToProjectId = null,
+    string? NewShortKey = null,
+    string? SummaryComment = null,
+    bool IsAgentSummary = false);
+
+public sealed class TaskService(
+    IssuesDbContext db,
+    ProjectsService projectsService,
+    WorkflowService workflowService,
+    IEnumerable<ITransitionGuard> transitionGuards,
+    IEnumerable<ITaskLifecycleHook> lifecycleHooks)
+{
+    public async Task<TaskItem> CreateTaskAsync(CreateTaskInput input, Guid actorPrincipalId, CancellationToken ct = default)
+    {
+        Project? targetProject = null;
+        if (input.ProjectId.HasValue)
+        {
+            targetProject = await db.Projects.FirstOrDefaultAsync(p => p.Id == input.ProjectId.Value, ct);
+        }
+        else if (!string.IsNullOrWhiteSpace(input.ProjectKey))
+        {
+            var key = input.ProjectKey.Trim().ToUpperInvariant();
+            targetProject = await db.Projects.FirstOrDefaultAsync(p => p.KeyPrefix == key, ct);
+        }
+        else
+        {
+            // 速记兜底：优先找当前用户的隐性项目
+            targetProject = await db.Projects
+                .OrderBy(p => p.IsImplicit ? 0 : 1)
+                .ThenBy(p => p.CreatedAt)
+                .FirstOrDefaultAsync(p => p.OwnerPrincipalId == actorPrincipalId, ct);
+        }
+
+        if (targetProject is null)
+        {
+            throw new InvalidOperationException("未找到目标项目。");
+        }
+
+        var wf = await workflowService.ResolveProjectWorkflowAsync(targetProject.Id, ct);
+        WorkflowState state;
+        if (input.StateId.HasValue)
+        {
+            state = wf.States.FirstOrDefault(s => s.Id == input.StateId.Value)
+                ?? throw new InvalidOperationException("指定的状态不属于当前项目工作流。");
+        }
+        else
+        {
+            state = await workflowService.GetDefaultStateForCategoryAsync(
+                wf.Id,
+                input.InitialCategory ?? StateCategory.Open,
+                ct);
+        }
+
+        var ns = await projectsService.ResolveNamespaceAsync(targetProject.Id, ct);
+        var seqNum = await projectsService.NextSequenceNumberAsync(ns.NamespaceProjectId, ct);
+        var shortKey = string.IsNullOrWhiteSpace(ns.KeyPrefix) ? null : $"{ns.KeyPrefix}-{seqNum}";
+
+        var task = new TaskItem
+        {
+            ProjectId = targetProject.Id,
+            NamespaceProjectId = ns.NamespaceProjectId,
+            SeqNum = seqNum,
+            ShortKey = shortKey,
+            ParentTaskId = input.ParentTaskId,
+            StateId = state.Id,
+            Resolution = state.Category == StateCategory.Closed ? TaskResolution.Completed : TaskResolution.None,
+            Title = input.Title.Trim(),
+            DescriptionMd = string.IsNullOrWhiteSpace(input.DescriptionMd) ? null : input.DescriptionMd,
+            Emoji = string.IsNullOrWhiteSpace(input.Emoji) ? null : input.Emoji.Trim(),
+            Priority = input.Priority,
+            SortOrder = seqNum * 1000d,
+            AssigneePrincipalId = input.AssigneePrincipalId,
+            CreatorPrincipalId = actorPrincipalId,
+            ClosedAt = state.Category == StateCategory.Closed ? DateTimeOffset.UtcNow : null
+        };
+
+        db.Tasks.Add(task);
+
+        if (input.CycleId.HasValue)
+        {
+            // 提前校验 Cycle 存在，避免外键违规落为 500；控制器会将该异常转为 400
+            if (!await db.Cycles.AnyAsync(c => c.Id == input.CycleId.Value, ct))
+            {
+                throw new InvalidOperationException("指定的 Cycle 不存在。");
+            }
+
+            db.CycleTasks.Add(new CycleTask
+            {
+                CycleId = input.CycleId.Value,
+                TaskId = task.Id,
+                SortOrder = task.SortOrder
+            });
+        }
+
+        db.TaskActivities.Add(new TaskActivity
+        {
+            TaskId = task.Id,
+            ActorPrincipalId = actorPrincipalId,
+            Action = "CREATED",
+            NewValue = task.Title
+        });
+
+        await db.SaveChangesAsync(ct);
+
+        await EmitHooksAsync(new TaskLifecycleEvent(
+            task.Id, task.Number, task.ShortKey, task.ProjectId, actorPrincipalId, "CREATED", state.Category, DateTimeOffset.UtcNow), ct);
+
+        return task;
+    }
+
+    public async Task<(bool Ok, string? Error, TaskItem? Task)> UpdateTaskAsync(
+        TaskItem task,
+        UpdateTaskInput input,
+        Guid actorPrincipalId,
+        CancellationToken ct = default)
+    {
+        var currentState = await db.WorkflowStates.FirstAsync(s => s.Id == task.StateId, ct);
+
+        // 1. 跨项目迁移与自动工作流映射
+        if (input.MoveToProjectId.HasValue && input.MoveToProjectId.Value != task.ProjectId)
+        {
+            var targetProject = await db.Projects.FirstOrDefaultAsync(p => p.Id == input.MoveToProjectId.Value, ct);
+            if (targetProject is null)
+            {
+                return (false, "目标项目不存在。", null);
+            }
+
+            if (!string.IsNullOrWhiteSpace(task.ShortKey))
+            {
+                var oldKey = task.ShortKey;
+                if (!await db.TaskKeyAliases.AnyAsync(a => a.OldKey == oldKey, ct))
+                {
+                    db.TaskKeyAliases.Add(new TaskKeyAlias { OldKey = oldKey, TaskId = task.Id });
+                }
+            }
+
+            var ns = await projectsService.ResolveNamespaceAsync(targetProject.Id, ct);
+            var seqNum = await projectsService.NextSequenceNumberAsync(ns.NamespaceProjectId, ct);
+            var nextShortKey = string.IsNullOrWhiteSpace(ns.KeyPrefix) ? null : $"{ns.KeyPrefix}-{seqNum}";
+
+            db.TaskActivities.Add(new TaskActivity
+            {
+                TaskId = task.Id,
+                ActorPrincipalId = actorPrincipalId,
+                Action = "MOVED_PROJECT",
+                Field = "project",
+                OldValue = task.ShortKey ?? $"#{task.Number}",
+                NewValue = nextShortKey ?? $"#{task.Number}"
+            });
+
+            task.ProjectId = targetProject.Id;
+            task.NamespaceProjectId = ns.NamespaceProjectId;
+            task.SeqNum = seqNum;
+            task.ShortKey = nextShortKey;
+
+            var targetWf = await workflowService.ResolveProjectWorkflowAsync(targetProject.Id, ct);
+            if (targetWf.States.All(s => s.Id != task.StateId))
+            {
+                var mapped = await workflowService.GetDefaultStateForCategoryAsync(targetWf.Id, currentState.Category, ct);
+                task.StateId = mapped.Id;
+                currentState = mapped;
+            }
+        }
+
+        // 2. 单独修改短 ID（保留历史别名）
+        if (!string.IsNullOrWhiteSpace(input.NewShortKey))
+        {
+            var nextKey = input.NewShortKey.Trim().ToUpperInvariant();
+            if (!string.Equals(task.ShortKey, nextKey, StringComparison.Ordinal))
+            {
+                if (await db.Tasks.AnyAsync(t => t.ShortKey == nextKey && t.Id != task.Id, ct) ||
+                    await db.TaskKeyAliases.AnyAsync(a => a.OldKey == nextKey && a.TaskId != task.Id, ct))
+                {
+                    return (false, $"短 ID '{nextKey}' 已被其他任务或历史别名占用。", null);
+                }
+
+                if (!string.IsNullOrWhiteSpace(task.ShortKey))
+                {
+                    var oldKey = task.ShortKey;
+                    if (!await db.TaskKeyAliases.AnyAsync(a => a.OldKey == oldKey, ct))
+                    {
+                        db.TaskKeyAliases.Add(new TaskKeyAlias { OldKey = oldKey, TaskId = task.Id });
+                    }
+                }
+
+                db.TaskActivities.Add(new TaskActivity
+                {
+                    TaskId = task.Id,
+                    ActorPrincipalId = actorPrincipalId,
+                    Action = "RENAMED_KEY",
+                    Field = "shortKey",
+                    OldValue = task.ShortKey,
+                    NewValue = nextKey
+                });
+
+                task.ShortKey = nextKey;
+            }
+        }
+
+        // 3. 状态流转（支持直接指定 StateId 或按 Category 切换，兼容二态/三态/多态预设）
+        WorkflowState? targetState = null;
+        if (input.StateId.HasValue && input.StateId.Value != task.StateId)
+        {
+            var wf = await workflowService.ResolveProjectWorkflowAsync(task.ProjectId, ct);
+            targetState = wf.States.FirstOrDefault(s => s.Id == input.StateId.Value);
+            if (targetState is null)
+            {
+                return (false, "目标状态不属于当前项目的工作流方案。", null);
+            }
+        }
+        else if (input.TargetCategory.HasValue && input.TargetCategory.Value != currentState.Category)
+        {
+            var wf = await workflowService.ResolveProjectWorkflowAsync(task.ProjectId, ct);
+            targetState = await workflowService.GetDefaultStateForCategoryAsync(wf.Id, input.TargetCategory.Value, ct);
+        }
+
+        if (targetState is not null && targetState.Id != task.StateId)
+        {
+            var unresolvedBlockers = await db.TaskLinks
+                .AsNoTracking()
+                .Where(l => l.TargetTaskId == task.Id && l.LinkType == TaskLinkType.Blocks)
+                .Join(db.Tasks, l => l.SourceTaskId, s => s.Id, (_, s) => s)
+                .Join(db.WorkflowStates, s => s.StateId, ws => ws.Id, (_, ws) => ws.Category)
+                .CountAsync(cat => cat != StateCategory.Closed, ct);
+
+            var guardCtx = new TransitionGuardContext(
+                task.Id,
+                task.ProjectId,
+                actorPrincipalId,
+                currentState.Id,
+                currentState.Category,
+                targetState.Id,
+                targetState.Category,
+                input.Resolution ?? task.Resolution,
+                input.SummaryComment,
+                unresolvedBlockers);
+
+            foreach (var guard in transitionGuards)
+            {
+                var result = await guard.EvaluateAsync(guardCtx, ct);
+                if (!result.Allowed)
+                {
+                    return (false, result.Reason ?? $"流转被门禁 {guard.Key} 拦截。", null);
+                }
+            }
+
+            db.TaskActivities.Add(new TaskActivity
+            {
+                TaskId = task.Id,
+                ActorPrincipalId = actorPrincipalId,
+                Action = "STATE_CHANGED",
+                Field = "state",
+                OldValue = currentState.Name,
+                NewValue = targetState.Name,
+                DetailMd = input.SummaryComment,
+                IsAgentSummary = input.IsAgentSummary
+            });
+
+            task.StateId = targetState.Id;
+            currentState = targetState;
+
+            if (targetState.Category == StateCategory.Closed)
+            {
+                task.ClosedAt = DateTimeOffset.UtcNow;
+                if (task.Resolution == TaskResolution.None && !input.Resolution.HasValue)
+                {
+                    task.Resolution = TaskResolution.Completed;
+                }
+            }
+            else
+            {
+                task.ClosedAt = null;
+                if (!input.Resolution.HasValue)
+                {
+                    task.Resolution = TaskResolution.None;
+                }
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(input.SummaryComment))
+        {
+            db.TaskActivities.Add(new TaskActivity
+            {
+                TaskId = task.Id,
+                ActorPrincipalId = actorPrincipalId,
+                Action = "COMMENTED",
+                DetailMd = input.SummaryComment.Trim(),
+                IsAgentSummary = input.IsAgentSummary
+            });
+        }
+
+        if (input.Resolution.HasValue)
+        {
+            task.Resolution = input.Resolution.Value;
+        }
+
+        if (!string.IsNullOrWhiteSpace(input.Title) && !string.Equals(task.Title, input.Title.Trim(), StringComparison.Ordinal))
+        {
+            db.TaskActivities.Add(new TaskActivity
+            {
+                TaskId = task.Id,
+                ActorPrincipalId = actorPrincipalId,
+                Action = "UPDATED",
+                Field = "title",
+                OldValue = task.Title,
+                NewValue = input.Title.Trim()
+            });
+            task.Title = input.Title.Trim();
+        }
+
+        if (input.DescriptionMd is not null)
+        {
+            task.DescriptionMd = string.IsNullOrWhiteSpace(input.DescriptionMd) ? null : input.DescriptionMd;
+        }
+
+        if (input.Emoji is not null)
+        {
+            task.Emoji = string.IsNullOrWhiteSpace(input.Emoji) ? null : input.Emoji.Trim();
+        }
+
+        if (input.Priority.HasValue)
+        {
+            task.Priority = input.Priority.Value;
+        }
+
+        if (input.SortOrder.HasValue)
+        {
+            task.SortOrder = input.SortOrder.Value;
+        }
+
+        if (input.ClearAssignee)
+        {
+            task.AssigneePrincipalId = null;
+        }
+        else if (input.AssigneePrincipalId.HasValue)
+        {
+            task.AssigneePrincipalId = input.AssigneePrincipalId.Value;
+        }
+
+        if (input.ClearParent)
+        {
+            task.ParentTaskId = null;
+        }
+        else if (input.ParentTaskId.HasValue && input.ParentTaskId.Value != task.Id)
+        {
+            task.ParentTaskId = input.ParentTaskId.Value;
+        }
+
+        task.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(ct);
+
+        await EmitHooksAsync(new TaskLifecycleEvent(
+            task.Id, task.Number, task.ShortKey, task.ProjectId, actorPrincipalId, "UPDATED", currentState.Category, DateTimeOffset.UtcNow), ct);
+
+        return (true, null, task);
+    }
+
+    private async Task EmitHooksAsync(TaskLifecycleEvent evt, CancellationToken ct)
+    {
+        foreach (var hook in lifecycleHooks)
+        {
+            await hook.OnTaskEventAsync(evt, ct);
+        }
+    }
+}

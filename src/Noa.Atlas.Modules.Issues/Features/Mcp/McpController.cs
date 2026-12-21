@@ -1,0 +1,494 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Noa.Atlas.Abstractions.Domain;
+using Noa.Atlas.Modules.Issues.Data;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.Jql;
+using Noa.Atlas.Modules.Issues.Features.StarMap;
+using Noa.Atlas.Modules.Issues.Features.Tasks;
+
+namespace Noa.Atlas.Modules.Issues.Features.Mcp;
+
+[ApiController]
+[Route("api/mcp")]
+public sealed class McpController(
+    IssuesDbContext db,
+    ICurrentPrincipalAccessor principalAccessor,
+    ProjectAccessService accessService,
+    TaskIdentifierResolver resolver,
+    TaskService taskService,
+    StarMapService starMapService,
+    JqlCompiler jqlCompiler) : ControllerBase
+{
+    public sealed record JsonRpcRequest(string Jsonrpc, string Method, JsonElement? Params, JsonElement? Id);
+
+    private static readonly JsonSerializerOptions McpJsonOptions = CreateMcpJsonOptions();
+
+    private static JsonSerializerOptions CreateMcpJsonOptions()
+    {
+        var opts = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
+        opts.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+        return opts;
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Handle([FromBody] JsonRpcRequest req, CancellationToken ct)
+    {
+        if (req.Method == "notifications/initialized")
+        {
+            return Accepted();
+        }
+
+        if (req.Method == "initialize")
+        {
+            return Ok(new
+            {
+                jsonrpc = "2.0",
+                id = req.Id,
+                result = new
+                {
+                    protocolVersion = "2024-11-05",
+                    capabilities = new { tools = new { listChanged = false } },
+                    serverInfo = new { name = "noa-atlas-mcp", version = "0.2.0" }
+                }
+            });
+        }
+
+        if (req.Method == "tools/list")
+        {
+            return Ok(new
+            {
+                jsonrpc = "2.0",
+                id = req.Id,
+                result = new { tools = GetToolDefinitions() }
+            });
+        }
+
+        if (req.Method == "tools/call")
+        {
+            if (req.Params is null || !req.Params.Value.TryGetProperty("name", out var nameProp))
+            {
+                return Ok(ErrorResponse(req.Id, -32602, "Missing tool name"));
+            }
+
+            var toolName = nameProp.GetString() ?? string.Empty;
+            var args = req.Params.Value.TryGetProperty("arguments", out var argsProp)
+                ? argsProp
+                : default;
+
+            try
+            {
+                var payload = await ExecuteToolAsync(toolName, args, ct);
+                return Ok(new
+                {
+                    jsonrpc = "2.0",
+                    id = req.Id,
+                    result = new
+                    {
+                        content = new[]
+                        {
+                            new
+                            {
+                                type = "text",
+                                text = JsonSerializer.Serialize(payload, McpJsonOptions)
+                            }
+                        }
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                return Ok(new
+                {
+                    jsonrpc = "2.0",
+                    id = req.Id,
+                    result = new
+                    {
+                        isError = true,
+                        content = new[] { new { type = "text", text = ex.Message } }
+                    }
+                });
+            }
+        }
+
+        return Ok(ErrorResponse(req.Id, -32601, $"Method '{req.Method}' not found"));
+    }
+
+    private async Task<object> ExecuteToolAsync(string toolName, JsonElement args, CancellationToken ct)
+    {
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        var accessible = await accessService.GetAccessibleProjectIdsAsync(current.PrincipalId, AclRole.Viewer, ct);
+
+        switch (toolName)
+        {
+            case "search_tasks":
+            {
+                var jql = GetString(args, "jql");
+                var limit = GetInt(args, "limit") ?? 25;
+                var expr = await jqlCompiler.CompileAsync(jql, current.PrincipalId, ct);
+
+                var rows = await db.Tasks
+                    .AsNoTracking()
+                    .Where(t => accessible.Contains(t.ProjectId) || t.ProjectLinks.Any(pl => accessible.Contains(pl.ProjectId)))
+                    .Where(expr)
+                    .OrderBy(t => t.State!.Category)
+                    .ThenBy(t => t.SortOrder)
+                    .Take(Math.Clamp(limit, 1, 100))
+                    .Select(t => new
+                    {
+                        t.Id,
+                        t.Number,
+                        DisplayKey = t.ShortKey ?? $"#{t.Number}",
+                        t.Title,
+                        Project = t.Project!.Name,
+                        State = t.State!.Name,
+                        Category = t.State.Category,
+                        t.Priority,
+                        Assignee = t.AssigneePrincipal != null ? t.AssigneePrincipal.DisplayName : null
+                    })
+                    .ToListAsync(ct);
+
+                return new { count = rows.Count, tasks = rows };
+            }
+
+            case "get_ready_tasks":
+            {
+                var projectKey = GetString(args, "projectKey")?.ToUpperInvariant();
+                var limit = GetInt(args, "limit") ?? 20;
+
+                var blockedIds = await db.TaskLinks
+                    .AsNoTracking()
+                    .Where(l => l.LinkType == TaskLinkType.Blocks && l.SourceTask!.State!.Category != StateCategory.Closed)
+                    .Select(l => l.TargetTaskId)
+                    .Distinct()
+                    .ToListAsync(ct);
+
+                var query = db.Tasks
+                    .AsNoTracking()
+                    .Where(t => (accessible.Contains(t.ProjectId) || t.ProjectLinks.Any(pl => accessible.Contains(pl.ProjectId))) &&
+                                t.State!.Category != StateCategory.Closed &&
+                                !blockedIds.Contains(t.Id));
+
+                if (!string.IsNullOrWhiteSpace(projectKey))
+                {
+                    query = query.Where(t => t.Project!.KeyPrefix == projectKey);
+                }
+
+                var tasks = await query
+                    .OrderByDescending(t => t.Priority)
+                    .ThenBy(t => t.SortOrder)
+                    .Take(Math.Clamp(limit, 1, 50))
+                    .Select(t => new
+                    {
+                        t.Id,
+                        t.Number,
+                        DisplayKey = t.ShortKey ?? $"#{t.Number}",
+                        t.Title,
+                        Project = t.Project!.Name,
+                        State = t.State!.Name,
+                        Category = t.State.Category,
+                        t.Priority,
+                        Assignee = t.AssigneePrincipal != null ? t.AssigneePrincipal.DisplayName : null
+                    })
+                    .ToListAsync(ct);
+
+                return new { count = tasks.Count, readyTasks = tasks };
+            }
+
+            case "quick_capture":
+            {
+                var title = GetString(args, "title") ?? throw new InvalidOperationException("title 不能为空");
+                var projectKey = GetString(args, "projectKey");
+                var emoji = GetString(args, "emoji");
+                var desc = GetString(args, "descriptionMd");
+
+                var created = await taskService.CreateTaskAsync(new CreateTaskInput(
+                    null, projectKey, title, desc, emoji), current.PrincipalId, ct);
+
+                return new
+                {
+                    created.Id,
+                    created.Number,
+                    DisplayKey = created.ShortKey ?? $"#{created.Number}",
+                    created.Title
+                };
+            }
+
+            case "get_task":
+            {
+                var idOrKey = GetString(args, "idOrKey") ?? throw new InvalidOperationException("idOrKey 不能为空");
+                var task = await resolver.ResolveAsync(idOrKey, ct) ?? throw new InvalidOperationException("未找到任务");
+                if (!await accessService.HasTaskAccessAsync(current.PrincipalId, task, AclRole.Viewer, ct))
+                {
+                    throw new InvalidOperationException("无权限访问该任务");
+                }
+
+                return new
+                {
+                    task.Id,
+                    task.Number,
+                    DisplayKey = task.ShortKey ?? $"#{task.Number}",
+                    task.Title,
+                    task.DescriptionMd,
+                    State = task.State?.Name,
+                    Category = task.State?.Category,
+                    task.Resolution,
+                    task.Priority,
+                    Assignee = task.AssigneePrincipal?.DisplayName
+                };
+            }
+
+            case "split_task":
+            {
+                var parentRef = GetString(args, "parentIdOrKey") ?? throw new InvalidOperationException("parentIdOrKey 不能为空");
+                var parent = await resolver.ResolveAsync(parentRef, ct) ?? throw new InvalidOperationException("未找到父任务");
+                if (!await accessService.HasTaskAccessAsync(current.PrincipalId, parent, AclRole.Member, ct))
+                {
+                    throw new InvalidOperationException("无写入权限");
+                }
+
+                var chain = GetBool(args, "chainSequential") ?? false;
+                if (!args.TryGetProperty("subtasks", out var subsProp) || subsProp.ValueKind != JsonValueKind.Array)
+                {
+                    throw new InvalidOperationException("subtasks 必须是数组");
+                }
+
+                var createdList = new List<object>();
+                Guid? prevId = null;
+                foreach (var item in subsProp.EnumerateArray())
+                {
+                    var title = GetString(item, "title") ?? throw new InvalidOperationException("子任务 title 不能为空");
+                    var desc = GetString(item, "descriptionMd");
+                    var child = await taskService.CreateTaskAsync(new CreateTaskInput(
+                        parent.ProjectId,
+                        null,
+                        title,
+                        desc,
+                        ParentTaskId: parent.Id), current.PrincipalId, ct);
+
+                    if (chain && prevId.HasValue)
+                    {
+                        await starMapService.AddLinkAsync(prevId.Value, child.Id, TaskLinkType.Blocks, current.PrincipalId, ct);
+                    }
+
+                    prevId = child.Id;
+                    createdList.Add(new { child.Id, child.Number, DisplayKey = child.ShortKey ?? $"#{child.Number}", child.Title });
+                }
+
+                return new { parent = parent.ShortKey ?? $"#{parent.Number}", created = createdList };
+            }
+
+            case "link_tasks":
+            {
+                var srcRef = GetString(args, "sourceIdOrKey") ?? throw new InvalidOperationException("sourceIdOrKey 不能为空");
+                var dstRef = GetString(args, "targetIdOrKey") ?? throw new InvalidOperationException("targetIdOrKey 不能为空");
+                var ltStr = GetString(args, "linkType") ?? "Blocks";
+                var linkType = Enum.TryParse<TaskLinkType>(ltStr, true, out var parsed) ? parsed : TaskLinkType.Blocks;
+
+                var src = await resolver.ResolveAsync(srcRef, ct) ?? throw new InvalidOperationException("未找到源任务");
+                var dst = await resolver.ResolveAsync(dstRef, ct) ?? throw new InvalidOperationException("未找到目标任务");
+
+                var (ok, error) = await starMapService.AddLinkAsync(src.Id, dst.Id, linkType, current.PrincipalId, ct);
+                if (!ok)
+                {
+                    throw new InvalidOperationException(error);
+                }
+
+                return new { linked = true, source = src.ShortKey ?? $"#{src.Number}", target = dst.ShortKey ?? $"#{dst.Number}", linkType };
+            }
+
+            case "claim_task":
+            {
+                var idOrKey = GetString(args, "idOrKey") ?? throw new InvalidOperationException("idOrKey 不能为空");
+                var moveToActive = GetBool(args, "moveToActive") ?? true;
+                var task = await resolver.ResolveAsync(idOrKey, ct) ?? throw new InvalidOperationException("未找到任务");
+                if (!await accessService.HasTaskAccessAsync(current.PrincipalId, task, AclRole.Member, ct))
+                {
+                    throw new InvalidOperationException("无权限认领");
+                }
+
+                var (ok, err, updated) = await taskService.UpdateTaskAsync(task, new UpdateTaskInput(
+                    AssigneePrincipalId: current.PrincipalId,
+                    TargetCategory: moveToActive ? StateCategory.Active : null), current.PrincipalId, ct);
+
+                if (!ok || updated is null)
+                {
+                    throw new InvalidOperationException(err);
+                }
+
+                return new { claimed = true, DisplayKey = updated.ShortKey ?? $"#{updated.Number}", Assignee = current.DisplayName };
+            }
+
+            case "transition_task":
+            {
+                var idOrKey = GetString(args, "idOrKey") ?? throw new InvalidOperationException("idOrKey 不能为空");
+                var catStr = GetString(args, "category") ?? throw new InvalidOperationException("category 不能为空 (Open/Active/Closed)");
+                if (!Enum.TryParse<StateCategory>(catStr, true, out var cat))
+                {
+                    throw new InvalidOperationException("category 仅支持 Open / Active / Closed");
+                }
+
+                TaskResolution? res = null;
+                var resStr = GetString(args, "resolution");
+                if (!string.IsNullOrWhiteSpace(resStr) && Enum.TryParse<TaskResolution>(resStr, true, out var parsedRes))
+                {
+                    res = parsedRes;
+                }
+
+                var summary = GetString(args, "summaryComment");
+                var task = await resolver.ResolveAsync(idOrKey, ct) ?? throw new InvalidOperationException("未找到任务");
+                if (!await accessService.HasTaskAccessAsync(current.PrincipalId, task, AclRole.Member, ct))
+                {
+                    throw new InvalidOperationException("无权限流转该任务");
+                }
+
+                var (ok, err, updated) = await taskService.UpdateTaskAsync(task, new UpdateTaskInput(
+                    TargetCategory: cat,
+                    Resolution: res,
+                    SummaryComment: summary,
+                    IsAgentSummary: current.Kind == PrincipalKind.Agent), current.PrincipalId, ct);
+
+                if (!ok || updated is null)
+                {
+                    throw new InvalidOperationException(err);
+                }
+
+                return new { transitioned = true, DisplayKey = updated.ShortKey ?? $"#{updated.Number}", Category = cat, updated.Resolution };
+            }
+
+            case "get_constellation":
+            {
+                var rootRef = GetString(args, "rootTask");
+                Guid? rootId = null;
+                if (!string.IsNullOrWhiteSpace(rootRef))
+                {
+                    rootId = (await resolver.ResolveAsync(rootRef, ct))?.Id;
+                }
+                return await starMapService.BuildConstellationAsync(accessible, null, null, rootId, ct);
+            }
+
+            default:
+                throw new InvalidOperationException($"未知 MCP 工具 '{toolName}'");
+        }
+    }
+
+    private static object[] GetToolDefinitions() =>
+    [
+        Tool("search_tasks", "按 JQL 查询任务（支持 AND/OR/NOT, isReady(), inSubtree(), currentUser(), currentCycle() 等）", new
+        {
+            type = "object",
+            properties = new
+            {
+                jql = new { type = "string", description = "JQL 查询表达式，例如 category != Closed AND isReady()" },
+                limit = new { type = "integer" }
+            }
+        }),
+        Tool("get_ready_tasks", "仅获取所有前置 BLOCKS 依赖已解除的可执行任务，防止上下文膨胀", new
+        {
+            type = "object",
+            properties = new
+            {
+                projectKey = new { type = "string" },
+                limit = new { type = "integer" }
+            }
+        }),
+        Tool("quick_capture", "快速录入一条任务或速记（默认落入个人隐性项目）", new
+        {
+            type = "object",
+            properties = new
+            {
+                title = new { type = "string" },
+                projectKey = new { type = "string" },
+                emoji = new { type = "string" },
+                descriptionMd = new { type = "string" }
+            },
+            required = new[] { "title" }
+        }),
+        Tool("get_task", "按 #数字ID、短 ID（含历史别名）或 UUID 查询任务详情", new
+        {
+            type = "object",
+            properties = new { idOrKey = new { type = "string" } },
+            required = new[] { "idOrKey" }
+        }),
+        Tool("split_task", "将任务拆解为多个 WBS 子任务，并可选按顺序串接 BLOCKS 依赖", new
+        {
+            type = "object",
+            properties = new
+            {
+                parentIdOrKey = new { type = "string" },
+                chainSequential = new { type = "boolean" },
+                subtasks = new
+                {
+                    type = "array",
+                    items = new
+                    {
+                        type = "object",
+                        properties = new { title = new { type = "string" }, descriptionMd = new { type = "string" } },
+                        required = new[] { "title" }
+                    }
+                }
+            },
+            required = new[] { "parentIdOrKey", "subtasks" }
+        }),
+        Tool("link_tasks", "建立任务 DAG 关系（Blocks / RelatesTo / Duplicates），写入前自动防成环", new
+        {
+            type = "object",
+            properties = new
+            {
+                sourceIdOrKey = new { type = "string" },
+                targetIdOrKey = new { type = "string" },
+                linkType = new { type = "string", @enum = new[] { "Blocks", "RelatesTo", "Duplicates" } }
+            },
+            required = new[] { "sourceIdOrKey", "targetIdOrKey" }
+        }),
+        Tool("claim_task", "将任务原子认领给当前调用方并可选切至 Active", new
+        {
+            type = "object",
+            properties = new
+            {
+                idOrKey = new { type = "string" },
+                moveToActive = new { type = "boolean" }
+            },
+            required = new[] { "idOrKey" }
+        }),
+        Tool("transition_task", "流转任务状态（Open/Active/Closed）与完结原因，并写入产出摘要", new
+        {
+            type = "object",
+            properties = new
+            {
+                idOrKey = new { type = "string" },
+                category = new { type = "string", @enum = new[] { "Open", "Active", "Closed" } },
+                resolution = new { type = "string", @enum = new[] { "None", "Completed", "Canceled", "NotPlanned", "Duplicate" } },
+                summaryComment = new { type = "string" }
+            },
+            required = new[] { "idOrKey", "category" }
+        }),
+        Tool("get_constellation", "获取任务依赖星图（节点、进度与拓扑边）", new
+        {
+            type = "object",
+            properties = new { rootTask = new { type = "string" } }
+        })
+    ];
+
+    private static object Tool(string name, string description, object inputSchema) =>
+        new { name, description, inputSchema };
+
+    private static object ErrorResponse(JsonElement? id, int code, string message) =>
+        new { jsonrpc = "2.0", id, error = new { code, message } };
+
+    private static string? GetString(JsonElement el, string name) =>
+        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String
+            ? p.GetString()
+            : null;
+
+    private static int? GetInt(JsonElement el, string name) =>
+        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var p) && p.TryGetInt32(out var v)
+            ? v
+            : null;
+
+    private static bool? GetBool(JsonElement el, string name) =>
+        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var p) && (p.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            ? p.GetBoolean()
+            : null;
+}
