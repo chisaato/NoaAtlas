@@ -18,6 +18,7 @@ const (
 	FormatWide  Format = "wide"
 	FormatJSON  Format = "json"
 	FormatYAML  Format = "yaml"
+	FormatMD    Format = "md"
 )
 
 // ParseFormat 校验并规范化 -o 参数值。
@@ -31,8 +32,10 @@ func ParseFormat(raw string) (Format, error) {
 		return FormatJSON, nil
 	case FormatYAML:
 		return FormatYAML, nil
+	case FormatMD:
+		return FormatMD, nil
 	default:
-		return "", fmt.Errorf("不支持的输出格式 %q，可选值: table|wide|json|yaml", raw)
+		return "", fmt.Errorf("不支持的输出格式 %q，可选值: table|wide|json|yaml|md", raw)
 	}
 }
 
