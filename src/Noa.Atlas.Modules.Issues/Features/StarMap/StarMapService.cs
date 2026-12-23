@@ -5,6 +5,38 @@ using Noa.Atlas.Modules.Issues.Domain;
 
 namespace Noa.Atlas.Modules.Issues.Features.StarMap;
 
+public sealed record StarMapNodeResponse(
+    Guid Id,
+    long Number,
+    string DisplayKey,
+    string? ShortKey,
+    string Title,
+    string? Emoji,
+    Guid ProjectId,
+    string ProjectName,
+    string? ProjectPrefix,
+    bool IsImplicit,
+    Guid? ParentTaskId,
+    string StateName,
+    StateCategory StateCategory,
+    string StateColor,
+    TaskPriority Priority,
+    string? AssigneeName,
+    PrincipalKind? AssigneeKind,
+    int ChildTotal,
+    int ChildDone,
+    int UnresolvedBlockerCount,
+    bool IsReady);
+
+public sealed record StarMapEdgeResponse(
+    Guid Source,
+    Guid Target,
+    string Kind);
+
+public sealed record StarMapConstellationResponse(
+    IReadOnlyList<StarMapNodeResponse> Nodes,
+    IReadOnlyList<StarMapEdgeResponse> Edges);
+
 public sealed class StarMapService(IssuesDbContext db)
 {
     public async Task<(bool Ok, string? Error)> AddLinkAsync(
@@ -96,7 +128,7 @@ public sealed class StarMapService(IssuesDbContext db)
         return true;
     }
 
-    public async Task<object> BuildConstellationAsync(
+    public async Task<StarMapConstellationResponse> BuildConstellationAsync(
         HashSet<Guid> accessibleProjectIds,
         Guid? projectId = null,
         Guid? cycleId = null,
@@ -199,55 +231,51 @@ public sealed class StarMapService(IssuesDbContext db)
             .GroupBy(l => l.TargetTaskId)
             .ToDictionary(g => g.Key, g => g.Count());
 
-        var nodes = rawNodes.Select(n => new
-        {
-            n.Id,
-            n.Number,
-            DisplayKey = n.ShortKey ?? $"#{n.Number}",
-            n.ShortKey,
-            n.Title,
-            n.Emoji,
-            n.ProjectId,
-            n.ProjectName,
-            n.ProjectPrefix,
-            n.IsImplicit,
-            n.ParentTaskId,
-            n.StateName,
-            n.StateCategory,
-            n.StateColor,
-            n.Priority,
-            n.AssigneeName,
-            n.AssigneeKind,
-            n.ChildTotal,
-            n.ChildDone,
-            UnresolvedBlockerCount = unresolvedByTarget.GetValueOrDefault(n.Id, 0),
-            IsReady = n.StateCategory != StateCategory.Closed && unresolvedByTarget.GetValueOrDefault(n.Id, 0) == 0
-        });
+        var nodes = rawNodes
+            .Select(n => new StarMapNodeResponse(
+                n.Id,
+                n.Number,
+                n.ShortKey ?? $"#{n.Number}",
+                n.ShortKey,
+                n.Title,
+                n.Emoji,
+                n.ProjectId,
+                n.ProjectName,
+                n.ProjectPrefix,
+                n.IsImplicit,
+                n.ParentTaskId,
+                n.StateName,
+                n.StateCategory,
+                n.StateColor,
+                n.Priority,
+                n.AssigneeName,
+                n.AssigneeKind,
+                n.ChildTotal,
+                n.ChildDone,
+                unresolvedByTarget.GetValueOrDefault(n.Id, 0),
+                n.StateCategory != StateCategory.Closed && unresolvedByTarget.GetValueOrDefault(n.Id, 0) == 0))
+            .ToArray();
 
-        var edges = new List<object>();
+        var edges = new List<StarMapEdgeResponse>();
         foreach (var l in links)
         {
-            edges.Add(new
-            {
-                Source = l.SourceTaskId,
-                Target = l.TargetTaskId,
-                Kind = l.LinkType.ToString()
-            });
+            edges.Add(new StarMapEdgeResponse(
+                l.SourceTaskId,
+                l.TargetTaskId,
+                l.LinkType.ToString()));
         }
 
         foreach (var n in rawNodes)
         {
             if (n.ParentTaskId.HasValue && visibleIds.Contains(n.ParentTaskId.Value))
             {
-                edges.Add(new
-                {
-                    Source = n.ParentTaskId.Value,
-                    Target = n.Id,
-                    Kind = "ParentChild"
-                });
+                edges.Add(new StarMapEdgeResponse(
+                    n.ParentTaskId.Value,
+                    n.Id,
+                    "ParentChild"));
             }
         }
 
-        return new { nodes, edges };
+        return new StarMapConstellationResponse(nodes, edges);
     }
 }

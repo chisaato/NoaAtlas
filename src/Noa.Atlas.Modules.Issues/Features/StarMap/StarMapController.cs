@@ -23,7 +23,13 @@ public sealed class StarMapController(
     public sealed record TaskLinkResponse(Guid SourceTaskId, Guid TargetTaskId, TaskLinkType LinkType);
 
     [HttpGet("starmap")]
-    public async Task<IActionResult> GetConstellation(
+    [EndpointName("getStarMapConstellation")]
+    [ProducesResponseType<StarMapConstellationResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<StarMapConstellationResponse>> GetConstellation(
         [FromQuery] Guid? projectId,
         [FromQuery] Guid? cycleId,
         [FromQuery] string? rootTask,
@@ -31,7 +37,7 @@ public sealed class StarMapController(
     {
         if (!projectId.HasValue && !cycleId.HasValue && string.IsNullOrWhiteSpace(rootTask))
         {
-            return BadRequest(new { error = "星图查询必须指定范围（projectId、cycleId 或 rootTask）。" });
+            return BadRequest(new ApiErrorResponse("invalid_starmap_scope", "星图查询必须指定范围（projectId、cycleId 或 rootTask）。"));
         }
 
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -46,7 +52,7 @@ public sealed class StarMapController(
         // 显式指定的 Cycle 必须存在，否则返回 404 而非静默空图
         if (cycleId.HasValue && !await db.Cycles.AnyAsync(c => c.Id == cycleId.Value, ct))
         {
-            return NotFound(new { error = "指定的 Cycle 不存在。" });
+            return NotFound(new ApiErrorResponse("cycle_not_found", "指定的 Cycle 不存在。"));
         }
 
         Guid? rootId = null;

@@ -40,6 +40,20 @@ public sealed class ProjectsController(
 
     public sealed record UpsertAclRequest(Guid PrincipalId, AclRole Role);
 
+    public sealed record ProjectAclItemResponse(
+        Guid Id,
+        Guid PrincipalId,
+        string DisplayName,
+        PrincipalKind? Kind,
+        AclRole Role,
+        DateTimeOffset CreatedAt);
+
+    public sealed record ProjectAclUpsertResponse(
+        Guid Id,
+        Guid PrincipalId,
+        Guid ResourceId,
+        AclRole Role);
+
     public sealed record ProjectWorkflowStateResponse(
         Guid Id,
         string Name,
@@ -338,7 +352,11 @@ public sealed class ProjectsController(
     }
 
     [HttpGet("{id:guid}/acl")]
-    public async Task<IActionResult> ListAcl(Guid id, CancellationToken ct)
+    [EndpointName("listProjectAcl")]
+    [ProducesResponseType<IReadOnlyList<ProjectAclItemResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<ProjectAclItemResponse>>> ListAcl(Guid id, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Viewer, ct))
@@ -352,22 +370,25 @@ public sealed class ProjectsController(
                 .ThenInclude(p => p!.UserProfile)
             .Where(a => a.ResourceType == "Project" && a.ResourceId == id)
             .OrderBy(a => a.CreatedAt)
-            .Select(a => new
-            {
+            .Select(a => new ProjectAclItemResponse(
                 a.Id,
                 a.PrincipalId,
-                DisplayName = a.Principal!.DisplayName,
-                Kind = a.Principal.UserProfile != null ? a.Principal.UserProfile.Kind : (PrincipalKind?)null,
+                a.Principal!.DisplayName,
+                a.Principal.UserProfile != null ? a.Principal.UserProfile.Kind : null,
                 a.Role,
-                a.CreatedAt
-            })
+                a.CreatedAt))
             .ToListAsync(ct);
 
         return Ok(entries);
     }
 
     [HttpPut("{id:guid}/acl")]
-    public async Task<IActionResult> UpsertAcl(Guid id, [FromBody] UpsertAclRequest req, CancellationToken ct)
+    [EndpointName("upsertProjectAcl")]
+    [ProducesResponseType<ProjectAclUpsertResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ProjectAclUpsertResponse>> UpsertAcl(Guid id, [FromBody] UpsertAclRequest req, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
@@ -377,7 +398,7 @@ public sealed class ProjectsController(
 
         if (!await db.Principals.AnyAsync(p => p.Id == req.PrincipalId, ct))
         {
-            return NotFound(new { error = "未找到授权主体。" });
+            return NotFound(new ApiErrorResponse("principal_not_found", "未找到授权主体。"));
         }
 
         var entry = await db.AclEntries
@@ -406,10 +427,15 @@ public sealed class ProjectsController(
         }
 
         await db.SaveChangesAsync(ct);
-        return Ok(new { entry.Id, entry.PrincipalId, entry.ResourceId, entry.Role });
+        return Ok(new ProjectAclUpsertResponse(entry.Id, entry.PrincipalId, entry.ResourceId, entry.Role));
     }
 
     [HttpDelete("{id:guid}/acl/{principalId:guid}")]
+    [EndpointName("deleteProjectAcl")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteAcl(Guid id, Guid principalId, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);

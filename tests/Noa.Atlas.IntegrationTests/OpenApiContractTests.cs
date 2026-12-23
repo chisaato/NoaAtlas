@@ -77,6 +77,9 @@ public sealed class OpenApiContractTests
             ("/api/projects", "get", "listProjects"),
             ("/api/projects", "post", "createProject"),
             ("/api/projects/{id}", "patch", "updateProject"),
+            ("/api/projects/{id}/acl", "get", "listProjectAcl"),
+            ("/api/projects/{id}/acl", "put", "upsertProjectAcl"),
+            ("/api/projects/{id}/acl/{principalId}", "delete", "deleteProjectAcl"),
             ("/api/workflows", "get", "listWorkflows"),
             ("/api/tasks", "get", "listTasks"),
             ("/api/tasks", "post", "createTask"),
@@ -95,7 +98,38 @@ public sealed class OpenApiContractTests
             ("/api/jql/validate", "post", "validateJql"),
             ("/api/views", "get", "listViews"),
             ("/api/views", "post", "createView"),
-            ("/api/views/{id}", "delete", "deleteView")
+            ("/api/views/{id}", "delete", "deleteView"),
+            // AuthSessionController
+            ("/api/auth/config", "get", "getAuthConfig"),
+            ("/api/auth/login", "post", "loginSession"),
+            ("/api/auth/register", "post", "registerAccount"),
+            ("/api/auth/refresh", "post", "refreshSession"),
+            ("/api/auth/logout", "post", "logoutSession"),
+            ("/api/auth/logout-all", "post", "logoutAllSessions"),
+            ("/api/auth/sessions", "get", "listAuthSessions"),
+            ("/api/auth/sessions/{familyId}", "delete", "revokeAuthSession"),
+            ("/api/auth/password", "post", "updatePassword"),
+            // OidcController
+            ("/api/auth/oidc/{provider}/login", "get", "startOidcLogin"),
+            ("/api/auth/oidc/{provider}/link/start", "post", "startOidcLink"),
+            ("/api/auth/oidc/{provider}/callback", "get", "oidcCallback"),
+            ("/api/auth/oidc/exchange", "post", "exchangeOidcCode"),
+            ("/api/auth/oidc/link-existing", "post", "linkExistingAccountWithOidc"),
+            ("/api/auth/oidc/create-user", "post", "createUserFromOidc"),
+            ("/api/auth/identities", "get", "listExternalIdentities"),
+            ("/api/auth/identities/{id}", "delete", "unlinkExternalIdentity"),
+            // AdminController
+            ("/api/admin/settings", "get", "getAdminSettings"),
+            ("/api/admin/settings", "patch", "updateAdminSettings"),
+            ("/api/admin/users", "get", "listAdminUsers"),
+            ("/api/admin/users", "post", "createAdminUser"),
+            ("/api/admin/users/{principalId}", "patch", "updateAdminUser"),
+            ("/api/admin/invites", "get", "listAdminInvites"),
+            ("/api/admin/invites", "post", "createAdminInvite"),
+            ("/api/admin/invites/{id}", "delete", "revokeAdminInvite"),
+            // StarMapController & McpController
+            ("/api/starmap", "get", "getStarMapConstellation"),
+            ("/api/mcp", "post", "handleMcpJsonRpc")
         };
 
         foreach (var (path, method, expectedOpId) in expectedOperations)
@@ -135,7 +169,29 @@ public sealed class OpenApiContractTests
             "PrincipalItemResponse",
             "AgentPrincipalResponse",
             "ApiTokenItemResponse",
-            "CreatedApiTokenResponse"
+            "CreatedApiTokenResponse",
+            "AuthConfigResponse",
+            "OidcProviderSummaryDto",
+            "AuthSessionResponse",
+            "ActiveSessionDto",
+            "UpdatePasswordResponse",
+            "OidcLinkStartResponse",
+            "OidcExchangeResponse",
+            "ExternalIdentityItemDto",
+            "ExternalIdentityListResponse",
+            "AdminSettingsResponse",
+            "ConfiguredOidcProviderDto",
+            "AdminUserListItemResponse",
+            "AdminCreatedUserResponse",
+            "AdminUpdatedUserResponse",
+            "AdminInviteItemResponse",
+            "AdminCreatedInviteResponse",
+            "StarMapConstellationResponse",
+            "StarMapNodeResponse",
+            "StarMapEdgeResponse",
+            "McpJsonRpcResponse",
+            "ProjectAclItemResponse",
+            "ProjectAclUpsertResponse"
         };
         foreach (var schemaName in expectedSchemas)
         {
@@ -188,6 +244,50 @@ public sealed class OpenApiContractTests
             Assert.NotNull(values);
             Assert.NotEmpty(values);
             Assert.All(values, v => Assert.Equal(JsonValueKind.String, v!.GetValueKind()));
+        }
+
+        // 验证所有 JSON API 路径（/api/ 前缀）的 200/201 响应（除 204/302 外）均有非空强类型 schema 引用，无空 {} 匿名对象退化
+        foreach (var pathEntry in paths)
+        {
+            if (!pathEntry.Key.StartsWith("/api/", StringComparison.Ordinal)) continue;
+            if (pathEntry.Value is not JsonObject pathItem) continue;
+            foreach (var opEntry in pathItem)
+            {
+                if (opEntry.Value is not JsonObject opObj) continue;
+                var opId = opObj["operationId"]?.GetValue<string>();
+                Assert.False(string.IsNullOrWhiteSpace(opId), $"{opEntry.Key.ToUpperInvariant()} {pathEntry.Key} 缺少 operationId");
+
+                var responses = opObj["responses"]?.AsObject();
+                Assert.NotNull(responses);
+
+                foreach (var statusCode in new[] { "200", "201" })
+                {
+                    if (!responses.TryGetPropertyValue(statusCode, out var respNode) || respNode is not JsonObject respObj)
+                    {
+                        continue;
+                    }
+
+                    var jsonContent = respObj["content"]?["application/json"]?.AsObject();
+                    Assert.True(jsonContent is not null, $"{opEntry.Key.ToUpperInvariant()} {pathEntry.Key} ({statusCode}) 缺少 application/json content");
+
+                    var schemaObj = jsonContent["schema"]?.AsObject();
+                    Assert.True(schemaObj is not null && schemaObj.Count > 0, $"{opEntry.Key.ToUpperInvariant()} {pathEntry.Key} ({statusCode}) 返回空 schema");
+
+                    var refPath = schemaObj["$ref"]?.GetValue<string>()
+                        ?? (schemaObj["type"]?.GetValue<string>() == "array"
+                            ? schemaObj["items"]?["$ref"]?.GetValue<string>()
+                            : null);
+
+                    Assert.True(
+                        !string.IsNullOrWhiteSpace(refPath) && refPath.StartsWith("#/components/schemas/", StringComparison.Ordinal),
+                        $"{opEntry.Key.ToUpperInvariant()} {pathEntry.Key} ({statusCode}) 未使用强类型 schema $ref: {schemaObj.ToJsonString()}");
+
+                    var schemaName = refPath["#/components/schemas/".Length..];
+                    Assert.True(schemas.ContainsKey(schemaName), $"{opEntry.Key.ToUpperInvariant()} {pathEntry.Key} ({statusCode}) 引用的 schema 不存在: {schemaName}");
+                    var targetProps = schemas[schemaName]?["properties"]?.AsObject();
+                    Assert.True(targetProps is not null && targetProps.Count > 0, $"schema {schemaName} 没有属性（疑似空 object 退化）");
+                }
+            }
         }
     }
 

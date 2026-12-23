@@ -1,9 +1,13 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Jql;
 using Noa.Atlas.Modules.Issues.Features.StarMap;
 using Noa.Atlas.Modules.Issues.Features.Tasks;
@@ -23,17 +27,61 @@ public sealed class McpController(
 {
     public sealed record JsonRpcRequest(string Jsonrpc, string Method, JsonElement? Params, JsonElement? Id);
 
+    public sealed record McpJsonRpcError(int Code, string Message);
+
+    public sealed record McpServerInfo(string Name, string Version);
+
+    public sealed record McpToolsCapability(bool ListChanged);
+
+    public sealed record McpCapabilities(McpToolsCapability Tools);
+
+    public sealed record McpToolContentItem(string Type, string Text);
+
+    public sealed record McpToolPropertySchema(
+        string Type,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Enum = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] McpToolInputSchema? Items = null);
+
+    public sealed record McpToolInputSchema(
+        string Type,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, McpToolPropertySchema>? Properties = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Required = null);
+
+    public sealed record McpToolDefinition(
+        string Name,
+        string Description,
+        McpToolInputSchema InputSchema);
+
+    public sealed record McpJsonRpcResult(
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProtocolVersion = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] McpCapabilities? Capabilities = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] McpServerInfo? ServerInfo = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<McpToolDefinition>? Tools = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<McpToolContentItem>? Content = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsError = null);
+
+    public sealed record McpJsonRpcResponse(
+        string Jsonrpc,
+        JsonElement? Id,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] McpJsonRpcResult? Result = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] McpJsonRpcError? Error = null);
+
     private static readonly JsonSerializerOptions McpJsonOptions = CreateMcpJsonOptions();
 
     private static JsonSerializerOptions CreateMcpJsonOptions()
     {
         var opts = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
-        opts.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+        opts.Converters.Add(new JsonStringEnumConverter());
         return opts;
     }
 
     [HttpPost]
-    public async Task<IActionResult> Handle([FromBody] JsonRpcRequest req, CancellationToken ct)
+    [EndpointName("handleMcpJsonRpc")]
+    [ProducesResponseType<McpJsonRpcResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<McpJsonRpcResponse>> Handle([FromBody] JsonRpcRequest req, CancellationToken ct)
     {
         if (req.Method == "notifications/initialized")
         {
@@ -42,27 +90,21 @@ public sealed class McpController(
 
         if (req.Method == "initialize")
         {
-            return Ok(new
-            {
-                jsonrpc = "2.0",
-                id = req.Id,
-                result = new
-                {
-                    protocolVersion = "2024-11-05",
-                    capabilities = new { tools = new { listChanged = false } },
-                    serverInfo = new { name = "noa-atlas-mcp", version = "0.2.0" }
-                }
-            });
+            return Ok(new McpJsonRpcResponse(
+                "2.0",
+                req.Id,
+                Result: new McpJsonRpcResult(
+                    ProtocolVersion: "2024-11-05",
+                    Capabilities: new McpCapabilities(new McpToolsCapability(ListChanged: false)),
+                    ServerInfo: new McpServerInfo("noa-atlas-mcp", "0.2.0"))));
         }
 
         if (req.Method == "tools/list")
         {
-            return Ok(new
-            {
-                jsonrpc = "2.0",
-                id = req.Id,
-                result = new { tools = GetToolDefinitions() }
-            });
+            return Ok(new McpJsonRpcResponse(
+                "2.0",
+                req.Id,
+                Result: new McpJsonRpcResult(Tools: GetToolDefinitions())));
         }
 
         if (req.Method == "tools/call")
@@ -80,35 +122,20 @@ public sealed class McpController(
             try
             {
                 var payload = await ExecuteToolAsync(toolName, args, ct);
-                return Ok(new
-                {
-                    jsonrpc = "2.0",
-                    id = req.Id,
-                    result = new
-                    {
-                        content = new[]
-                        {
-                            new
-                            {
-                                type = "text",
-                                text = JsonSerializer.Serialize(payload, McpJsonOptions)
-                            }
-                        }
-                    }
-                });
+                return Ok(new McpJsonRpcResponse(
+                    "2.0",
+                    req.Id,
+                    Result: new McpJsonRpcResult(
+                        Content: [new McpToolContentItem("text", JsonSerializer.Serialize(payload, McpJsonOptions))])));
             }
             catch (Exception ex)
             {
-                return Ok(new
-                {
-                    jsonrpc = "2.0",
-                    id = req.Id,
-                    result = new
-                    {
-                        isError = true,
-                        content = new[] { new { type = "text", text = ex.Message } }
-                    }
-                });
+                return Ok(new McpJsonRpcResponse(
+                    "2.0",
+                    req.Id,
+                    Result: new McpJsonRpcResult(
+                        IsError: true,
+                        Content: [new McpToolContentItem("text", ex.Message)])));
             }
         }
 
@@ -373,109 +400,97 @@ public sealed class McpController(
         }
     }
 
-    private static object[] GetToolDefinitions() =>
+    private static McpToolDefinition[] GetToolDefinitions() =>
     [
-        Tool("search_tasks", "按 JQL 查询任务（支持 AND/OR/NOT, isReady(), inSubtree(), currentUser(), currentCycle() 等）", new
-        {
-            type = "object",
-            properties = new
+        Tool("search_tasks", "按 JQL 查询任务（支持 AND/OR/NOT, isReady(), inSubtree(), currentUser(), currentCycle() 等）", new McpToolInputSchema(
+            "object",
+            new Dictionary<string, McpToolPropertySchema>
             {
-                jql = new { type = "string", description = "JQL 查询表达式，例如 category != Closed AND isReady()" },
-                limit = new { type = "integer" }
-            }
-        }),
-        Tool("get_ready_tasks", "仅获取所有前置 BLOCKS 依赖已解除的可执行任务，防止上下文膨胀", new
-        {
-            type = "object",
-            properties = new
+                ["jql"] = new("string", Description: "JQL 查询表达式，例如 category != Closed AND isReady()"),
+                ["limit"] = new("integer")
+            })),
+        Tool("get_ready_tasks", "仅获取所有前置 BLOCKS 依赖已解除的可执行任务，防止上下文膨胀", new McpToolInputSchema(
+            "object",
+            new Dictionary<string, McpToolPropertySchema>
             {
-                projectKey = new { type = "string" },
-                limit = new { type = "integer" }
-            }
-        }),
-        Tool("quick_capture", "快速录入一条任务或速记（默认落入个人隐性项目）", new
-        {
-            type = "object",
-            properties = new
+                ["projectKey"] = new("string"),
+                ["limit"] = new("integer")
+            })),
+        Tool("quick_capture", "快速录入一条任务或速记（默认落入个人隐性项目）", new McpToolInputSchema(
+            "object",
+            new Dictionary<string, McpToolPropertySchema>
             {
-                title = new { type = "string" },
-                projectKey = new { type = "string" },
-                emoji = new { type = "string" },
-                descriptionMd = new { type = "string" }
+                ["title"] = new("string"),
+                ["projectKey"] = new("string"),
+                ["emoji"] = new("string"),
+                ["descriptionMd"] = new("string")
             },
-            required = new[] { "title" }
-        }),
-        Tool("get_task", "按 #数字ID、短 ID（含历史别名）或 UUID 查询任务详情", new
-        {
-            type = "object",
-            properties = new { idOrKey = new { type = "string" } },
-            required = new[] { "idOrKey" }
-        }),
-        Tool("split_task", "将任务拆解为多个 WBS 子任务，并可选按顺序串接 BLOCKS 依赖", new
-        {
-            type = "object",
-            properties = new
+            Required: ["title"])),
+        Tool("get_task", "按 #数字ID、短 ID（含历史别名）或 UUID 查询任务详情", new McpToolInputSchema(
+            "object",
+            new Dictionary<string, McpToolPropertySchema>
             {
-                parentIdOrKey = new { type = "string" },
-                chainSequential = new { type = "boolean" },
-                subtasks = new
-                {
-                    type = "array",
-                    items = new
-                    {
-                        type = "object",
-                        properties = new { title = new { type = "string" }, descriptionMd = new { type = "string" } },
-                        required = new[] { "title" }
-                    }
-                }
+                ["idOrKey"] = new("string")
             },
-            required = new[] { "parentIdOrKey", "subtasks" }
-        }),
-        Tool("link_tasks", "建立任务 DAG 关系（Blocks / RelatesTo / Duplicates），写入前自动防成环", new
-        {
-            type = "object",
-            properties = new
+            Required: ["idOrKey"])),
+        Tool("split_task", "将任务拆解为多个 WBS 子任务，并可选按顺序串接 BLOCKS 依赖", new McpToolInputSchema(
+            "object",
+            new Dictionary<string, McpToolPropertySchema>
             {
-                sourceIdOrKey = new { type = "string" },
-                targetIdOrKey = new { type = "string" },
-                linkType = new { type = "string", @enum = new[] { "Blocks", "RelatesTo", "Duplicates" } }
+                ["parentIdOrKey"] = new("string"),
+                ["chainSequential"] = new("boolean"),
+                ["subtasks"] = new(
+                    "array",
+                    Items: new McpToolInputSchema(
+                        "object",
+                        new Dictionary<string, McpToolPropertySchema>
+                        {
+                            ["title"] = new("string"),
+                            ["descriptionMd"] = new("string")
+                        },
+                        Required: ["title"]))
             },
-            required = new[] { "sourceIdOrKey", "targetIdOrKey" }
-        }),
-        Tool("claim_task", "将任务原子认领给当前调用方并可选切至 Active", new
-        {
-            type = "object",
-            properties = new
+            Required: ["parentIdOrKey", "subtasks"])),
+        Tool("link_tasks", "建立任务 DAG 关系（Blocks / RelatesTo / Duplicates），写入前自动防成环", new McpToolInputSchema(
+            "object",
+            new Dictionary<string, McpToolPropertySchema>
             {
-                idOrKey = new { type = "string" },
-                moveToActive = new { type = "boolean" }
+                ["sourceIdOrKey"] = new("string"),
+                ["targetIdOrKey"] = new("string"),
+                ["linkType"] = new("string", Enum: ["Blocks", "RelatesTo", "Duplicates"])
             },
-            required = new[] { "idOrKey" }
-        }),
-        Tool("transition_task", "流转任务状态（Open/Active/Closed）与完结原因，并写入产出摘要", new
-        {
-            type = "object",
-            properties = new
+            Required: ["sourceIdOrKey", "targetIdOrKey"])),
+        Tool("claim_task", "将任务原子认领给当前调用方并可选切至 Active", new McpToolInputSchema(
+            "object",
+            new Dictionary<string, McpToolPropertySchema>
             {
-                idOrKey = new { type = "string" },
-                category = new { type = "string", @enum = new[] { "Open", "Active", "Closed" } },
-                resolution = new { type = "string", @enum = new[] { "None", "Completed", "Canceled", "NotPlanned", "Duplicate" } },
-                summaryComment = new { type = "string" }
+                ["idOrKey"] = new("string"),
+                ["moveToActive"] = new("boolean")
             },
-            required = new[] { "idOrKey", "category" }
-        }),
-        Tool("get_constellation", "获取任务依赖星图（节点、进度与拓扑边）", new
-        {
-            type = "object",
-            properties = new { rootTask = new { type = "string" } }
-        })
+            Required: ["idOrKey"])),
+        Tool("transition_task", "流转任务状态（Open/Active/Closed）与完结原因，并写入产出摘要", new McpToolInputSchema(
+            "object",
+            new Dictionary<string, McpToolPropertySchema>
+            {
+                ["idOrKey"] = new("string"),
+                ["category"] = new("string", Enum: ["Open", "Active", "Closed"]),
+                ["resolution"] = new("string", Enum: ["None", "Completed", "Canceled", "NotPlanned", "Duplicate"]),
+                ["summaryComment"] = new("string")
+            },
+            Required: ["idOrKey", "category"])),
+        Tool("get_constellation", "获取任务依赖星图（节点、进度与拓扑边）", new McpToolInputSchema(
+            "object",
+            new Dictionary<string, McpToolPropertySchema>
+            {
+                ["rootTask"] = new("string")
+            }))
     ];
 
-    private static object Tool(string name, string description, object inputSchema) =>
-        new { name, description, inputSchema };
+    private static McpToolDefinition Tool(string name, string description, McpToolInputSchema inputSchema) =>
+        new(name, description, inputSchema);
 
-    private static object ErrorResponse(JsonElement? id, int code, string message) =>
-        new { jsonrpc = "2.0", id, error = new { code, message } };
+    private static McpJsonRpcResponse ErrorResponse(JsonElement? id, int code, string message) =>
+        new("2.0", id, Error: new McpJsonRpcError(code, message));
 
     private static string? GetString(JsonElement el, string name) =>
         el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String

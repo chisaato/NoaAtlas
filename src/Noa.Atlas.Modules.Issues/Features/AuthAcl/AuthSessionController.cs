@@ -48,38 +48,53 @@ public sealed class AuthSessionController(
         DateTimeOffset RefreshExpiresAt,
         AuthUserDto User);
 
+    public sealed record OidcProviderSummaryDto(
+        string Key,
+        string DisplayName);
+
+    public sealed record AuthConfigResponse(
+        bool AllowLocalRegistration,
+        bool AllowOidcCreateUser,
+        bool DevMockEnabled,
+        IReadOnlyList<OidcProviderSummaryDto> OidcProviders);
+
+    public sealed record UpdatePasswordResponse(bool HasPassword);
+
     [AllowAnonymous]
     [HttpGet("config")]
-    public async Task<IActionResult> GetConfig(CancellationToken ct)
+    [EndpointName("getAuthConfig")]
+    [ProducesResponseType<AuthConfigResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<AuthConfigResponse>> GetConfig(CancellationToken ct)
     {
         var settings = await settingsService.GetSnapshotAsync(ct);
         var opts = authOptions.Value;
 
         var providers = opts.Oidc.Providers
             .Where(p => p.Enabled && !string.IsNullOrWhiteSpace(p.Key) && !string.IsNullOrWhiteSpace(p.Authority))
-            .Select(p => new
-            {
-                key = p.Key.Trim().ToLowerInvariant(),
-                displayName = string.IsNullOrWhiteSpace(p.DisplayName) ? p.Key.Trim() : p.DisplayName.Trim()
-            })
+            .Select(p => new OidcProviderSummaryDto(
+                p.Key.Trim().ToLowerInvariant(),
+                string.IsNullOrWhiteSpace(p.DisplayName) ? p.Key.Trim() : p.DisplayName.Trim()))
             .ToArray();
 
-        return Ok(new
-        {
-            allowLocalRegistration = settings.AllowLocalRegistration,
-            allowOidcCreateUser = settings.AllowOidcCreateUser,
-            devMockEnabled = environment.IsDevelopment() && opts.DevMock.Enabled,
-            oidcProviders = providers
-        });
+        return Ok(new AuthConfigResponse(
+            settings.AllowLocalRegistration,
+            settings.AllowOidcCreateUser,
+            environment.IsDevelopment() && opts.DevMock.Enabled,
+            providers));
     }
 
     [AllowAnonymous]
     [HttpPost("login")]
-    public async Task<IActionResult> Login([FromBody] LoginRequest req, CancellationToken ct)
+    [EndpointName("loginSession")]
+    [ProducesResponseType<AuthSessionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<AuthSessionResponse>> Login([FromBody] LoginRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Login) || string.IsNullOrEmpty(req.Password))
         {
-            return BadRequest(new { code = "invalid_request", error = "请输入账号和密码。" });
+            return BadRequest(new ApiErrorResponse("invalid_request", "请输入账号和密码。"));
         }
 
         var login = req.Login.Trim().ToLowerInvariant();
@@ -89,17 +104,17 @@ public sealed class AuthSessionController(
 
         if (user?.Principal is null || string.IsNullOrWhiteSpace(user.PasswordHash))
         {
-            return Unauthorized(new { code = "invalid_credentials", error = "账号或密码错误。" });
+            return Unauthorized(new ApiErrorResponse("invalid_credentials", "账号或密码错误。"));
         }
 
         if (!passwordService.Verify(user, req.Password))
         {
-            return Unauthorized(new { code = "invalid_credentials", error = "账号或密码错误。" });
+            return Unauthorized(new ApiErrorResponse("invalid_credentials", "账号或密码错误。"));
         }
 
         if (user.IsDisabled)
         {
-            return StatusCode(403, new { code = "user_disabled", error = "该账号已被停用。" });
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiErrorResponse("user_disabled", "该账号已被停用。"));
         }
 
         var session = await BuildSessionResponseAsync(user.Principal, user, ct);
@@ -108,39 +123,42 @@ public sealed class AuthSessionController(
 
     [AllowAnonymous]
     [HttpPost("register")]
-    public async Task<IActionResult> Register([FromBody] RegisterRequest req, CancellationToken ct)
+    [EndpointName("registerAccount")]
+    [ProducesResponseType<AuthSessionResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AuthSessionResponse>> Register([FromBody] RegisterRequest req, CancellationToken ct)
     {
         var settings = await settingsService.GetSnapshotAsync(ct);
         if (!settings.AllowLocalRegistration)
         {
-            return StatusCode(403, new
-            {
-                code = "registration_disabled",
-                error = "当前实例未开放本地自助注册，请联系管理员。"
-            });
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new ApiErrorResponse("registration_disabled", "当前实例未开放本地自助注册，请联系管理员。"));
         }
 
         if (string.IsNullOrWhiteSpace(req.Username))
         {
-            return BadRequest(new { code = "invalid_username", error = "用户名不能为空。" });
+            return BadRequest(new ApiErrorResponse("invalid_username", "用户名不能为空。"));
         }
 
         var pwdError = passwordService.ValidateNewPassword(req.Password);
         if (pwdError is not null)
         {
-            return BadRequest(new { code = "weak_password", error = pwdError });
+            return BadRequest(new ApiErrorResponse("weak_password", pwdError));
         }
 
         var username = UserProvisioningService.NormalizeUsername(req.Username);
         if (await db.Users.AnyAsync(u => u.Username == username, ct))
         {
-            return Conflict(new { code = "username_taken", error = $"用户名 '{username}' 已被使用。" });
+            return Conflict(new ApiErrorResponse("username_taken", $"用户名 '{username}' 已被使用。"));
         }
 
         var email = UserProvisioningService.NormalizeEmail(req.Email);
         if (email is not null && await db.Users.AnyAsync(u => u.Email == email, ct))
         {
-            return Conflict(new { code = "email_taken", error = $"邮箱 '{email}' 已被使用。" });
+            return Conflict(new ApiErrorResponse("email_taken", $"邮箱 '{email}' 已被使用。"));
         }
 
         var displayName = string.IsNullOrWhiteSpace(req.DisplayName) ? username : req.DisplayName.Trim();
@@ -153,7 +171,7 @@ public sealed class AuthSessionController(
             ct);
 
         var session = await BuildSessionResponseAsync(principal, principal.UserProfile!, ct);
-        return StatusCode(201, session);
+        return StatusCode(StatusCodes.Status201Created, session);
     }
 
     [AllowAnonymous]
@@ -161,7 +179,7 @@ public sealed class AuthSessionController(
     [EndpointName("refreshSession")]
     [ProducesResponseType<AuthSessionResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> Refresh([FromBody] RefreshRequest req, CancellationToken ct)
+    public async Task<ActionResult<AuthSessionResponse>> Refresh([FromBody] RefreshRequest req, CancellationToken ct)
     {
         var result = await refreshTokenService.RotateAsync(
             req.RefreshToken,
@@ -171,11 +189,9 @@ public sealed class AuthSessionController(
 
         if (!result.Succeeded || result.Principal is null || result.UserProfile is null || result.NextRefreshToken is null)
         {
-            return Unauthorized(new
-            {
-                code = result.ErrorCode ?? "refresh_token_invalid",
-                error = result.ErrorMessage ?? "刷新登录状态失败，请重新登录。"
-            });
+            return Unauthorized(new ApiErrorResponse(
+                result.ErrorCode ?? "refresh_token_invalid",
+                result.ErrorMessage ?? "刷新登录状态失败，请重新登录。"));
         }
 
         var access = jwtTokenService.Issue(result.Principal, result.UserProfile, result.NextRefreshToken.FamilyId);
@@ -202,6 +218,9 @@ public sealed class AuthSessionController(
     }
 
     [HttpPost("logout-all")]
+    [EndpointName("logoutAllSessions")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> LogoutAll(CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -210,7 +229,10 @@ public sealed class AuthSessionController(
     }
 
     [HttpGet("sessions")]
-    public async Task<IActionResult> ListSessions(CancellationToken ct)
+    [EndpointName("listAuthSessions")]
+    [ProducesResponseType<IReadOnlyList<ActiveSessionDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<IReadOnlyList<ActiveSessionDto>>> ListSessions(CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var sessions = await refreshTokenService.ListActiveSessionsAsync(current.PrincipalId, ct);
@@ -218,39 +240,48 @@ public sealed class AuthSessionController(
     }
 
     [HttpDelete("sessions/{familyId:guid}")]
+    [EndpointName("revokeAuthSession")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RevokeSession(Guid familyId, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var revoked = await refreshTokenService.RevokeFamilyByIdAsync(current.PrincipalId, familyId, "session_revoked", ct);
         if (!revoked)
         {
-            return NotFound(new { code = "session_not_found", error = "未找到对应会话。" });
+            return NotFound(new ApiErrorResponse("session_not_found", "未找到对应会话。"));
         }
 
         return NoContent();
     }
 
     [HttpPost("password")]
-    public async Task<IActionResult> UpdatePassword([FromBody] UpdatePasswordRequest req, CancellationToken ct)
+    [EndpointName("updatePassword")]
+    [ProducesResponseType<UpdatePasswordResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<UpdatePasswordResponse>> UpdatePassword([FromBody] UpdatePasswordRequest req, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var pwdError = passwordService.ValidateNewPassword(req.NewPassword);
         if (pwdError is not null)
         {
-            return BadRequest(new { code = "weak_password", error = pwdError });
+            return BadRequest(new ApiErrorResponse("weak_password", pwdError));
         }
 
         var user = await db.Users.FirstOrDefaultAsync(u => u.PrincipalId == current.PrincipalId, ct);
         if (user is null)
         {
-            return NotFound(new { code = "user_not_found", error = "未找到当前用户。" });
+            return NotFound(new ApiErrorResponse("user_not_found", "未找到当前用户。"));
         }
 
         if (!string.IsNullOrWhiteSpace(user.PasswordHash))
         {
             if (string.IsNullOrEmpty(req.CurrentPassword) || !passwordService.Verify(user, req.CurrentPassword))
             {
-                return Unauthorized(new { code = "invalid_current_password", error = "当前密码不正确。" });
+                return Unauthorized(new ApiErrorResponse("invalid_current_password", "当前密码不正确。"));
             }
         }
 
@@ -267,7 +298,7 @@ public sealed class AuthSessionController(
             ct,
             exceptFamilyId: currentFamilyId);
 
-        return Ok(new { hasPassword = true });
+        return Ok(new UpdatePasswordResponse(HasPassword: true));
     }
 
     internal async Task<AuthSessionResponse> BuildSessionResponseAsync(

@@ -1,10 +1,14 @@
 using System.Data;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
+using Noa.Atlas.Modules.Issues.Features.Common;
 
 namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 
@@ -44,15 +48,97 @@ public sealed class AdminController(
         int MaxUses = 1,
         int? ExpiresInDays = 7);
 
+    public sealed record ConfiguredOidcProviderDto(
+        string Key,
+        string DisplayName,
+        string Authority,
+        string ClientId,
+        string GroupsClaim,
+        bool Enabled,
+        OidcProviderPolicy Policy);
+
+    public sealed record AdminSettingsResponse(
+        bool AllowLocalRegistration,
+        bool AllowOidcCreateUser,
+        string DefaultRole,
+        Dictionary<string, OidcProviderPolicy> ProviderPolicies,
+        IReadOnlyList<ConfiguredOidcProviderDto> ConfiguredProviders,
+        DateTimeOffset UpdatedAt,
+        Guid? UpdatedByPrincipalId);
+
+    public sealed record AdminUserListItemResponse(
+        Guid PrincipalId,
+        string Username,
+        string DisplayName,
+        string? Email,
+        PrincipalKind Kind,
+        bool IsInstanceAdmin,
+        bool IsDisabled,
+        bool HasPassword,
+        int ExternalIdentityCount,
+        int ActiveSessionCount,
+        DateTimeOffset CreatedAt,
+        DateTimeOffset UpdatedAt);
+
+    public sealed record AdminCreatedUserResponse(
+        Guid PrincipalId,
+        string Username,
+        string DisplayName,
+        string? Email,
+        PrincipalKind Kind,
+        bool IsInstanceAdmin,
+        bool IsDisabled,
+        bool HasPassword);
+
+    public sealed record AdminUpdatedUserResponse(
+        Guid PrincipalId,
+        string Username,
+        string DisplayName,
+        string? Email,
+        PrincipalKind Kind,
+        bool IsInstanceAdmin,
+        bool IsDisabled,
+        bool HasPassword,
+        DateTimeOffset UpdatedAt);
+
+    public sealed record AdminInviteItemResponse(
+        Guid Id,
+        string CodePrefix,
+        string? Note,
+        int MaxUses,
+        int UsedCount,
+        DateTimeOffset? ExpiresAt,
+        DateTimeOffset? RevokedAt,
+        DateTimeOffset CreatedAt);
+
+    public sealed record AdminCreatedInviteResponse(
+        Guid Id,
+        string CodePrefix,
+        string? Note,
+        int MaxUses,
+        int UsedCount,
+        DateTimeOffset? ExpiresAt,
+        DateTimeOffset? RevokedAt,
+        DateTimeOffset CreatedAt,
+        string PlainTextCode);
+
     [HttpGet("settings")]
-    public async Task<IActionResult> GetSettings(CancellationToken ct)
+    [EndpointName("getAdminSettings")]
+    [ProducesResponseType<AdminSettingsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<AdminSettingsResponse>> GetSettings(CancellationToken ct)
     {
         var snapshot = await settingsService.GetSnapshotAsync(ct);
         return Ok(BuildSettingsResponse(snapshot));
     }
 
     [HttpPatch("settings")]
-    public async Task<IActionResult> UpdateSettings([FromBody] UpdateSettingsRequest req, CancellationToken ct)
+    [EndpointName("updateAdminSettings")]
+    [ProducesResponseType<AdminSettingsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<AdminSettingsResponse>> UpdateSettings([FromBody] UpdateSettingsRequest req, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var updated = await settingsService.UpdateAsync(
@@ -66,7 +152,7 @@ public sealed class AdminController(
         return Ok(BuildSettingsResponse(updated));
     }
 
-    private object BuildSettingsResponse(InstanceSettingsSnapshot snapshot)
+    private AdminSettingsResponse BuildSettingsResponse(InstanceSettingsSnapshot snapshot)
     {
         // 仅返回只读静态连接摘要，绝对不暴露 ClientSecret
         var configuredProviders = authOptions.Value.Oidc.Providers
@@ -75,33 +161,33 @@ public sealed class AdminController(
             {
                 var key = p.Key.Trim().ToLowerInvariant();
                 snapshot.ProviderPolicies.TryGetValue(key, out var policy);
-                return new
-                {
+                return new ConfiguredOidcProviderDto(
                     key,
-                    displayName = string.IsNullOrWhiteSpace(p.DisplayName) ? p.Key.Trim() : p.DisplayName.Trim(),
-                    authority = p.Authority,
-                    clientId = p.ClientId,
-                    groupsClaim = p.GroupsClaim,
-                    enabled = p.Enabled,
-                    policy = policy ?? new OidcProviderPolicy(null, [], false)
-                };
+                    string.IsNullOrWhiteSpace(p.DisplayName) ? p.Key.Trim() : p.DisplayName.Trim(),
+                    p.Authority,
+                    p.ClientId,
+                    p.GroupsClaim,
+                    p.Enabled,
+                    policy ?? new OidcProviderPolicy(null, [], false));
             })
             .ToArray();
 
-        return new
-        {
-            allowLocalRegistration = snapshot.AllowLocalRegistration,
-            allowOidcCreateUser = snapshot.AllowOidcCreateUser,
-            defaultRole = snapshot.DefaultRole,
-            providerPolicies = snapshot.ProviderPolicies,
+        return new AdminSettingsResponse(
+            snapshot.AllowLocalRegistration,
+            snapshot.AllowOidcCreateUser,
+            snapshot.DefaultRole,
+            snapshot.ProviderPolicies,
             configuredProviders,
-            updatedAt = snapshot.UpdatedAt,
-            updatedByPrincipalId = snapshot.UpdatedByPrincipalId
-        };
+            snapshot.UpdatedAt,
+            snapshot.UpdatedByPrincipalId);
     }
 
     [HttpGet("users")]
-    public async Task<IActionResult> ListUsers(CancellationToken ct)
+    [EndpointName("listAdminUsers")]
+    [ProducesResponseType<IReadOnlyList<AdminUserListItemResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<AdminUserListItemResponse>>> ListUsers(CancellationToken ct)
     {
         var now = timeProvider.GetUtcNow();
         var identityCounts = await db.ExternalIdentities
@@ -124,44 +210,50 @@ public sealed class AdminController(
             .ThenBy(u => u.Username)
             .Select(u => new
             {
-                principalId = u.PrincipalId,
-                username = u.Username,
-                displayName = u.Principal != null ? u.Principal.DisplayName : u.Username,
-                email = u.Email,
-                kind = u.Kind,
-                isInstanceAdmin = u.IsInstanceAdmin,
-                isDisabled = u.IsDisabled,
-                hasPassword = u.PasswordHash != null && u.PasswordHash != "",
-                createdAt = u.Principal != null ? u.Principal.CreatedAt : u.UpdatedAt,
-                updatedAt = u.UpdatedAt
+                u.PrincipalId,
+                u.Username,
+                DisplayName = u.Principal != null ? u.Principal.DisplayName : u.Username,
+                u.Email,
+                u.Kind,
+                u.IsInstanceAdmin,
+                u.IsDisabled,
+                HasPassword = u.PasswordHash != null && u.PasswordHash != "",
+                CreatedAt = u.Principal != null ? u.Principal.CreatedAt : u.UpdatedAt,
+                u.UpdatedAt
             })
             .ToListAsync(ct);
 
-        var items = users.Select(u => new
-        {
-            u.principalId,
-            u.username,
-            u.displayName,
-            u.email,
-            u.kind,
-            u.isInstanceAdmin,
-            u.isDisabled,
-            u.hasPassword,
-            externalIdentityCount = identityCounts.GetValueOrDefault(u.principalId),
-            activeSessionCount = sessionCounts.GetValueOrDefault(u.principalId),
-            u.createdAt,
-            u.updatedAt
-        });
+        var items = users
+            .Select(u => new AdminUserListItemResponse(
+                u.PrincipalId,
+                u.Username,
+                u.DisplayName,
+                u.Email,
+                u.Kind,
+                u.IsInstanceAdmin,
+                u.IsDisabled,
+                u.HasPassword,
+                identityCounts.GetValueOrDefault(u.PrincipalId),
+                sessionCounts.GetValueOrDefault(u.PrincipalId),
+                u.CreatedAt,
+                u.UpdatedAt))
+            .ToArray();
 
         return Ok(items);
     }
 
     [HttpPost("users")]
-    public async Task<IActionResult> CreateUser([FromBody] AdminCreateUserRequest req, CancellationToken ct)
+    [EndpointName("createAdminUser")]
+    [ProducesResponseType<AdminCreatedUserResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AdminCreatedUserResponse>> CreateUser([FromBody] AdminCreateUserRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Username))
         {
-            return BadRequest(new { code = "invalid_username", error = "用户名不能为空。" });
+            return BadRequest(new ApiErrorResponse("invalid_username", "用户名不能为空。"));
         }
 
         var plainPassword = string.IsNullOrEmpty(req.Password) ? null : req.Password;
@@ -170,20 +262,20 @@ public sealed class AdminController(
             var pwdError = passwordService.ValidateNewPassword(plainPassword);
             if (pwdError is not null)
             {
-                return BadRequest(new { code = "weak_password", error = pwdError });
+                return BadRequest(new ApiErrorResponse("weak_password", pwdError));
             }
         }
 
         var username = UserProvisioningService.NormalizeUsername(req.Username);
         if (await db.Users.AnyAsync(u => u.Username == username, ct))
         {
-            return Conflict(new { code = "username_taken", error = $"用户名 '{username}' 已存在。" });
+            return Conflict(new ApiErrorResponse("username_taken", $"用户名 '{username}' 已存在。"));
         }
 
         var email = UserProvisioningService.NormalizeEmail(req.Email);
         if (email is not null && await db.Users.AnyAsync(u => u.Email == email, ct))
         {
-            return Conflict(new { code = "email_taken", error = $"邮箱 '{email}' 已存在。" });
+            return Conflict(new ApiErrorResponse("email_taken", $"邮箱 '{email}' 已存在。"));
         }
 
         var principal = await userProvisioningService.CreateHumanUserAsync(
@@ -194,21 +286,25 @@ public sealed class AdminController(
             req.IsInstanceAdmin,
             ct);
 
-        return Created($"/api/admin/users/{principal.Id}", new
-        {
-            principalId = principal.Id,
-            username = principal.UserProfile!.Username,
-            displayName = principal.DisplayName,
-            email = principal.UserProfile.Email,
-            kind = principal.UserProfile.Kind,
-            isInstanceAdmin = principal.UserProfile.IsInstanceAdmin,
-            isDisabled = principal.UserProfile.IsDisabled,
-            hasPassword = !string.IsNullOrWhiteSpace(principal.UserProfile.PasswordHash)
-        });
+        return Created($"/api/admin/users/{principal.Id}", new AdminCreatedUserResponse(
+            principal.Id,
+            principal.UserProfile!.Username,
+            principal.DisplayName,
+            principal.UserProfile.Email,
+            principal.UserProfile.Kind,
+            principal.UserProfile.IsInstanceAdmin,
+            principal.UserProfile.IsDisabled,
+            !string.IsNullOrWhiteSpace(principal.UserProfile.PasswordHash)));
     }
 
     [HttpPatch("users/{principalId:guid}")]
-    public async Task<IActionResult> UpdateUser(
+    [EndpointName("updateAdminUser")]
+    [ProducesResponseType<AdminUpdatedUserResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AdminUpdatedUserResponse>> UpdateUser(
         Guid principalId,
         [FromBody] AdminUpdateUserRequest req,
         CancellationToken ct)
@@ -221,7 +317,7 @@ public sealed class AdminController(
 
         if (user?.Principal is null)
         {
-            return NotFound(new { code = "user_not_found", error = "未找到目标用户。" });
+            return NotFound(new ApiErrorResponse("user_not_found", "未找到目标用户。"));
         }
 
         var nextIsAdmin = req.IsInstanceAdmin ?? user.IsInstanceAdmin;
@@ -242,11 +338,9 @@ public sealed class AdminController(
             if (otherActiveAdmins == 0)
             {
                 await tx.RollbackAsync(ct);
-                return Conflict(new
-                {
-                    code = "last_instance_admin_protected",
-                    error = "不能停用或降级最后一位活跃超管。"
-                });
+                return Conflict(new ApiErrorResponse(
+                    "last_instance_admin_protected",
+                    "不能停用或降级最后一位活跃超管。"));
             }
         }
 
@@ -269,48 +363,53 @@ public sealed class AdminController(
 
         await tx.CommitAsync(ct);
 
-        return Ok(new
-        {
-            principalId = user.PrincipalId,
-            username = user.Username,
-            displayName = user.Principal.DisplayName,
-            email = user.Email,
-            kind = user.Kind,
-            isInstanceAdmin = user.IsInstanceAdmin,
-            isDisabled = user.IsDisabled,
-            hasPassword = !string.IsNullOrWhiteSpace(user.PasswordHash),
-            updatedAt = user.UpdatedAt
-        });
+        return Ok(new AdminUpdatedUserResponse(
+            user.PrincipalId,
+            user.Username,
+            user.Principal.DisplayName,
+            user.Email,
+            user.Kind,
+            user.IsInstanceAdmin,
+            user.IsDisabled,
+            !string.IsNullOrWhiteSpace(user.PasswordHash),
+            user.UpdatedAt));
     }
 
     [HttpGet("invites")]
-    public async Task<IActionResult> ListInvites(CancellationToken ct)
+    [EndpointName("listAdminInvites")]
+    [ProducesResponseType<IReadOnlyList<AdminInviteItemResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<AdminInviteItemResponse>>> ListInvites(CancellationToken ct)
     {
         var items = await db.InviteCodes
             .AsNoTracking()
             .OrderByDescending(i => i.CreatedAt)
-            .Select(i => new
-            {
-                id = i.Id,
-                codePrefix = i.CodePrefix,
-                note = i.Note,
-                maxUses = i.MaxUses,
-                usedCount = i.UsedCount,
-                expiresAt = i.ExpiresAt,
-                revokedAt = i.RevokedAt,
-                createdAt = i.CreatedAt
-            })
+            .Select(i => new AdminInviteItemResponse(
+                i.Id,
+                i.CodePrefix,
+                i.Note,
+                i.MaxUses,
+                i.UsedCount,
+                i.ExpiresAt,
+                i.RevokedAt,
+                i.CreatedAt))
             .ToListAsync(ct);
 
         return Ok(items);
     }
 
     [HttpPost("invites")]
-    public async Task<IActionResult> CreateInvite([FromBody] CreateInviteRequest req, CancellationToken ct)
+    [EndpointName("createAdminInvite")]
+    [ProducesResponseType<AdminCreatedInviteResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<AdminCreatedInviteResponse>> CreateInvite([FromBody] CreateInviteRequest req, CancellationToken ct)
     {
         if (req.MaxUses < 1 || req.MaxUses > 1000)
         {
-            return BadRequest(new { code = "invalid_max_uses", error = "最大使用次数必须在 1 到 1000 之间。" });
+            return BadRequest(new ApiErrorResponse("invalid_max_uses", "最大使用次数必须在 1 到 1000 之间。"));
         }
 
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -335,27 +434,30 @@ public sealed class AdminController(
         db.InviteCodes.Add(invite);
         await db.SaveChangesAsync(ct);
 
-        return Created($"/api/admin/invites/{invite.Id}", new
-        {
-            id = invite.Id,
-            codePrefix = invite.CodePrefix,
-            note = invite.Note,
-            maxUses = invite.MaxUses,
-            usedCount = invite.UsedCount,
-            expiresAt = invite.ExpiresAt,
-            revokedAt = invite.RevokedAt,
-            createdAt = invite.CreatedAt,
-            plainTextCode = plainCode
-        });
+        return Created($"/api/admin/invites/{invite.Id}", new AdminCreatedInviteResponse(
+            invite.Id,
+            invite.CodePrefix,
+            invite.Note,
+            invite.MaxUses,
+            invite.UsedCount,
+            invite.ExpiresAt,
+            invite.RevokedAt,
+            invite.CreatedAt,
+            plainCode));
     }
 
     [HttpDelete("invites/{id:guid}")]
+    [EndpointName("revokeAdminInvite")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RevokeInvite(Guid id, CancellationToken ct)
     {
         var invite = await db.InviteCodes.FirstOrDefaultAsync(i => i.Id == id, ct);
         if (invite is null)
         {
-            return NotFound(new { code = "invite_not_found", error = "未找到该邀请码。" });
+            return NotFound(new ApiErrorResponse("invite_not_found", "未找到该邀请码。"));
         }
 
         if (!invite.RevokedAt.HasValue)
