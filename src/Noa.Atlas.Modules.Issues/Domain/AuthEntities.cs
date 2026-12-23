@@ -99,6 +99,27 @@ public sealed class OidcExchangeCode
     public PendingLinkTicket? PendingLinkTicket { get; set; }
 }
 
+public sealed class CliAuthRequest
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public required string CodeChallenge { get; set; }
+    public required string CodeChallengeMethod { get; set; }
+    public required string State { get; set; }
+    public string? RedirectUri { get; set; }
+    public required string Mode { get; set; }
+    public required string ClientName { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset ExpiresAt { get; set; }
+    public Guid? ApprovedByPrincipalId { get; set; }
+    public DateTimeOffset? ApprovedAt { get; set; }
+    public DateTimeOffset? DeniedAt { get; set; }
+    public string? ExchangeCodeHash { get; set; }
+    public DateTimeOffset? ExchangeCodeExpiresAt { get; set; }
+    public DateTimeOffset? ExchangeCodeConsumedAt { get; set; }
+
+    public Principal? ApprovedByPrincipal { get; set; }
+}
+
 public sealed class PendingLinkTicket
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();

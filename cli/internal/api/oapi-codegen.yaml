@@ -11,5 +11,12 @@ output-options:
     - createProject
     - updateProject
     - listWorkflows
+    - createCliAuthRequest
+    - getCliAuthRequest
+    - approveCliAuthRequest
+    - denyCliAuthRequest
+    - exchangeCliAuthCode
+    - refreshSession
+    - logoutSession
   prefer-skip-optional-pointer-with-omitzero: true
   skip-prune: false

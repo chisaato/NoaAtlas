@@ -1,0 +1,332 @@
+package auth
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"noa-atlas/cli/internal/api"
+)
+
+type failingKeyring struct{}
+
+func (failingKeyring) Get(string, string) (string, error)    { return "", errors.New("dbus unavailable") }
+func (failingKeyring) Set(string, string, string) error      { return errors.New("dbus unavailable") }
+func (failingKeyring) Delete(string, string) error           { return errors.New("dbus unavailable") }
+
+func TestFallbackStore_Uses0600FileAndIsolatesProfiles(t *testing.T) {
+	tmp := t.TempDir()
+	credsPath := filepath.Join(tmp, "credentials.json")
+	store := NewFallbackStore(failingKeyring{}, credsPath)
+
+	if err := store.Set("work", &Credentials{AuthType: "pat", PAT: "pat-work"}); err != nil {
+		t.Fatalf("Set work: %v", err)
+	}
+	if err := store.Set("personal", &Credentials{AuthType: "pat", PAT: "pat-personal"}); err != nil {
+		t.Fatalf("Set personal: %v", err)
+	}
+	if store.Backend() != "file" {
+		t.Fatalf("expected fallback backend 'file', got %q", store.Backend())
+	}
+
+	info, err := os.Stat(credsPath)
+	if err != nil {
+		t.Fatalf("stat credentials.json: %v", err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Fatalf("expected credentials.json mode 0600, got %o", perm)
+	}
+
+	w, err := store.Get("work")
+	if err != nil || w == nil || w.PAT != "pat-work" {
+		t.Fatalf("unexpected work creds: %+v, err=%v", w, err)
+	}
+	p, err := store.Get("personal")
+	if err != nil || p == nil || p.PAT != "pat-personal" {
+		t.Fatalf("unexpected personal creds: %+v, err=%v", p, err)
+	}
+
+	if err := store.Delete("work"); err != nil {
+		t.Fatalf("Delete work: %v", err)
+	}
+	if wAfter, _ := store.Get("work"); wAfter != nil {
+		t.Fatalf("expected work creds deleted")
+	}
+	if pAfter, _ := store.Get("personal"); pAfter == nil || pAfter.PAT != "pat-personal" {
+		t.Fatalf("expected personal creds untouched")
+	}
+}
+
+func TestSessionTransport_ConcurrentRefreshSerializedByFlock(t *testing.T) {
+	tmp := t.TempDir()
+	store := NewFileStore(filepath.Join(tmp, "credentials.json"))
+	lockPath := filepath.Join(tmp, "refresh.lock")
+
+	var refreshCalls atomic.Int32
+	var currentRefreshMu sync.Mutex
+	validRefresh := "rt-v1"
+	validAccess := "at-v1"
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/auth/refresh":
+			n := refreshCalls.Add(1)
+			time.Sleep(40 * time.Millisecond)
+			var req api.RefreshRequest
+			_ = json.NewDecoder(r.Body).Decode(&req)
+
+			currentRefreshMu.Lock()
+			defer currentRefreshMu.Unlock()
+			if req.RefreshToken != validRefresh {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				_ = json.NewEncoder(w).Encode(api.ApiErrorResponse{Code: "refresh_token_reused", Error: "reused"})
+				return
+			}
+			validRefresh = "rt-v2"
+			validAccess = "at-v2"
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(api.AuthSessionResponse{
+				AccessToken:      validAccess,
+				AccessExpiresAt:  time.Now().Add(15 * time.Minute),
+				RefreshToken:     validRefresh,
+				RefreshExpiresAt: time.Now().Add(30 * 24 * time.Hour),
+				User: api.AuthUserDto{
+					PrincipalId: uuid.New(),
+					Username:    "alice",
+					DisplayName: "Alice",
+					Kind:        api.Human,
+				},
+			})
+			_ = n
+		case "/api/me":
+			if r.Header.Get("Authorization") != "Bearer at-v2" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(api.PrincipalContext{
+				PrincipalId: uuid.New(),
+				DisplayName: "Alice",
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	if err := store.Set("default", &Credentials{
+		AuthType:         "pkce",
+		AccessToken:      validAccess,
+		AccessExpiresAt:  time.Now().Add(-1 * time.Minute), // 已到期，触发并发主动续期
+		RefreshToken:     validRefresh,
+		RefreshExpiresAt: time.Now().Add(24 * time.Hour),
+	}); err != nil {
+		t.Fatalf("seed creds: %v", err)
+	}
+
+	httpClient := &http.Client{
+		Transport: NewSessionTransport(SessionTransportOptions{
+			BaseURL:  srv.URL,
+			Profile:  "default",
+			Store:    store,
+			LockPath: lockPath,
+		}),
+	}
+	client, err := api.NewAtlasClient(srv.URL, "", httpClient)
+	if err != nil {
+		t.Fatalf("NewAtlasClient: %v", err)
+	}
+
+	const workers = 8
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			me, err := client.GetMe(context.Background())
+			if err != nil {
+				errs <- err
+				return
+			}
+			if me.DisplayName != "Alice" {
+				errs <- errors.New("unexpected display name")
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent GetMe failed: %v", err)
+	}
+
+	if got := refreshCalls.Load(); got != 1 {
+		t.Fatalf("expected exactly 1 refresh call under flock, got %d", got)
+	}
+}
+
+func TestSessionTransport_Transient5xxPreservesCredentials_UnauthorizedClears(t *testing.T) {
+	tmp := t.TempDir()
+	store := NewFileStore(filepath.Join(tmp, "credentials.json"))
+	lockPath := filepath.Join(tmp, "refresh.lock")
+
+	var status atomic.Int32
+	status.Store(http.StatusServiceUnavailable)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/auth/refresh" {
+			w.WriteHeader(int(status.Load()))
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+
+	_ = store.Set("default", &Credentials{
+		AuthType:        "pkce",
+		AccessToken:     "expired",
+		AccessExpiresAt: time.Now().Add(-time.Minute),
+		RefreshToken:    "rt-keep",
+	})
+
+	client, _ := api.NewAtlasClient(srv.URL, "", &http.Client{
+		Transport: NewSessionTransport(SessionTransportOptions{
+			BaseURL:  srv.URL,
+			Profile:  "default",
+			Store:    store,
+			LockPath: lockPath,
+		}),
+	})
+
+	// 503 瞬断：必须返回 ErrTransient 且保留本地凭据
+	if _, err := client.GetMe(context.Background()); !errors.Is(err, ErrTransient) {
+		t.Fatalf("expected ErrTransient on 503, got %v", err)
+	}
+	if creds, _ := store.Get("default"); creds == nil || creds.RefreshToken != "rt-keep" {
+		t.Fatalf("expected credentials preserved after 503, got %+v", creds)
+	}
+
+	// 401 明确认证失效：必须清理本地凭据
+	status.Store(http.StatusUnauthorized)
+	if _, err := client.GetMe(context.Background()); err == nil {
+		t.Fatalf("expected error on 401")
+	}
+	if creds, _ := store.Get("default"); creds != nil {
+		t.Fatalf("expected credentials cleared after 401, got %+v", creds)
+	}
+}
+
+func TestLoginPKCE_BrowserCallbackAndManualModes(t *testing.T) {
+	var savedChallenge string
+	var savedState string
+	var savedRedirect string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/auth/cli/authorize":
+			var req api.CreateCliAuthRequestDto
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			savedChallenge = req.CodeChallenge
+			savedState = req.State
+			if req.RedirectUri != nil {
+				savedRedirect = *req.RedirectUri
+			} else {
+				savedRedirect = ""
+			}
+			mode := "manual"
+			if savedRedirect != "" {
+				mode = "callback"
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(api.CliAuthRequestCreatedDto{
+				RequestId:  uuid.New(),
+				Mode:       mode,
+				ClientName: "atlas CLI",
+				ExpiresAt:  time.Now().Add(10 * time.Minute),
+			})
+		case "/api/auth/cli/token":
+			var req api.CliTokenExchangeRequestDto
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			sum := sha256.Sum256([]byte(req.CodeVerifier))
+			gotChallenge := base64.RawURLEncoding.EncodeToString(sum[:])
+			if req.Code != "one-time-code" || gotChallenge != savedChallenge {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(api.AuthSessionResponse{
+				AccessToken:      "at-pkce",
+				AccessExpiresAt:  time.Now().Add(15 * time.Minute),
+				RefreshToken:     "rt-pkce",
+				RefreshExpiresAt: time.Now().Add(30 * 24 * time.Hour),
+				User: api.AuthUserDto{
+					PrincipalId: uuid.New(),
+					Username:    "bob",
+					DisplayName: "Bob",
+					Kind:        api.Human,
+				},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	// 1. 浏览器回调模式
+	var out bytes.Buffer
+	creds, err := LoginPKCE(context.Background(), PKCELoginOptions{
+		APIURL:      srv.URL,
+		FrontendURL: "https://app.noa.test",
+		Out:         &out,
+		OpenURL: func(authURL string) error {
+			if !strings.HasPrefix(authURL, "https://app.noa.test/cli/authorize?request_id=") {
+				return errors.New("unexpected authorize URL: " + authURL)
+			}
+			go func() {
+				_, _ = http.Get(savedRedirect + "?code=one-time-code&state=" + savedState)
+			}()
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("browser PKCE login failed: %v", err)
+	}
+	if creds.AccessToken != "at-pkce" || creds.Username != "bob" {
+		t.Fatalf("unexpected creds: %+v", creds)
+	}
+
+	// 2. --no-browser 手动模式
+	out.Reset()
+	manualCreds, err := LoginPKCE(context.Background(), PKCELoginOptions{
+		APIURL:      srv.URL,
+		FrontendURL: "https://app.noa.test",
+		NoBrowser:   true,
+		In:          strings.NewReader("one-time-code\n"),
+		Out:         &out,
+	})
+	if err != nil {
+		t.Fatalf("manual PKCE login failed: %v", err)
+	}
+	if manualCreds.RefreshToken != "rt-pkce" {
+		t.Fatalf("unexpected manual creds: %+v", manualCreds)
+	}
+	if !strings.Contains(out.String(), "https://app.noa.test/cli/authorize?request_id=") {
+		t.Fatalf("expected authorize URL printed in output, got: %s", out.String())
+	}
+}

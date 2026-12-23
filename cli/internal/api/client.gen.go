@@ -83,6 +83,69 @@ type ApiErrorResponse struct {
 	Error string `json:"error"`
 }
 
+// AuthSessionResponse defines model for AuthSessionResponse.
+type AuthSessionResponse struct {
+	AccessExpiresAt  time.Time   `json:"accessExpiresAt"`
+	AccessToken      string      `json:"accessToken"`
+	RefreshExpiresAt time.Time   `json:"refreshExpiresAt"`
+	RefreshToken     string      `json:"refreshToken"`
+	User             AuthUserDto `json:"user"`
+}
+
+// AuthUserDto defines model for AuthUserDto.
+type AuthUserDto struct {
+	DisplayName     string             `json:"displayName"`
+	Email           *string            `json:"email"`
+	HasPassword     bool               `json:"hasPassword"`
+	IsInstanceAdmin bool               `json:"isInstanceAdmin"`
+	Kind            PrincipalKind      `json:"kind"`
+	PrincipalId     openapi_types.UUID `json:"principalId"`
+	Username        string             `json:"username"`
+}
+
+// CliAuthApproveResponseDto defines model for CliAuthApproveResponseDto.
+type CliAuthApproveResponseDto struct {
+	CallbackUrl *string   `json:"callbackUrl"`
+	Code        string    `json:"code"`
+	ExpiresAt   time.Time `json:"expiresAt"`
+	Mode        string    `json:"mode"`
+	State       string    `json:"state"`
+}
+
+// CliAuthRequestCreatedDto defines model for CliAuthRequestCreatedDto.
+type CliAuthRequestCreatedDto struct {
+	ClientName  string             `json:"clientName"`
+	ExpiresAt   time.Time          `json:"expiresAt"`
+	Mode        string             `json:"mode"`
+	RedirectUri *string            `json:"redirectUri"`
+	RequestId   openapi_types.UUID `json:"requestId"`
+}
+
+// CliAuthRequestInfoDto defines model for CliAuthRequestInfoDto.
+type CliAuthRequestInfoDto struct {
+	ClientName  string             `json:"clientName"`
+	ExpiresAt   time.Time          `json:"expiresAt"`
+	Mode        string             `json:"mode"`
+	RedirectUri *string            `json:"redirectUri"`
+	RequestId   openapi_types.UUID `json:"requestId"`
+	Status      string             `json:"status"`
+}
+
+// CliTokenExchangeRequestDto defines model for CliTokenExchangeRequestDto.
+type CliTokenExchangeRequestDto struct {
+	Code         string `json:"code"`
+	CodeVerifier string `json:"codeVerifier"`
+}
+
+// CreateCliAuthRequestDto defines model for CreateCliAuthRequestDto.
+type CreateCliAuthRequestDto struct {
+	ClientName          *string `json:"clientName"`
+	CodeChallenge       string  `json:"codeChallenge"`
+	CodeChallengeMethod string  `json:"codeChallengeMethod"`
+	RedirectUri         *string `json:"redirectUri"`
+	State               string  `json:"state"`
+}
+
 // CreateProjectRequest defines model for CreateProjectRequest.
 type CreateProjectRequest struct {
 	Description *string             `json:"description"`
@@ -92,6 +155,11 @@ type CreateProjectRequest struct {
 	ParentId    *openapi_types.UUID `json:"parentId"`
 	Visibility  *ProjectVisibility  `json:"visibility,omitempty"`
 	WorkflowId  *openapi_types.UUID `json:"workflowId"`
+}
+
+// LogoutRequest defines model for LogoutRequest.
+type LogoutRequest struct {
+	RefreshToken *string `json:"refreshToken"`
 }
 
 // PrincipalContext defines model for PrincipalContext.
@@ -152,6 +220,11 @@ type ProjectWorkflowSummaryResponse struct {
 	StrictTransitions bool                           `json:"strictTransitions"`
 }
 
+// RefreshRequest defines model for RefreshRequest.
+type RefreshRequest struct {
+	RefreshToken string `json:"refreshToken"`
+}
+
 // StateCategory defines model for StateCategory.
 type StateCategory string
 
@@ -194,6 +267,62 @@ type WorkflowStateResponse struct {
 	Name      string             `json:"name"`
 	SortOrder int32              `json:"sortOrder"`
 }
+
+// LogoutSessionApplicationWildcardPlusJSONBody defines body for LogoutSession for application/*+json ContentType.
+type LogoutSessionApplicationWildcardPlusJSONBody struct {
+	union json.RawMessage
+}
+
+// LogoutSessionJSONBody defines body for LogoutSession for application/json ContentType.
+type LogoutSessionJSONBody struct {
+	union json.RawMessage
+}
+
+// LogoutSessionApplicationWildcardPlusJSONBody0 defines model for LogoutSessionApplicationWildcardPlusJSONBody.0.
+type LogoutSessionApplicationWildcardPlusJSONBody0 = any
+
+// LogoutSessionJSONBody0 defines model for LogoutSessionJSONBody.0.
+type LogoutSessionJSONBody0 = any
+
+// CreateCliAuthRequestApplicationWildcardPlusJSONRequestBody defines body for CreateCliAuthRequest for application/*+json ContentType.
+type CreateCliAuthRequestApplicationWildcardPlusJSONRequestBody = CreateCliAuthRequestDto
+
+// CreateCliAuthRequestJSONRequestBody defines body for CreateCliAuthRequest for application/json ContentType.
+type CreateCliAuthRequestJSONRequestBody = CreateCliAuthRequestDto
+
+// ExchangeCliAuthCodeApplicationWildcardPlusJSONRequestBody defines body for ExchangeCliAuthCode for application/*+json ContentType.
+type ExchangeCliAuthCodeApplicationWildcardPlusJSONRequestBody = CliTokenExchangeRequestDto
+
+// ExchangeCliAuthCodeJSONRequestBody defines body for ExchangeCliAuthCode for application/json ContentType.
+type ExchangeCliAuthCodeJSONRequestBody = CliTokenExchangeRequestDto
+
+// LogoutSessionApplicationWildcardPlusJSONRequestBody defines body for LogoutSession for application/*+json ContentType.
+type LogoutSessionApplicationWildcardPlusJSONRequestBody LogoutSessionApplicationWildcardPlusJSONBody
+
+func (t LogoutSessionApplicationWildcardPlusJSONRequestBody) MarshalJSON() ([]byte, error) {
+	return LogoutSessionApplicationWildcardPlusJSONBody(t).MarshalJSON()
+}
+
+func (t *LogoutSessionApplicationWildcardPlusJSONRequestBody) UnmarshalJSON(b []byte) error {
+	return (*LogoutSessionApplicationWildcardPlusJSONBody)(t).UnmarshalJSON(b)
+}
+
+// LogoutSessionJSONRequestBody defines body for LogoutSession for application/json ContentType.
+type LogoutSessionJSONRequestBody LogoutSessionJSONBody
+
+func (t LogoutSessionJSONRequestBody) MarshalJSON() ([]byte, error) {
+	return LogoutSessionJSONBody(t).MarshalJSON()
+}
+
+func (t *LogoutSessionJSONRequestBody) UnmarshalJSON(b []byte) error {
+	return (*LogoutSessionJSONBody)(t).UnmarshalJSON(b)
+}
+
+// RefreshSessionApplicationWildcardPlusJSONRequestBody defines body for RefreshSession for application/*+json ContentType.
+type RefreshSessionApplicationWildcardPlusJSONRequestBody = RefreshRequest
+
+// RefreshSessionJSONRequestBody defines body for RefreshSession for application/json ContentType.
+type RefreshSessionJSONRequestBody = RefreshRequest
 
 // CreateProjectApplicationWildcardPlusJSONRequestBody defines body for CreateProject for application/*+json ContentType.
 type CreateProjectApplicationWildcardPlusJSONRequestBody = CreateProjectRequest
@@ -265,6 +394,130 @@ func (t UpdateProjectRequest_Visibility) MarshalJSON() ([]byte, error) {
 }
 
 func (t *UpdateProjectRequest_Visibility) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsLogoutSessionApplicationWildcardPlusJSONBody0 returns the union data inside the LogoutSessionApplicationWildcardPlusJSONBody as a LogoutSessionApplicationWildcardPlusJSONBody0
+func (t LogoutSessionApplicationWildcardPlusJSONBody) AsLogoutSessionApplicationWildcardPlusJSONBody0() (LogoutSessionApplicationWildcardPlusJSONBody0, error) {
+	var body LogoutSessionApplicationWildcardPlusJSONBody0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLogoutSessionApplicationWildcardPlusJSONBody0 overwrites any union data inside the LogoutSessionApplicationWildcardPlusJSONBody as the provided LogoutSessionApplicationWildcardPlusJSONBody0
+func (t *LogoutSessionApplicationWildcardPlusJSONBody) FromLogoutSessionApplicationWildcardPlusJSONBody0(v LogoutSessionApplicationWildcardPlusJSONBody0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLogoutSessionApplicationWildcardPlusJSONBody0 performs a merge with any union data inside the LogoutSessionApplicationWildcardPlusJSONBody, using the provided LogoutSessionApplicationWildcardPlusJSONBody0
+func (t *LogoutSessionApplicationWildcardPlusJSONBody) MergeLogoutSessionApplicationWildcardPlusJSONBody0(v LogoutSessionApplicationWildcardPlusJSONBody0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLogoutRequest returns the union data inside the LogoutSessionApplicationWildcardPlusJSONBody as a LogoutRequest
+func (t LogoutSessionApplicationWildcardPlusJSONBody) AsLogoutRequest() (LogoutRequest, error) {
+	var body LogoutRequest
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLogoutRequest overwrites any union data inside the LogoutSessionApplicationWildcardPlusJSONBody as the provided LogoutRequest
+func (t *LogoutSessionApplicationWildcardPlusJSONBody) FromLogoutRequest(v LogoutRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLogoutRequest performs a merge with any union data inside the LogoutSessionApplicationWildcardPlusJSONBody, using the provided LogoutRequest
+func (t *LogoutSessionApplicationWildcardPlusJSONBody) MergeLogoutRequest(v LogoutRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t LogoutSessionApplicationWildcardPlusJSONBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *LogoutSessionApplicationWildcardPlusJSONBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsLogoutSessionJSONBody0 returns the union data inside the LogoutSessionJSONBody as a LogoutSessionJSONBody0
+func (t LogoutSessionJSONBody) AsLogoutSessionJSONBody0() (LogoutSessionJSONBody0, error) {
+	var body LogoutSessionJSONBody0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLogoutSessionJSONBody0 overwrites any union data inside the LogoutSessionJSONBody as the provided LogoutSessionJSONBody0
+func (t *LogoutSessionJSONBody) FromLogoutSessionJSONBody0(v LogoutSessionJSONBody0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLogoutSessionJSONBody0 performs a merge with any union data inside the LogoutSessionJSONBody, using the provided LogoutSessionJSONBody0
+func (t *LogoutSessionJSONBody) MergeLogoutSessionJSONBody0(v LogoutSessionJSONBody0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLogoutRequest returns the union data inside the LogoutSessionJSONBody as a LogoutRequest
+func (t LogoutSessionJSONBody) AsLogoutRequest() (LogoutRequest, error) {
+	var body LogoutRequest
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLogoutRequest overwrites any union data inside the LogoutSessionJSONBody as the provided LogoutRequest
+func (t *LogoutSessionJSONBody) FromLogoutRequest(v LogoutRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLogoutRequest performs a merge with any union data inside the LogoutSessionJSONBody, using the provided LogoutRequest
+func (t *LogoutSessionJSONBody) MergeLogoutRequest(v LogoutRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t LogoutSessionJSONBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *LogoutSessionJSONBody) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -343,6 +596,63 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
+	// CreateCliAuthRequestWithBody performs a POST /api/auth/cli/authorize (the `CreateCliAuthRequest` operationId) request,
+	// with any type of body and a specified content type.
+	CreateCliAuthRequestWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateCliAuthRequestWithApplicationWildcardPlusJSONBody performs a POST /api/auth/cli/authorize (the `CreateCliAuthRequest` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	CreateCliAuthRequestWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateCliAuthRequestApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateCliAuthRequest performs a POST /api/auth/cli/authorize (the `CreateCliAuthRequest` operationId) request.
+	// Takes a body of the `application/json` content type.
+	CreateCliAuthRequest(ctx context.Context, body CreateCliAuthRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetCliAuthRequest performs a GET /api/auth/cli/authorize/{requestId} (the `GetCliAuthRequest` operationId) request.
+	GetCliAuthRequest(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApproveCliAuthRequest performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request.
+	ApproveCliAuthRequest(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DenyCliAuthRequest performs a POST /api/auth/cli/authorize/{requestId}/deny (the `DenyCliAuthRequest` operationId) request.
+	DenyCliAuthRequest(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ExchangeCliAuthCodeWithBody performs a POST /api/auth/cli/token (the `ExchangeCliAuthCode` operationId) request,
+	// with any type of body and a specified content type.
+	ExchangeCliAuthCodeWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ExchangeCliAuthCodeWithApplicationWildcardPlusJSONBody performs a POST /api/auth/cli/token (the `ExchangeCliAuthCode` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	ExchangeCliAuthCodeWithApplicationWildcardPlusJSONBody(ctx context.Context, body ExchangeCliAuthCodeApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ExchangeCliAuthCode performs a POST /api/auth/cli/token (the `ExchangeCliAuthCode` operationId) request.
+	// Takes a body of the `application/json` content type.
+	ExchangeCliAuthCode(ctx context.Context, body ExchangeCliAuthCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LogoutSessionWithBody performs a POST /api/auth/logout (the `LogoutSession` operationId) request,
+	// with any type of body and a specified content type.
+	LogoutSessionWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LogoutSessionWithApplicationWildcardPlusJSONBody performs a POST /api/auth/logout (the `LogoutSession` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	LogoutSessionWithApplicationWildcardPlusJSONBody(ctx context.Context, body LogoutSessionApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LogoutSession performs a POST /api/auth/logout (the `LogoutSession` operationId) request.
+	// Takes a body of the `application/json` content type.
+	LogoutSession(ctx context.Context, body LogoutSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RefreshSessionWithBody performs a POST /api/auth/refresh (the `RefreshSession` operationId) request,
+	// with any type of body and a specified content type.
+	RefreshSessionWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RefreshSessionWithApplicationWildcardPlusJSONBody performs a POST /api/auth/refresh (the `RefreshSession` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	RefreshSessionWithApplicationWildcardPlusJSONBody(ctx context.Context, body RefreshSessionApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RefreshSession performs a POST /api/auth/refresh (the `RefreshSession` operationId) request.
+	// Takes a body of the `application/json` content type.
+	RefreshSession(ctx context.Context, body RefreshSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetMe performs a GET /api/me (the `GetMe` operationId) request.
 	GetMe(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -375,6 +685,213 @@ type ClientInterface interface {
 
 	// ListWorkflows performs a GET /api/workflows (the `ListWorkflows` operationId) request.
 	ListWorkflows(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// CreateCliAuthRequestWithBody performs a POST /api/auth/cli/authorize (the `CreateCliAuthRequest` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) CreateCliAuthRequestWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCliAuthRequestRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateCliAuthRequestWithApplicationWildcardPlusJSONBody performs a POST /api/auth/cli/authorize (the `CreateCliAuthRequest` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) CreateCliAuthRequestWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateCliAuthRequestApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCliAuthRequestRequestWithApplicationWildcardPlusJSONBody(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateCliAuthRequest performs a POST /api/auth/cli/authorize (the `CreateCliAuthRequest` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) CreateCliAuthRequest(ctx context.Context, body CreateCliAuthRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCliAuthRequestRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetCliAuthRequest performs a GET /api/auth/cli/authorize/{requestId} (the `GetCliAuthRequest` operationId) request.
+func (c *Client) GetCliAuthRequest(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCliAuthRequestRequest(c.Server, requestId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApproveCliAuthRequest performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request.
+func (c *Client) ApproveCliAuthRequest(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApproveCliAuthRequestRequest(c.Server, requestId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DenyCliAuthRequest performs a POST /api/auth/cli/authorize/{requestId}/deny (the `DenyCliAuthRequest` operationId) request.
+func (c *Client) DenyCliAuthRequest(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDenyCliAuthRequestRequest(c.Server, requestId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ExchangeCliAuthCodeWithBody performs a POST /api/auth/cli/token (the `ExchangeCliAuthCode` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) ExchangeCliAuthCodeWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExchangeCliAuthCodeRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ExchangeCliAuthCodeWithApplicationWildcardPlusJSONBody performs a POST /api/auth/cli/token (the `ExchangeCliAuthCode` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) ExchangeCliAuthCodeWithApplicationWildcardPlusJSONBody(ctx context.Context, body ExchangeCliAuthCodeApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExchangeCliAuthCodeRequestWithApplicationWildcardPlusJSONBody(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ExchangeCliAuthCode performs a POST /api/auth/cli/token (the `ExchangeCliAuthCode` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) ExchangeCliAuthCode(ctx context.Context, body ExchangeCliAuthCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExchangeCliAuthCodeRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LogoutSessionWithBody performs a POST /api/auth/logout (the `LogoutSession` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) LogoutSessionWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLogoutSessionRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LogoutSessionWithApplicationWildcardPlusJSONBody performs a POST /api/auth/logout (the `LogoutSession` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) LogoutSessionWithApplicationWildcardPlusJSONBody(ctx context.Context, body LogoutSessionApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLogoutSessionRequestWithApplicationWildcardPlusJSONBody(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LogoutSession performs a POST /api/auth/logout (the `LogoutSession` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) LogoutSession(ctx context.Context, body LogoutSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLogoutSessionRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RefreshSessionWithBody performs a POST /api/auth/refresh (the `RefreshSession` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) RefreshSessionWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRefreshSessionRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RefreshSessionWithApplicationWildcardPlusJSONBody performs a POST /api/auth/refresh (the `RefreshSession` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) RefreshSessionWithApplicationWildcardPlusJSONBody(ctx context.Context, body RefreshSessionApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRefreshSessionRequestWithApplicationWildcardPlusJSONBody(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RefreshSession performs a POST /api/auth/refresh (the `RefreshSession` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) RefreshSession(ctx context.Context, body RefreshSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRefreshSessionRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // GetMe performs a GET /api/me (the `GetMe` operationId) request.
@@ -498,6 +1015,312 @@ func (c *Client) ListWorkflows(ctx context.Context, reqEditors ...RequestEditorF
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewCreateCliAuthRequestRequestWithApplicationWildcardPlusJSONBody calls the generic CreateCliAuthRequest builder with application/*+json body
+func NewCreateCliAuthRequestRequestWithApplicationWildcardPlusJSONBody(server string, body CreateCliAuthRequestApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateCliAuthRequestRequestWithBody(server, "application/*+json", bodyReader)
+}
+
+// NewCreateCliAuthRequestRequest calls the generic CreateCliAuthRequest builder with application/json body
+func NewCreateCliAuthRequestRequest(server string, body CreateCliAuthRequestJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateCliAuthRequestRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateCliAuthRequestRequestWithBody constructs an http.Request for the CreateCliAuthRequest method, with any body, and a specified content type
+func NewCreateCliAuthRequestRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/auth/cli/authorize"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetCliAuthRequestRequest constructs an http.Request for the GetCliAuthRequest method
+func NewGetCliAuthRequestRequest(server string, requestId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "requestId", requestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/auth/cli/authorize/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewApproveCliAuthRequestRequest constructs an http.Request for the ApproveCliAuthRequest method
+func NewApproveCliAuthRequestRequest(server string, requestId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "requestId", requestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/auth/cli/authorize/" + pathParam0 + "/approve"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDenyCliAuthRequestRequest constructs an http.Request for the DenyCliAuthRequest method
+func NewDenyCliAuthRequestRequest(server string, requestId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "requestId", requestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/auth/cli/authorize/" + pathParam0 + "/deny"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewExchangeCliAuthCodeRequestWithApplicationWildcardPlusJSONBody calls the generic ExchangeCliAuthCode builder with application/*+json body
+func NewExchangeCliAuthCodeRequestWithApplicationWildcardPlusJSONBody(server string, body ExchangeCliAuthCodeApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewExchangeCliAuthCodeRequestWithBody(server, "application/*+json", bodyReader)
+}
+
+// NewExchangeCliAuthCodeRequest calls the generic ExchangeCliAuthCode builder with application/json body
+func NewExchangeCliAuthCodeRequest(server string, body ExchangeCliAuthCodeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewExchangeCliAuthCodeRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewExchangeCliAuthCodeRequestWithBody constructs an http.Request for the ExchangeCliAuthCode method, with any body, and a specified content type
+func NewExchangeCliAuthCodeRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/auth/cli/token"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewLogoutSessionRequestWithApplicationWildcardPlusJSONBody calls the generic LogoutSession builder with application/*+json body
+func NewLogoutSessionRequestWithApplicationWildcardPlusJSONBody(server string, body LogoutSessionApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewLogoutSessionRequestWithBody(server, "application/*+json", bodyReader)
+}
+
+// NewLogoutSessionRequest calls the generic LogoutSession builder with application/json body
+func NewLogoutSessionRequest(server string, body LogoutSessionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewLogoutSessionRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewLogoutSessionRequestWithBody constructs an http.Request for the LogoutSession method, with any body, and a specified content type
+func NewLogoutSessionRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/auth/logout"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRefreshSessionRequestWithApplicationWildcardPlusJSONBody calls the generic RefreshSession builder with application/*+json body
+func NewRefreshSessionRequestWithApplicationWildcardPlusJSONBody(server string, body RefreshSessionApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRefreshSessionRequestWithBody(server, "application/*+json", bodyReader)
+}
+
+// NewRefreshSessionRequest calls the generic RefreshSession builder with application/json body
+func NewRefreshSessionRequest(server string, body RefreshSessionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRefreshSessionRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewRefreshSessionRequestWithBody constructs an http.Request for the RefreshSession method, with any body, and a specified content type
+func NewRefreshSessionRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/auth/refresh"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
 }
 
 // NewGetMeRequest constructs an http.Request for the GetMe method
@@ -734,6 +1557,77 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// CreateCliAuthRequestWithBodyWithResponse performs a POST /api/auth/cli/authorize (the `CreateCliAuthRequest` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	CreateCliAuthRequestWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCliAuthRequestResponse, error)
+
+	// CreateCliAuthRequestWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/auth/cli/authorize (the `CreateCliAuthRequest` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	CreateCliAuthRequestWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateCliAuthRequestApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCliAuthRequestResponse, error)
+
+	// CreateCliAuthRequestWithResponse performs a POST /api/auth/cli/authorize (the `CreateCliAuthRequest` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	CreateCliAuthRequestWithResponse(ctx context.Context, body CreateCliAuthRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCliAuthRequestResponse, error)
+
+	// GetCliAuthRequestWithResponse performs a GET /api/auth/cli/authorize/{requestId} (the `GetCliAuthRequest` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetCliAuthRequestWithResponse(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetCliAuthRequestResponse, error)
+
+	// ApproveCliAuthRequestWithResponse performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ApproveCliAuthRequestWithResponse(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ApproveCliAuthRequestResponse, error)
+
+	// DenyCliAuthRequestWithResponse performs a POST /api/auth/cli/authorize/{requestId}/deny (the `DenyCliAuthRequest` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	DenyCliAuthRequestWithResponse(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DenyCliAuthRequestResponse, error)
+
+	// ExchangeCliAuthCodeWithBodyWithResponse performs a POST /api/auth/cli/token (the `ExchangeCliAuthCode` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ExchangeCliAuthCodeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ExchangeCliAuthCodeResponse, error)
+
+	// ExchangeCliAuthCodeWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/auth/cli/token (the `ExchangeCliAuthCode` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	ExchangeCliAuthCodeWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body ExchangeCliAuthCodeApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*ExchangeCliAuthCodeResponse, error)
+
+	// ExchangeCliAuthCodeWithResponse performs a POST /api/auth/cli/token (the `ExchangeCliAuthCode` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	ExchangeCliAuthCodeWithResponse(ctx context.Context, body ExchangeCliAuthCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*ExchangeCliAuthCodeResponse, error)
+
+	// LogoutSessionWithBodyWithResponse performs a POST /api/auth/logout (the `LogoutSession` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	LogoutSessionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LogoutSessionResponse, error)
+
+	// LogoutSessionWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/auth/logout (the `LogoutSession` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	LogoutSessionWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body LogoutSessionApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*LogoutSessionResponse, error)
+
+	// LogoutSessionWithResponse performs a POST /api/auth/logout (the `LogoutSession` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	LogoutSessionWithResponse(ctx context.Context, body LogoutSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*LogoutSessionResponse, error)
+
+	// RefreshSessionWithBodyWithResponse performs a POST /api/auth/refresh (the `RefreshSession` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	RefreshSessionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RefreshSessionResponse, error)
+
+	// RefreshSessionWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/auth/refresh (the `RefreshSession` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	RefreshSessionWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body RefreshSessionApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*RefreshSessionResponse, error)
+
+	// RefreshSessionWithResponse performs a POST /api/auth/refresh (the `RefreshSession` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	RefreshSessionWithResponse(ctx context.Context, body RefreshSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*RefreshSessionResponse, error)
+
 	// GetMeWithResponse performs a GET /api/me (the `GetMe` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -776,6 +1670,391 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	ListWorkflowsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListWorkflowsResponse, error)
+}
+
+type CreateCliAuthRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *CliAuthRequestCreatedDto
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateCliAuthRequestResponse) GetJSON201() *CliAuthRequestCreatedDto {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CreateCliAuthRequestResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateCliAuthRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateCliAuthRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateCliAuthRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateCliAuthRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetCliAuthRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CliAuthRequestInfoDto
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
+	// JSON410 the response for an HTTP 410 `application/json` response
+	JSON410 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetCliAuthRequestResponse) GetJSON200() *CliAuthRequestInfoDto {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetCliAuthRequestResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetCliAuthRequestResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r GetCliAuthRequestResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
+}
+
+// GetJSON410 returns the response for an HTTP 410 `application/json` response
+func (r GetCliAuthRequestResponse) GetJSON410() *ApiErrorResponse {
+	return r.JSON410
+}
+
+// GetBody returns the raw response body bytes
+func (r GetCliAuthRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetCliAuthRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetCliAuthRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetCliAuthRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ApproveCliAuthRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CliAuthApproveResponseDto
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
+	// JSON410 the response for an HTTP 410 `application/json` response
+	JSON410 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ApproveCliAuthRequestResponse) GetJSON200() *CliAuthApproveResponseDto {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ApproveCliAuthRequestResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ApproveCliAuthRequestResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r ApproveCliAuthRequestResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
+}
+
+// GetJSON410 returns the response for an HTTP 410 `application/json` response
+func (r ApproveCliAuthRequestResponse) GetJSON410() *ApiErrorResponse {
+	return r.JSON410
+}
+
+// GetBody returns the raw response body bytes
+func (r ApproveCliAuthRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ApproveCliAuthRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApproveCliAuthRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ApproveCliAuthRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DenyCliAuthRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DenyCliAuthRequestResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r DenyCliAuthRequestResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r DenyCliAuthRequestResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r DenyCliAuthRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DenyCliAuthRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DenyCliAuthRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DenyCliAuthRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ExchangeCliAuthCodeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuthSessionResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ExchangeCliAuthCodeResponse) GetJSON200() *AuthSessionResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ExchangeCliAuthCodeResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ExchangeCliAuthCodeResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ExchangeCliAuthCodeResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r ExchangeCliAuthCodeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ExchangeCliAuthCodeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ExchangeCliAuthCodeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ExchangeCliAuthCodeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type LogoutSessionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r LogoutSessionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r LogoutSessionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LogoutSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r LogoutSessionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RefreshSessionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuthSessionResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RefreshSessionResponse) GetJSON200() *AuthSessionResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r RefreshSessionResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r RefreshSessionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RefreshSessionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RefreshSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RefreshSessionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type GetMeResponse struct {
@@ -1074,6 +2353,167 @@ func (r ListWorkflowsResponse) ContentType() string {
 	return ""
 }
 
+// CreateCliAuthRequestWithBodyWithResponse performs a POST /api/auth/cli/authorize (the `CreateCliAuthRequest` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateCliAuthRequestWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCliAuthRequestResponse, error) {
+	rsp, err := c.CreateCliAuthRequestWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateCliAuthRequestResponse(rsp)
+}
+
+// CreateCliAuthRequestWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/auth/cli/authorize (the `CreateCliAuthRequest` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateCliAuthRequestWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateCliAuthRequestApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCliAuthRequestResponse, error) {
+	rsp, err := c.CreateCliAuthRequestWithApplicationWildcardPlusJSONBody(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateCliAuthRequestResponse(rsp)
+}
+
+// CreateCliAuthRequestWithResponse performs a POST /api/auth/cli/authorize (the `CreateCliAuthRequest` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateCliAuthRequestWithResponse(ctx context.Context, body CreateCliAuthRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCliAuthRequestResponse, error) {
+	rsp, err := c.CreateCliAuthRequest(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateCliAuthRequestResponse(rsp)
+}
+
+// GetCliAuthRequestWithResponse performs a GET /api/auth/cli/authorize/{requestId} (the `GetCliAuthRequest` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetCliAuthRequestWithResponse(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetCliAuthRequestResponse, error) {
+	rsp, err := c.GetCliAuthRequest(ctx, requestId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetCliAuthRequestResponse(rsp)
+}
+
+// ApproveCliAuthRequestWithResponse performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ApproveCliAuthRequestWithResponse(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ApproveCliAuthRequestResponse, error) {
+	rsp, err := c.ApproveCliAuthRequest(ctx, requestId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApproveCliAuthRequestResponse(rsp)
+}
+
+// DenyCliAuthRequestWithResponse performs a POST /api/auth/cli/authorize/{requestId}/deny (the `DenyCliAuthRequest` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) DenyCliAuthRequestWithResponse(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DenyCliAuthRequestResponse, error) {
+	rsp, err := c.DenyCliAuthRequest(ctx, requestId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDenyCliAuthRequestResponse(rsp)
+}
+
+// ExchangeCliAuthCodeWithBodyWithResponse performs a POST /api/auth/cli/token (the `ExchangeCliAuthCode` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ExchangeCliAuthCodeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ExchangeCliAuthCodeResponse, error) {
+	rsp, err := c.ExchangeCliAuthCodeWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExchangeCliAuthCodeResponse(rsp)
+}
+
+// ExchangeCliAuthCodeWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/auth/cli/token (the `ExchangeCliAuthCode` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ExchangeCliAuthCodeWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body ExchangeCliAuthCodeApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*ExchangeCliAuthCodeResponse, error) {
+	rsp, err := c.ExchangeCliAuthCodeWithApplicationWildcardPlusJSONBody(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExchangeCliAuthCodeResponse(rsp)
+}
+
+// ExchangeCliAuthCodeWithResponse performs a POST /api/auth/cli/token (the `ExchangeCliAuthCode` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ExchangeCliAuthCodeWithResponse(ctx context.Context, body ExchangeCliAuthCodeJSONRequestBody, reqEditors ...RequestEditorFn) (*ExchangeCliAuthCodeResponse, error) {
+	rsp, err := c.ExchangeCliAuthCode(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExchangeCliAuthCodeResponse(rsp)
+}
+
+// LogoutSessionWithBodyWithResponse performs a POST /api/auth/logout (the `LogoutSession` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) LogoutSessionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LogoutSessionResponse, error) {
+	rsp, err := c.LogoutSessionWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLogoutSessionResponse(rsp)
+}
+
+// LogoutSessionWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/auth/logout (the `LogoutSession` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) LogoutSessionWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body LogoutSessionApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*LogoutSessionResponse, error) {
+	rsp, err := c.LogoutSessionWithApplicationWildcardPlusJSONBody(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLogoutSessionResponse(rsp)
+}
+
+// LogoutSessionWithResponse performs a POST /api/auth/logout (the `LogoutSession` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) LogoutSessionWithResponse(ctx context.Context, body LogoutSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*LogoutSessionResponse, error) {
+	rsp, err := c.LogoutSession(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLogoutSessionResponse(rsp)
+}
+
+// RefreshSessionWithBodyWithResponse performs a POST /api/auth/refresh (the `RefreshSession` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) RefreshSessionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RefreshSessionResponse, error) {
+	rsp, err := c.RefreshSessionWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRefreshSessionResponse(rsp)
+}
+
+// RefreshSessionWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/auth/refresh (the `RefreshSession` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) RefreshSessionWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body RefreshSessionApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*RefreshSessionResponse, error) {
+	rsp, err := c.RefreshSessionWithApplicationWildcardPlusJSONBody(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRefreshSessionResponse(rsp)
+}
+
+// RefreshSessionWithResponse performs a POST /api/auth/refresh (the `RefreshSession` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) RefreshSessionWithResponse(ctx context.Context, body RefreshSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*RefreshSessionResponse, error) {
+	rsp, err := c.RefreshSession(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRefreshSessionResponse(rsp)
+}
+
 // GetMeWithResponse performs a GET /api/me (the `GetMe` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -1169,6 +2609,349 @@ func (c *ClientWithResponses) ListWorkflowsWithResponse(ctx context.Context, req
 		return nil, err
 	}
 	return ParseListWorkflowsResponse(rsp)
+}
+
+// ParseCreateCliAuthRequestResponse parses an HTTP response from a CreateCliAuthRequestWithResponse call
+func ParseCreateCliAuthRequestResponse(rsp *http.Response) (*CreateCliAuthRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateCliAuthRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest CliAuthRequestCreatedDto
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case rsp.StatusCode == 201:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseGetCliAuthRequestResponse parses an HTTP response from a GetCliAuthRequestWithResponse call
+func ParseGetCliAuthRequestResponse(rsp *http.Response) (*GetCliAuthRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetCliAuthRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CliAuthRequestInfoDto
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 410:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON410 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 410:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseApproveCliAuthRequestResponse parses an HTTP response from a ApproveCliAuthRequestWithResponse call
+func ParseApproveCliAuthRequestResponse(rsp *http.Response) (*ApproveCliAuthRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApproveCliAuthRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CliAuthApproveResponseDto
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 410:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON410 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 410:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseDenyCliAuthRequestResponse parses an HTTP response from a DenyCliAuthRequestWithResponse call
+func ParseDenyCliAuthRequestResponse(rsp *http.Response) (*DenyCliAuthRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DenyCliAuthRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseExchangeCliAuthCodeResponse parses an HTTP response from a ExchangeCliAuthCodeWithResponse call
+func ParseExchangeCliAuthCodeResponse(rsp *http.Response) (*ExchangeCliAuthCodeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ExchangeCliAuthCodeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuthSessionResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseLogoutSessionResponse parses an HTTP response from a LogoutSessionWithResponse call
+func ParseLogoutSessionResponse(rsp *http.Response) (*LogoutSessionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LogoutSessionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseRefreshSessionResponse parses an HTTP response from a RefreshSessionWithResponse call
+func ParseRefreshSessionResponse(rsp *http.Response) (*RefreshSessionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RefreshSessionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuthSessionResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
 }
 
 // ParseGetMeResponse parses an HTTP response from a GetMeWithResponse call
