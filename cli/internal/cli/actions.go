@@ -1,0 +1,403 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"noa-atlas/cli/internal/api"
+	"noa-atlas/cli/internal/config"
+	"noa-atlas/cli/internal/taskdoc"
+)
+
+func newCreateCmd(profileFlag *string) *cobra.Command {
+	var (
+		project  string
+		priority string
+		state    string
+		assignee string
+		cycle    string
+		body     string
+	)
+
+	cmd := &cobra.Command{
+		Use:   "create [title]",
+		Short: "Create a new task",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			eff, err := config.ResolveEffective(*profileFlag)
+			if err != nil {
+				return err
+			}
+			client, err := resolveClient(*profileFlag)
+			if err != nil {
+				return err
+			}
+
+			proj := strings.TrimSpace(project)
+			if proj == "" {
+				proj = strings.TrimSpace(eff.Profile.DefaultProject)
+			}
+
+			doc := taskdoc.Document{
+				Project:  proj,
+				Priority: strings.TrimSpace(priority),
+				State:    strings.TrimSpace(state),
+				Assignee: strings.TrimSpace(assignee),
+				Cycle:    strings.TrimSpace(cycle),
+				Body:     body,
+			}
+
+			if len(args) == 1 && strings.TrimSpace(args[0]) != "" {
+				doc.Title = strings.TrimSpace(args[0])
+			} else {
+				// 无标题参数时打开 $EDITOR 模板
+				rendered, err := taskdoc.Render(doc)
+				if err != nil {
+					return err
+				}
+				tmp, err := os.CreateTemp("", "atlas-new-task-*.md")
+				if err != nil {
+					return fmt.Errorf("创建临时任务模板失败: %w", err)
+				}
+				targetFile := tmp.Name()
+				if _, err := tmp.Write(rendered); err != nil {
+					_ = tmp.Close()
+					return err
+				}
+				if err := tmp.Close(); err != nil {
+					return err
+				}
+				if err := runEditor(targetFile); err != nil {
+					return fmt.Errorf("编辑器退出异常（草稿已保留：%s）: %w", targetFile, err)
+				}
+				raw, err := os.ReadFile(targetFile)
+				if err != nil {
+					return err
+				}
+				parsed, err := taskdoc.Parse(raw)
+				if err != nil {
+					return fmt.Errorf("YAML frontmatter 解析失败: %w\n草稿已保留：%s", err, targetFile)
+				}
+				doc = parsed
+				_ = os.Remove(targetFile)
+			}
+
+			if strings.TrimSpace(doc.Title) == "" {
+				return fmt.Errorf("任务标题不能为空")
+			}
+
+			payload := api.CreateTaskPayload{
+				Title: doc.Title,
+			}
+			if doc.Project != "" {
+				pk := strings.ToUpper(doc.Project)
+				payload.ProjectKey = &pk
+			}
+			if doc.Body != "" {
+				b := doc.Body
+				payload.DescriptionMd = &b
+			}
+			if doc.Priority != "" {
+				p, err := normalizePriority(doc.Priority)
+				if err != nil {
+					return err
+				}
+				payload.Priority = &p
+			}
+			if doc.Assignee != "" && !isClearValue(doc.Assignee) {
+				pid, _, err := resolvePrincipalID(cmd.Context(), client, doc.Assignee)
+				if err != nil {
+					return err
+				}
+				payload.AssigneePrincipalID = &pid
+			}
+			if doc.Cycle != "" && !isClearValue(doc.Cycle) {
+				cid, err := resolveCycleID(cmd.Context(), client, doc.Cycle)
+				if err != nil {
+					return err
+				}
+				payload.CycleID = &cid
+			}
+			if doc.State != "" {
+				if cat, err := normalizeCategory(doc.State); err == nil {
+					payload.InitialCategory = &cat
+				}
+			}
+
+			created, err := client.CreateTask(cmd.Context(), payload)
+			if err != nil {
+				return err
+			}
+			notifyWrite(eff.ProfileName, "tasks")
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Created %s: %s\n", created.DisplayKey, created.Title)
+			return err
+		},
+	}
+
+	cmd.Flags().StringVarP(&project, "project", "p", "", "Target project key prefix")
+	cmd.Flags().StringVar(&priority, "priority", "", "Initial priority: None|Low|Medium|High|Urgent")
+	cmd.Flags().StringVar(&state, "state", "", "Initial state category: Open|Active|Closed")
+	cmd.Flags().StringVar(&assignee, "assignee", "", "Initial assignee username or ID")
+	cmd.Flags().StringVar(&cycle, "cycle", "", "Initial cycle name or ID")
+	cmd.Flags().StringVar(&body, "body", "", "Markdown description body")
+	return cmd
+}
+
+func newMvCmd(profileFlag *string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "mv <KEY> <state>",
+		Short: "Move a task to a workflow state or category",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			eff, err := config.ResolveEffective(*profileFlag)
+			if err != nil {
+				return err
+			}
+			client, err := resolveClient(*profileFlag)
+			if err != nil {
+				return err
+			}
+			key, targetState := args[0], args[1]
+			task, err := client.GetTask(cmd.Context(), key)
+			if err != nil {
+				return err
+			}
+
+			stateID, targetCat, label, err := resolveStateTarget(cmd.Context(), client, task.ProjectId, targetState)
+			if err != nil {
+				return err
+			}
+			patch := make(map[string]any)
+			if stateID != nil {
+				patch["stateId"] = stateID.String()
+			} else if targetCat != nil {
+				patch["targetCategory"] = *targetCat
+			}
+
+			updated, err := client.PatchTask(cmd.Context(), task.DisplayKey, patch)
+			if err != nil {
+				return err
+			}
+			notifyWrite(eff.ProfileName, "tasks")
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Moved %s -> %s\n", updated.DisplayKey, label)
+			return err
+		},
+	}
+}
+
+func newAssignCmd(profileFlag *string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "assign <KEY> <user>",
+		Short: "Assign a task to a user (use 'none' or 'clear' to unassign)",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			eff, err := config.ResolveEffective(*profileFlag)
+			if err != nil {
+				return err
+			}
+			client, err := resolveClient(*profileFlag)
+			if err != nil {
+				return err
+			}
+			key, targetUser := args[0], args[1]
+			patch := make(map[string]any)
+			label := "unassigned"
+			if isClearValue(targetUser) {
+				patch["clearAssignee"] = true
+			} else {
+				pid, resolvedLabel, err := resolvePrincipalID(cmd.Context(), client, targetUser)
+				if err != nil {
+					return err
+				}
+				patch["assigneePrincipalId"] = pid.String()
+				label = resolvedLabel
+			}
+
+			updated, err := client.PatchTask(cmd.Context(), key, patch)
+			if err != nil {
+				return err
+			}
+			notifyWrite(eff.ProfileName, "tasks")
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Assigned %s -> %s\n", updated.DisplayKey, label)
+			return err
+		},
+	}
+}
+
+func newCommentCmd(profileFlag *string) *cobra.Command {
+	var isAgentSummary bool
+
+	cmd := &cobra.Command{
+		Use:   "comment <KEY> [text]",
+		Short: "Add a comment to a task (argument, stdin pipe, or $EDITOR)",
+		Args:  cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			eff, err := config.ResolveEffective(*profileFlag)
+			if err != nil {
+				return err
+			}
+			client, err := resolveClient(*profileFlag)
+			if err != nil {
+				return err
+			}
+
+			key := args[0]
+			var content string
+			if len(args) == 2 {
+				content = args[1]
+			} else if isPipedStdin(cmd.InOrStdin()) {
+				raw, err := io.ReadAll(cmd.InOrStdin())
+				if err != nil {
+					return fmt.Errorf("读取 stdin 失败: %w", err)
+				}
+				content = string(raw)
+			} else {
+				tmp, err := os.CreateTemp("", "atlas-comment-*.md")
+				if err != nil {
+					return fmt.Errorf("创建临时评论文件失败: %w", err)
+				}
+				targetFile := tmp.Name()
+				_ = tmp.Close()
+				if err := runEditor(targetFile); err != nil {
+					return fmt.Errorf("编辑器退出异常（草稿已保留：%s）: %w", targetFile, err)
+				}
+				raw, err := os.ReadFile(targetFile)
+				if err != nil {
+					return err
+				}
+				content = string(raw)
+				_ = os.Remove(targetFile)
+			}
+
+			content = strings.TrimSpace(content)
+			if content == "" {
+				return fmt.Errorf("评论内容不能为空")
+			}
+
+			if _, err := client.AddTaskComment(cmd.Context(), key, content, isAgentSummary); err != nil {
+				return err
+			}
+			notifyWrite(eff.ProfileName, "tasks")
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Commented on %s\n", key)
+			return err
+		},
+	}
+	cmd.Flags().BoolVar(&isAgentSummary, "agent-summary", false, "Mark comment as an agent summary")
+	return cmd
+}
+
+func newPatchCmd(profileFlag *string) *cobra.Command {
+	var fromFile string
+
+	cmd := &cobra.Command{
+		Use:   "patch <KEY> [field=value ...]",
+		Short: "Patch task fields using key=value pairs or a YAML/Markdown document",
+		Args:  cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			eff, err := config.ResolveEffective(*profileFlag)
+			if err != nil {
+				return err
+			}
+			client, err := resolveClient(*profileFlag)
+			if err != nil {
+				return err
+			}
+
+			key := args[0]
+			task, err := client.GetTask(cmd.Context(), key)
+			if err != nil {
+				return err
+			}
+
+			var diff taskdoc.FieldDiff
+			if strings.TrimSpace(fromFile) != "" {
+				raw, err := os.ReadFile(fromFile)
+				if err != nil {
+					return fmt.Errorf("读取文件 %s 失败: %w", fromFile, err)
+				}
+				after, err := taskdoc.Parse(raw)
+				if err != nil {
+					return err
+				}
+				before := taskDetailToDoc(cmd.Context(), client, task)
+				diff = taskdoc.Diff(before, after)
+			}
+
+			for _, kv := range args[1:] {
+				field, val, ok := strings.Cut(kv, "=")
+				if !ok {
+					return fmt.Errorf("无效的参数格式 %q，期望 field=value", kv)
+				}
+				field = strings.ToLower(strings.TrimSpace(field))
+				val = strings.TrimSpace(val)
+				if err := applyKVToDiff(&diff, field, val); err != nil {
+					return err
+				}
+			}
+
+			if diff.Empty() {
+				_, err := fmt.Fprintf(cmd.OutOrStdout(), "No changes for %s.\n", task.DisplayKey)
+				return err
+			}
+
+			updated, changed, err := applyTaskDiff(cmd.Context(), client, eff.ProfileName, task, diff)
+			if err != nil {
+				return err
+			}
+			if !changed {
+				_, err := fmt.Fprintf(cmd.OutOrStdout(), "No changes for %s.\n", task.DisplayKey)
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Patched %s: %s\n", updated.DisplayKey, updated.Title)
+			return err
+		},
+	}
+
+	cmd.Flags().StringVarP(&fromFile, "from-file", "f", "", "Apply diff from a YAML frontmatter + Markdown file")
+	return cmd
+}
+
+func applyKVToDiff(diff *taskdoc.FieldDiff, field, val string) error {
+	switch field {
+	case "title":
+		diff.Title = &val
+	case "state":
+		diff.State = &val
+	case "category":
+		diff.Category = &val
+	case "priority":
+		diff.Priority = &val
+	case "assignee":
+		diff.Assignee = &val
+	case "cycle":
+		diff.Cycle = &val
+	case "parent":
+		diff.Parent = &val
+	case "emoji":
+		diff.Emoji = &val
+	case "body", "description", "descriptionmd":
+		diff.Body = &val
+	default:
+		return fmt.Errorf("不支持的字段 %q，可选字段: title, state, category, priority, assignee, cycle, parent, emoji, body", field)
+	}
+	return nil
+}
+
+func isPipedStdin(r io.Reader) bool {
+	if r == nil {
+		return false
+	}
+	f, ok := r.(*os.File)
+	if !ok {
+		return true
+	}
+	info, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return (info.Mode() & os.ModeCharDevice) == 0
+}
