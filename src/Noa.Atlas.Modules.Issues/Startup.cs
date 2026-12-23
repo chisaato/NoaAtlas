@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -10,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.OpenApi;
 using OrchardCore.Modules;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
@@ -83,6 +85,65 @@ public sealed class Startup : StartupBase
             {
                 o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
             });
+
+        services.ConfigureHttpJsonOptions(o =>
+        {
+            o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        });
+
+        services.AddOpenApi("v1", options =>
+        {
+            // 显式锁定 OpenAPI 3.0，确保 Go oapi-codegen 等代码生成器兼容
+            options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_0;
+            options.AddDocumentTransformer((document, context, ct) =>
+            {
+                document.Info.Title = "NoaAtlas API";
+                document.Info.Version = "v1";
+                // 清空动态绑定端口生成的 servers，并对 tags 稳定排序，保证离线导出与防漂移比对完全确定
+                document.Servers?.Clear();
+                if (document.Tags is { Count: > 1 })
+                {
+                    var sortedTags = document.Tags
+                        .OrderBy(t => t.Name, StringComparer.Ordinal)
+                        .ToList();
+                    document.Tags.Clear();
+                    foreach (var tag in sortedTags)
+                    {
+                        document.Tags.Add(tag);
+                    }
+                }
+                return Task.CompletedTask;
+            });
+            options.AddSchemaTransformer((schema, context, ct) =>
+            {
+                var rawType = context.JsonTypeInfo.Type;
+                var type = Nullable.GetUnderlyingType(rawType) ?? rawType;
+                if (type.IsEnum)
+                {
+                    schema.Type = JsonSchemaType.String;
+                    schema.Format = null;
+                    schema.Enum = Enum.GetNames(type)
+                        .Select(name => (JsonNode)JsonValue.Create(name)!)
+                        .ToList();
+                }
+                else if (type == typeof(int) || type == typeof(long) || type == typeof(short) ||
+                         type == typeof(byte) || type == typeof(uint) || type == typeof(ulong) ||
+                         type == typeof(ushort) || type == typeof(sbyte))
+                {
+                    // 收敛 .NET 10 默认 AllowReadingFromString 产生的 anyOf[integer,string]，避免 Go 生成 union struct
+                    schema.Type = JsonSchemaType.Integer;
+                    schema.Pattern = null;
+                    schema.AnyOf?.Clear();
+                }
+                else if (type == typeof(float) || type == typeof(double) || type == typeof(decimal))
+                {
+                    schema.Type = JsonSchemaType.Number;
+                    schema.Pattern = null;
+                    schema.AnyOf?.Clear();
+                }
+                return Task.CompletedTask;
+            });
+        });
     }
 
     private sealed class ApiSecurityConvention : IApplicationModelConvention
@@ -109,6 +170,14 @@ public sealed class Startup : StartupBase
     {
         builder.UseAuthentication();
         builder.UseAuthorization();
+
+        routes.MapOpenApi("/openapi/{documentName}.json").AllowAnonymous();
+
+        var configuration = serviceProvider.GetRequiredService<IConfiguration>();
+        if (configuration.GetValue<bool>("OpenApi:ExportOnly"))
+        {
+            return;
+        }
 
         // 模块租户启动时执行 EF Core Migrations、确保基础种子数据以及幂等超管/动态策略初始化
         using var scope = serviceProvider.CreateScope();

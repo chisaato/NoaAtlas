@@ -4,7 +4,42 @@ using Noa.Atlas.Modules.Issues.Features.AuthAcl;
 using Noa.Atlas.Web.Hosting;
 using Serilog;
 
-var builder = WebApplication.CreateBuilder(args);
+string? exportOpenApiPath = null;
+string? tempKeyDirectory = null;
+var filteredArgs = new List<string>(args.Length);
+for (var i = 0; i < args.Length; i++)
+{
+    if (string.Equals(args[i], "--export-openapi", StringComparison.Ordinal))
+    {
+        if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]))
+        {
+            throw new ArgumentException("参数 --export-openapi 需要指定输出文件路径。");
+        }
+        exportOpenApiPath = args[++i];
+        continue;
+    }
+
+    filteredArgs.Add(args[i]);
+}
+
+var builder = WebApplication.CreateBuilder(filteredArgs.ToArray());
+
+if (exportOpenApiPath is not null)
+{
+    tempKeyDirectory = Path.Combine(Path.GetTempPath(), $"noa-atlas-openapi-keys-{Guid.CreateVersion7():N}");
+    // 无数据库导出模式：跳过启动期迁移、种子与引导超管，并绑定临时本地端口
+    builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["OpenApi:ExportOnly"] = "true",
+        ["ConnectionStrings:Default"] = string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("Default"))
+            ? "Host=127.0.0.1;Port=1;Database=unused_no_db;Username=unused;Password=unused"
+            : builder.Configuration.GetConnectionString("Default"),
+        ["Auth:Jwt:KeyDirectory"] = tempKeyDirectory,
+        ["Auth:DevMock:Enabled"] = "false",
+        ["Auth:BootstrapAdmin:Enabled"] = "false"
+    });
+    builder.WebHost.UseUrls("http://127.0.0.1:0");
+}
 
 // 通过 Serilog 接管 ILoggerFactory，替代 ASP.NET Core 默认控制台/调试日志提供程序
 builder.Host.UseSerilog((context, services, configuration) =>
@@ -140,6 +175,41 @@ app.UseStaticFiles();
 app.UseRouting();
 app.UseCors(FrontendCorsPolicy);
 app.UseOrchardCore();
+
+if (exportOpenApiPath is not null)
+{
+    await app.StartAsync();
+    try
+    {
+        var baseAddress = app.Urls.First();
+        using var http = new HttpClient();
+        var json = await http.GetStringAsync($"{baseAddress.TrimEnd('/')}/openapi/v1.json");
+        var fullPath = Path.GetFullPath(exportOpenApiPath);
+        var dir = Path.GetDirectoryName(fullPath);
+        if (!string.IsNullOrWhiteSpace(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+        await File.WriteAllTextAsync(fullPath, json);
+        Console.WriteLine($"OpenAPI 3.0 契约已导出至: {fullPath}");
+    }
+    finally
+    {
+        await app.StopAsync();
+        if (tempKeyDirectory is not null && Directory.Exists(tempKeyDirectory))
+        {
+            try
+            {
+                Directory.Delete(tempKeyDirectory, recursive: true);
+            }
+            catch
+            {
+                // 忽略临时目录清理异常
+            }
+        }
+    }
+    return;
+}
 
 app.Run();
 
