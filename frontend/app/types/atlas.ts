@@ -111,6 +111,7 @@ export interface CliAuthApproveResponse extends Omit<Schemas['CliAuthApproveResp
 }
 
 export type SavedViewItem = Schemas['SavedViewResponse']
+export type AttachmentItem = Schemas['AttachmentResponse']
 
 export const CATEGORY_META: Record<StateCategory, { label: string; color: 'info' | 'warning' | 'success'; icon: string }> = {
   Open: { label: '待处理', color: 'info', icon: 'i-lucide-circle' },

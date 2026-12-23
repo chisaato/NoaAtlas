@@ -122,6 +122,76 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.ToTable("api_tokens", "issues");
                 });
 
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.Attachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("file_name");
+
+                    b.Property<string>("ObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("object_key");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("sha256");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<Guid?>("TaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_id");
+
+                    b.Property<Guid>("UploadedByPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("uploaded_by_principal_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_attachments");
+
+                    b.HasIndex("ObjectKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_attachments_object_key");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_attachments_project_id");
+
+                    b.HasIndex("TaskId")
+                        .HasDatabaseName("ix_attachments_task_id");
+
+                    b.HasIndex("UploadedByPrincipalId")
+                        .HasDatabaseName("ix_attachments_uploaded_by_principal_id");
+
+                    b.ToTable("attachments", "issues");
+                });
+
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.CliAuthRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1425,6 +1495,34 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasConstraintName("fk_api_tokens_principals_principal_id");
 
                     b.Navigation("Principal");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.Attachment", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_attachments_projects_project_id");
+
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.TaskItem", "Task")
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_attachments_tasks_task_id");
+
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "UploadedByPrincipal")
+                        .WithMany()
+                        .HasForeignKey("UploadedByPrincipalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_attachments_principals_uploaded_by_principal_id");
+
+                    b.Navigation("Project");
+
+                    b.Navigation("Task");
+
+                    b.Navigation("UploadedByPrincipal");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.CliAuthRequest", b =>

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -349,7 +350,11 @@ func renderTaskDetail(cmd *cobra.Command, client *api.AtlasClient, format output
 		return err
 	default:
 		noImages, _ := cmd.Flags().GetBool("no-images")
-		renderer := media.NewDefaultRenderer(out, noImages)
+		var tokenProvider func(context.Context) string
+		if tok := client.BearerToken(); tok != "" {
+			tokenProvider = func(context.Context) string { return tok }
+		}
+		renderer := media.NewDefaultRendererWithAuth(out, noImages, client.BaseURL(), client.HTTPClient(), tokenProvider)
 		ctx := cmd.Context()
 
 		var b strings.Builder

@@ -41,5 +41,7 @@ output-options:
     - exchangeCliAuthCode
     - refreshSession
     - logoutSession
+    - listAttachments
+    - deleteAttachment
   prefer-skip-optional-pointer-with-omitzero: true
   skip-prune: false

@@ -218,4 +218,8 @@ func registerCompletions(rootCmd *cobra.Command, profileFlag *string) {
 		_ = c.RegisterFlagCompletionFunc("state", completeStates)
 		_ = c.RegisterFlagCompletionFunc("assignee", completeAssignees)
 	}
+	if c, _, err := rootCmd.Find([]string{"upload"}); err == nil && c != nil {
+		_ = c.RegisterFlagCompletionFunc("task", completeTasks)
+		_ = c.RegisterFlagCompletionFunc("project", completeProjects)
+	}
 }

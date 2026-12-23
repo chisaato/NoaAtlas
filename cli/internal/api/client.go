@@ -5,7 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -30,7 +34,10 @@ func (e *APIError) Error() string {
 
 // AtlasClient 封装生成的 ClientWithResponses，统一处理 Bearer 认证头与错误映射。
 type AtlasClient struct {
-	raw *ClientWithResponses
+	raw        *ClientWithResponses
+	baseURL    string
+	token      string
+	httpClient *http.Client
 }
 
 // NewAtlasClient 创建指向指定 NoaAtlas API 基址的类型化客户端。
@@ -40,11 +47,14 @@ func NewAtlasClient(baseURL, token string, httpClient *http.Client) (*AtlasClien
 		return nil, fmt.Errorf("未指定 API 服务地址，请设置 ATLAS_API_URL 环境变量")
 	}
 
-	opts := []ClientOption{}
-	if httpClient != nil {
-		opts = append(opts, WithHTTPClient(httpClient))
+	effectiveClient := httpClient
+	if effectiveClient == nil {
+		effectiveClient = &http.Client{}
 	}
-	if trimmedToken := strings.TrimSpace(token); trimmedToken != "" {
+
+	trimmedToken := strings.TrimSpace(token)
+	opts := []ClientOption{WithHTTPClient(effectiveClient)}
+	if trimmedToken != "" {
 		opts = append(opts, WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
 			req.Header.Set("Authorization", "Bearer "+trimmedToken)
 			return nil
@@ -56,7 +66,27 @@ func NewAtlasClient(baseURL, token string, httpClient *http.Client) (*AtlasClien
 		return nil, err
 	}
 
-	return &AtlasClient{raw: raw}, nil
+	return &AtlasClient{
+		raw:        raw,
+		baseURL:    trimmedURL,
+		token:      trimmedToken,
+		httpClient: effectiveClient,
+	}, nil
+}
+
+// BaseURL 返回客户端绑定的规范化 API 基址。
+func (c *AtlasClient) BaseURL() string {
+	return c.baseURL
+}
+
+// HTTPClient 返回客户端底层 HTTP 客户端（包含认证 Transport）。
+func (c *AtlasClient) HTTPClient() *http.Client {
+	return c.httpClient
+}
+
+// BearerToken 返回构造客户端时显式传入的静态 Bearer Token（若有）。
+func (c *AtlasClient) BearerToken() string {
+	return c.token
 }
 
 // Raw 返回底层 oapi-codegen 生成的 ClientWithResponses 供高级或后续命令复用。
@@ -339,6 +369,105 @@ func (c *AtlasClient) RefreshSession(ctx context.Context, refreshToken string) (
 		return nil, fmt.Errorf("服务端返回空的刷新响应")
 	}
 	return resp.JSON200, nil
+}
+
+// UploadAttachment 通过 multipart/form-data 上传本地文件至 /api/attachments。
+// 由于 oapi-codegen 对 IFormFile multipart 契约支持受限，此处复用生成的 AttachmentResponse 模型手动构造请求。
+func (c *AtlasClient) UploadAttachment(ctx context.Context, filePath string, projectID, taskID *openapi_types.UUID) (*AttachmentResponse, error) {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+
+	part, err := writer.CreateFormFile("file", filepath.Base(filePath))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := io.Copy(part, f); err != nil {
+		return nil, err
+	}
+	if projectID != nil {
+		if err := writer.WriteField("projectId", projectID.String()); err != nil {
+			return nil, err
+		}
+	}
+	if taskID != nil {
+		if err := writer.WriteField("taskId", taskID.String()); err != nil {
+			return nil, err
+		}
+	}
+	if err := writer.Close(); err != nil {
+		return nil, err
+	}
+
+	reqBody := body.Bytes()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/attachments", bytes.NewReader(reqBody))
+	if err != nil {
+		return nil, err
+	}
+	req.GetBody = func() (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(reqBody)), nil
+	}
+	req.ContentLength = int64(len(reqBody))
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+
+	httpClient := c.httpClient
+	if httpClient == nil {
+		httpClient = &http.Client{}
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	respBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, parseAPIError(resp.StatusCode, respBytes)
+	}
+
+	var parsed AttachmentResponse
+	if err := json.Unmarshal(respBytes, &parsed); err != nil {
+		return nil, fmt.Errorf("解析上传附件响应失败: %w", err)
+	}
+	return &parsed, nil
+}
+
+// ListAttachments 按可选项目/任务筛选获取附件元信息列表。
+func (c *AtlasClient) ListAttachments(ctx context.Context, params *ListAttachmentsParams) ([]AttachmentResponse, error) {
+	resp, err := c.raw.ListAttachmentsWithResponse(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode() < 200 || resp.StatusCode() >= 300 {
+		return nil, parseAPIError(resp.StatusCode(), resp.Body)
+	}
+	if resp.JSON200 == nil {
+		return []AttachmentResponse{}, nil
+	}
+	return *resp.JSON200, nil
+}
+
+// DeleteAttachment 删除指定附件。
+func (c *AtlasClient) DeleteAttachment(ctx context.Context, id openapi_types.UUID) error {
+	resp, err := c.raw.DeleteAttachmentWithResponse(ctx, id)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode() < 200 || resp.StatusCode() >= 300 {
+		return parseAPIError(resp.StatusCode(), resp.Body)
+	}
+	return nil
 }
 
 // LogoutSession 撤销服务端指定的 Refresh Token Family。

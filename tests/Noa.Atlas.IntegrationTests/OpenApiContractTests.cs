@@ -129,7 +129,12 @@ public sealed class OpenApiContractTests
             ("/api/admin/invites/{id}", "delete", "revokeAdminInvite"),
             // StarMapController & McpController
             ("/api/starmap", "get", "getStarMapConstellation"),
-            ("/api/mcp", "post", "handleMcpJsonRpc")
+            ("/api/mcp", "post", "handleMcpJsonRpc"),
+            // AttachmentsController
+            ("/api/attachments", "post", "uploadAttachment"),
+            ("/api/attachments", "get", "listAttachments"),
+            ("/api/attachments/{id}", "get", "downloadAttachment"),
+            ("/api/attachments/{id}", "delete", "deleteAttachment")
         };
 
         foreach (var (path, method, expectedOpId) in expectedOperations)
@@ -191,7 +196,8 @@ public sealed class OpenApiContractTests
             "StarMapEdgeResponse",
             "McpJsonRpcResponse",
             "ProjectAclItemResponse",
-            "ProjectAclUpsertResponse"
+            "ProjectAclUpsertResponse",
+            "AttachmentResponse"
         };
         foreach (var schemaName in expectedSchemas)
         {
@@ -264,6 +270,15 @@ public sealed class OpenApiContractTests
                 {
                     if (!responses.TryGetPropertyValue(statusCode, out var respNode) || respNode is not JsonObject respObj)
                     {
+                        continue;
+                    }
+
+                    // 二进制附件下载端点不返回 JSON 对象
+                    if (string.Equals(opId, "downloadAttachment", StringComparison.Ordinal) && statusCode == "200")
+                    {
+                        var binSchema = respObj["content"]?["application/octet-stream"]?["schema"]?.AsObject();
+                        Assert.True(binSchema is not null && binSchema["format"]?.GetValue<string>() == "binary",
+                            "GET /api/attachments/{id} (200) 应声明 application/octet-stream binary schema");
                         continue;
                     }
 
