@@ -96,7 +96,11 @@ var runTUIProgram = func(profileFlag string, noImages bool) error {
 		return err
 	}
 
-	renderer := media.NewDefaultRenderer(os.Stdout, noImages)
+	var tokenProvider func(context.Context) string
+	if tok := client.BearerToken(); tok != "" {
+		tokenProvider = func(context.Context) string { return tok }
+	}
+	renderer := media.NewDefaultRendererWithAuth(os.Stdout, noImages, client.BaseURL(), client.HTTPClient(), tokenProvider)
 	model := tui.NewModel(tui.Config{
 		Backend:       &apiTUIBackend{client: client, profile: eff.ProfileName},
 		ProfileName:   eff.ProfileName,

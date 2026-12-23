@@ -16,6 +16,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.OpenApi;
 using OrchardCore.Modules;
 using Noa.Atlas.Modules.Issues.Data;
+using Noa.Atlas.Modules.Issues.Features.Attachments;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
 using Noa.Atlas.Modules.Issues.Features.Jql;
 using Noa.Atlas.Modules.Issues.Features.Projects;
@@ -35,6 +36,11 @@ public sealed class Startup : StartupBase
 
         services.AddOptions<AuthOptions>()
             .BindConfiguration(AuthOptions.SectionName);
+
+        services.AddOptions<StorageOptions>()
+            .BindConfiguration(StorageOptions.SectionName);
+
+        services.AddSingleton<IObjectStorageService, S3ObjectStorageService>();
 
         services.AddHttpClient(OidcClientService.HttpClientName);
 
@@ -113,6 +119,29 @@ public sealed class Startup : StartupBase
                     {
                         document.Tags.Add(tag);
                     }
+                }
+                return Task.CompletedTask;
+            });
+            options.AddOperationTransformer((operation, context, ct) =>
+            {
+                if (string.Equals(operation.OperationId, "downloadAttachment", StringComparison.Ordinal) &&
+                    operation.Responses is not null)
+                {
+                    operation.Responses["200"] = new OpenApiResponse
+                    {
+                        Description = "OK",
+                        Content = new Dictionary<string, OpenApiMediaType>
+                        {
+                            ["application/octet-stream"] = new()
+                            {
+                                Schema = new OpenApiSchema
+                                {
+                                    Type = JsonSchemaType.String,
+                                    Format = "binary"
+                                }
+                            }
+                        }
+                    };
                 }
                 return Task.CompletedTask;
             });

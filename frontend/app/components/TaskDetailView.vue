@@ -279,6 +279,8 @@ async function copyTaskLink() {
 
               <LiveMarkdownEditor
                 v-model="descDraft"
+                :project-id="task.projectId"
+                :task-id="task.id"
                 @save="saveDescription"
                 @navigate-task="emit('navigateTask', $event)"
               />

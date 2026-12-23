@@ -37,22 +37,28 @@ type EncodeOptions struct {
 
 // Options 配置终端图片渲染器。
 type Options struct {
-	Enabled    bool
-	HTTPClient *http.Client
-	Timeout    time.Duration
-	MaxBytes   int64
-	AvatarCols int
-	AvatarRows int
+	Enabled           bool
+	HTTPClient        *http.Client
+	APIBaseURL        string
+	AuthHTTPClient    *http.Client
+	AuthTokenProvider func(ctx context.Context) string
+	Timeout           time.Duration
+	MaxBytes          int64
+	AvatarCols        int
+	AvatarRows        int
 }
 
 // Renderer 负责将 Markdown 图片链接与头像 URL 渲染为 Kitty 内联图像或降级占位符。
 type Renderer struct {
-	enabled    bool
-	httpClient *http.Client
-	timeout    time.Duration
-	maxBytes   int64
-	avatarCols int
-	avatarRows int
+	enabled           bool
+	httpClient        *http.Client
+	apiBaseURL        string
+	authHTTPClient    *http.Client
+	authTokenProvider func(ctx context.Context) string
+	timeout           time.Duration
+	maxBytes          int64
+	avatarCols        int
+	avatarRows        int
 }
 
 // DetectKitty 根据环境变量、TTY 状态与 --no-images 标志探测 Kitty Graphics Protocol 能力。
@@ -97,10 +103,24 @@ func IsTerminal(w io.Writer) bool {
 
 // NewDefaultRenderer 根据当前进程环境变量与输出目标 TTY 状态构建渲染器。
 func NewDefaultRenderer(out io.Writer, noImages bool) *Renderer {
+	return NewDefaultRendererWithAuth(out, noImages, "", nil, nil)
+}
+
+// NewDefaultRendererWithAuth 构建支持同源 Bearer 鉴权拉图的终端图片渲染器。
+func NewDefaultRendererWithAuth(
+	out io.Writer,
+	noImages bool,
+	apiBaseURL string,
+	authHTTPClient *http.Client,
+	tokenProvider func(ctx context.Context) string,
+) *Renderer {
 	return NewRenderer(Options{
-		Enabled:    DetectKitty(os.Getenv, IsTerminal(out), noImages),
-		AvatarCols: 2,
-		AvatarRows: 1,
+		Enabled:           DetectKitty(os.Getenv, IsTerminal(out), noImages),
+		APIBaseURL:        apiBaseURL,
+		AuthHTTPClient:    authHTTPClient,
+		AuthTokenProvider: tokenProvider,
+		AvatarCols:        2,
+		AvatarRows:        1,
 	})
 }
 
@@ -119,13 +139,55 @@ func NewRenderer(opts Options) *Renderer {
 		maxBytes = defaultMaxBytes
 	}
 	return &Renderer{
-		enabled:    opts.Enabled,
-		httpClient: client,
-		timeout:    timeout,
-		maxBytes:   maxBytes,
-		avatarCols: opts.AvatarCols,
-		avatarRows: opts.AvatarRows,
+		enabled:           opts.Enabled,
+		httpClient:        client,
+		apiBaseURL:        strings.TrimSpace(opts.APIBaseURL),
+		authHTTPClient:    opts.AuthHTTPClient,
+		authTokenProvider: opts.AuthTokenProvider,
+		timeout:           timeout,
+		maxBytes:          maxBytes,
+		avatarCols:        opts.AvatarCols,
+		avatarRows:        opts.AvatarRows,
 	}
+}
+
+// IsSameOrigin 判断目标图片 URL 与受信任 API 基址是否同源（scheme + host + 规范化端口一致）。
+func IsSameOrigin(rawURL, apiBaseURL string) bool {
+	if strings.TrimSpace(apiBaseURL) == "" || strings.TrimSpace(rawURL) == "" {
+		return false
+	}
+	target, err := url.Parse(rawURL)
+	if err != nil {
+		return false
+	}
+	base, err := url.Parse(apiBaseURL)
+	if err != nil {
+		return false
+	}
+	targetScheme := strings.ToLower(target.Scheme)
+	baseScheme := strings.ToLower(base.Scheme)
+	if (targetScheme != "http" && targetScheme != "https") || targetScheme != baseScheme {
+		return false
+	}
+	targetHost := strings.ToLower(target.Hostname())
+	baseHost := strings.ToLower(base.Hostname())
+	if targetHost == "" || targetHost != baseHost {
+		return false
+	}
+	return normalizedPort(targetScheme, target.Port()) == normalizedPort(baseScheme, base.Port())
+}
+
+func normalizedPort(scheme, port string) string {
+	if port != "" {
+		return port
+	}
+	if scheme == "https" {
+		return "443"
+	}
+	if scheme == "http" {
+		return "80"
+	}
+	return ""
 }
 
 // Enabled 返回当前渲染器是否启用了 Kitty 内联图片输出。
@@ -195,7 +257,17 @@ func (r *Renderer) fetchPNG(ctx context.Context, rawURL string) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	resp, err := r.httpClient.Do(req)
+
+	// 严格仅对与当前 Profile apiBaseURL 同源的请求附带认证信息；第三方外链绝不发送 Authorization。
+	sameOrigin := IsSameOrigin(rawURL, r.apiBaseURL)
+	client := r.buildRequestClient(sameOrigin)
+	if sameOrigin && r.authTokenProvider != nil {
+		if token := strings.TrimSpace(r.authTokenProvider(reqCtx)); token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+	}
+
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -231,6 +303,46 @@ func (r *Renderer) fetchPNG(ctx context.Context, rawURL string) ([]byte, error) 
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+func (r *Renderer) buildRequestClient(sameOrigin bool) *http.Client {
+	if !sameOrigin {
+		base := *r.httpClient
+		base.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return fmt.Errorf("too many redirects")
+			}
+			req.Header.Del("Authorization")
+			return nil
+		}
+		return &base
+	}
+
+	src := r.httpClient
+	if r.authHTTPClient != nil {
+		src = r.authHTTPClient
+	}
+	// 复制客户端外壳，防止跨源重定向泄露 Authorization 且不污染调用方客户端。
+	clone := *src
+	apiBase := r.apiBaseURL
+	origCheckRedirect := src.CheckRedirect
+	clone.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return fmt.Errorf("too many redirects")
+		}
+		if !IsSameOrigin(req.URL.String(), apiBase) {
+			req.Header.Del("Authorization")
+			// 跨源重定向时拒绝沿用带 SessionTransport 注入的客户端，直接中止以避免泄漏令牌。
+			if r.authHTTPClient != nil {
+				return fmt.Errorf("拒绝跨源重定向以保护认证凭据")
+			}
+		}
+		if origCheckRedirect != nil {
+			return origCheckRedirect(req, via)
+		}
+		return nil
+	}
+	return &clone
 }
 
 // EncodeKittyAPC 将 PNG 字节编码为标准的 Kitty Graphics Protocol APC 转义序列。

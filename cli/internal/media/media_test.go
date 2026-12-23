@@ -220,3 +220,111 @@ func TestRenderer_MarkdownAndAvatar(t *testing.T) {
 		}
 	})
 }
+
+func TestIsSameOrigin(t *testing.T) {
+	cases := []struct {
+		target string
+		base   string
+		want   bool
+	}{
+		{"https://api.noa.test/api/attachments/1", "https://api.noa.test", true},
+		{"https://api.noa.test:443/api/attachments/1", "https://api.noa.test", true},
+		{"http://api.noa.test:80/api/attachments/1", "http://api.noa.test", true},
+		{"HTTPS://API.NOA.TEST/api/attachments/1", "https://api.noa.test:443", true},
+		{"http://api.noa.test/api/attachments/1", "https://api.noa.test", false},
+		{"https://api.noa.test:8443/api/attachments/1", "https://api.noa.test", false},
+		{"https://cdn.evil.test/api/attachments/1", "https://api.noa.test", false},
+		{"https://api.noa.test/api/attachments/1", "", false},
+	}
+
+	for _, tc := range cases {
+		if got := media.IsSameOrigin(tc.target, tc.base); got != tc.want {
+			t.Errorf("IsSameOrigin(%q, %q) = %v, want %v", tc.target, tc.base, got, tc.want)
+		}
+	}
+}
+
+func TestRenderer_SameOriginBearerAuth(t *testing.T) {
+	pngData := makePNGBytes(t, 3, 3)
+
+	var (
+		apiAuthHeader        string
+		thirdPartyAuthHeader string
+		diffPortAuthHeader   string
+		redirectTargetAuth   string
+	)
+
+	thirdPartySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		thirdPartyAuthHeader = r.Header.Get("Authorization")
+		redirectTargetAuth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(pngData)
+	}))
+	t.Cleanup(thirdPartySrv.Close)
+
+	diffPortSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		diffPortAuthHeader = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(pngData)
+	}))
+	t.Cleanup(diffPortSrv.Close)
+
+	apiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/attachments/1":
+			apiAuthHeader = r.Header.Get("Authorization")
+			if apiAuthHeader != "Bearer secret-token" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(pngData)
+		case "/api/attachments/redirect":
+			http.Redirect(w, r, thirdPartySrv.URL+"/leaked.png", http.StatusFound)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(apiSrv.Close)
+
+	r := media.NewRenderer(media.Options{
+		Enabled:    true,
+		HTTPClient: &http.Client{},
+		APIBaseURL: apiSrv.URL,
+		AuthTokenProvider: func(context.Context) string {
+			return "secret-token"
+		},
+		Timeout: 2 * time.Second,
+	})
+
+	// 1. 同源 URL 携带 Authorization 并成功渲染 Kitty APC
+	sameOriginOut := r.RenderMarkdown(context.Background(), "![shot]("+apiSrv.URL+"/api/attachments/1)")
+	if !strings.Contains(sameOriginOut, "\x1b_Ga=T,f=100,t=d,m=0;") {
+		t.Fatalf("expected same-origin image to render APC, got: %q", sameOriginOut)
+	}
+	if apiAuthHeader != "Bearer secret-token" {
+		t.Fatalf("expected Bearer header on same-origin request, got %q", apiAuthHeader)
+	}
+
+	// 2. 第三方外链绝不携带 Authorization
+	thirdPartyOut := r.RenderMarkdown(context.Background(), "![ext]("+thirdPartySrv.URL+"/ext.png)")
+	if !strings.Contains(thirdPartyOut, "\x1b_Ga=T,f=100,t=d,m=0;") {
+		t.Fatalf("expected third-party image to render APC, got: %q", thirdPartyOut)
+	}
+	if thirdPartyAuthHeader != "" {
+		t.Fatalf("leaked Authorization header to third-party host: %q", thirdPartyAuthHeader)
+	}
+
+	// 3. 同主机不同端口（diffPortSrv 与 apiSrv 同为 127.0.0.1 但端口不同）绝不携带 Authorization
+	_ = r.RenderMarkdown(context.Background(), "![port]("+diffPortSrv.URL+"/p.png)")
+	if diffPortAuthHeader != "" {
+		t.Fatalf("leaked Authorization header to different port: %q", diffPortAuthHeader)
+	}
+
+	// 4. 同源 302 重定向到第三方时绝不携带 Authorization
+	redirectTargetAuth = "sentinel"
+	_ = r.RenderMarkdown(context.Background(), "![redir]("+apiSrv.URL+"/api/attachments/redirect)")
+	if redirectTargetAuth != "" && redirectTargetAuth != "sentinel" {
+		t.Fatalf("leaked Authorization header across redirect: %q", redirectTargetAuth)
+	}
+}

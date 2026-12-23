@@ -1,8 +1,18 @@
 <script setup lang="ts">
+import {
+  formatAttachmentMarkdown,
+  insertMarkdownAtCursor,
+  isProtectedAttachmentUrl,
+  isSafeMarkdownUrl
+} from '~/utils/attachments'
+import { extractApiErrorMessage, AtlasApiError } from '~/utils/authClient'
+
 const props = defineProps<{
   modelValue: string
   placeholder?: string
   readonly?: boolean
+  projectId?: string
+  taskId?: string
 }>()
 
 const emit = defineEmits<{
@@ -11,9 +21,19 @@ const emit = defineEmits<{
   navigateTask: [idOrKey: string]
 }>()
 
+const config = useRuntimeConfig()
+const api = useAtlasApi()
+
 const mode = ref<'live' | 'split' | 'source'>('live')
 const editingInline = ref(false)
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
+const fileInputRef = ref<HTMLInputElement | null>(null)
+const uploading = ref(false)
+const uploadError = ref<string | null>(null)
+
+// 缓存受保护附件的 blob: URL，避免重复请求，并在卸载时统一回收
+const blobUrlMap = reactive<Record<string, string>>({})
+const pendingBlobLoads = new Set<string>()
 
 const draft = computed({
   get: () => props.modelValue,
@@ -21,9 +41,10 @@ const draft = computed({
 })
 
 interface InlineSegment {
-  kind: 'text' | 'bold' | 'code' | 'taskRef'
+  kind: 'text' | 'bold' | 'code' | 'taskRef' | 'image' | 'link'
   text: string
   refKey?: string
+  url?: string
 }
 
 interface ParsedBlock {
@@ -36,7 +57,7 @@ interface ParsedBlock {
 
 function parseInline(text: string): InlineSegment[] {
   const segments: InlineSegment[] = []
-  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|(?:^|(?<=\s))(?:#\d+|[A-Z]{2,12}-\d+)(?=\b))/g
+  const pattern = /(!\[([^\]]*)\]\(([^)\s]+)\)|\[([^\]]+)\]\(([^)\s]+)\)|\*\*[^*]+\*\*|`[^`]+`|(?:^|(?<=\s))(?:#\d+|[A-Z]{2,12}-\d+)(?=\b))/g
   let lastIdx = 0
   let match: RegExpExecArray | null
 
@@ -45,7 +66,19 @@ function parseInline(text: string): InlineSegment[] {
       segments.push({ kind: 'text', text: text.slice(lastIdx, match.index) })
     }
     const token = match[0]
-    if (token.startsWith('**') && token.endsWith('**')) {
+    if (match[2] !== undefined && match[3] !== undefined) {
+      if (isSafeMarkdownUrl(match[3])) {
+        segments.push({ kind: 'image', text: match[2], url: match[3] })
+      } else {
+        segments.push({ kind: 'text', text: token })
+      }
+    } else if (match[4] !== undefined && match[5] !== undefined) {
+      if (isSafeMarkdownUrl(match[5])) {
+        segments.push({ kind: 'link', text: match[4], url: match[5] })
+      } else {
+        segments.push({ kind: 'text', text: token })
+      }
+    } else if (token.startsWith('**') && token.endsWith('**')) {
       segments.push({ kind: 'bold', text: token.slice(2, -2) })
     } else if (token.startsWith('`') && token.endsWith('`')) {
       segments.push({ kind: 'code', text: token.slice(1, -1) })
@@ -126,6 +159,51 @@ const blocks = computed<ParsedBlock[]>(() => {
   return result
 })
 
+function resolveImageSrc(rawUrl: string): string {
+  if (isProtectedAttachmentUrl(rawUrl, config.public.apiBaseUrl)) {
+    return blobUrlMap[rawUrl] ?? ''
+  }
+  return rawUrl
+}
+
+function ensureProtectedImageLoaded(rawUrl: string) {
+  if (!import.meta.client) return
+  if (!isProtectedAttachmentUrl(rawUrl, config.public.apiBaseUrl)) return
+  if (blobUrlMap[rawUrl] || pendingBlobLoads.has(rawUrl)) return
+
+  pendingBlobLoads.add(rawUrl)
+  void api.fetchAttachmentBlobUrl(rawUrl)
+    .then((objectUrl) => {
+      blobUrlMap[rawUrl] = objectUrl
+    })
+    .catch(() => {
+      // 鉴权失败或文件缺失时保持占位，避免未捕获异常
+    })
+    .finally(() => {
+      pendingBlobLoads.delete(rawUrl)
+    })
+}
+
+watch(
+  blocks,
+  (list) => {
+    for (const block of list) {
+      for (const seg of block.segments) {
+        if (seg.kind === 'image' && seg.url) {
+          ensureProtectedImageLoaded(seg.url)
+        }
+      }
+    }
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(() => {
+  for (const objectUrl of Object.values(blobUrlMap)) {
+    URL.revokeObjectURL(objectUrl)
+  }
+})
+
 function toggleChecklistLine(lineIndex: number) {
   if (props.readonly) return
   const lines = (props.modelValue || '').split('\n')
@@ -153,16 +231,119 @@ function handleBlur() {
   editingInline.value = false
   emit('save', props.modelValue)
 }
+
+function triggerFilePicker() {
+  if (props.readonly || uploading.value) return
+  fileInputRef.value?.click()
+}
+
+async function uploadAndInsert(file: File) {
+  if (props.readonly || uploading.value) return
+  uploading.value = true
+  uploadError.value = null
+  try {
+    const uploaded = await api.uploadAttachment(file, {
+      projectId: props.projectId,
+      taskId: props.taskId
+    })
+    const fullUrl = api.authClient.resolveUrl(uploaded.url)
+    const snippet = formatAttachmentMarkdown(uploaded.fileName, fullUrl, uploaded.isImage)
+    const el = textareaRef.value
+    const { value, cursor } = insertMarkdownAtCursor(
+      props.modelValue || '',
+      snippet,
+      el?.selectionStart ?? null,
+      el?.selectionEnd ?? null
+    )
+    emit('update:modelValue', value)
+    emit('save', value)
+    if (uploaded.isImage) {
+      ensureProtectedImageLoaded(fullUrl)
+    }
+    await nextTick()
+    if (textareaRef.value) {
+      textareaRef.value.focus()
+      textareaRef.value.setSelectionRange(cursor, cursor)
+    }
+  } catch (err) {
+    if (err instanceof AtlasApiError) {
+      uploadError.value = extractApiErrorMessage(err.body, err.message)
+    } else if (err instanceof Error) {
+      uploadError.value = err.message
+    } else {
+      uploadError.value = '上传附件失败，请稍后重试。'
+    }
+  } finally {
+    uploading.value = false
+  }
+}
+
+async function handleFileSelected(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  await uploadAndInsert(file)
+}
+
+async function handlePaste(event: ClipboardEvent) {
+  if (props.readonly) return
+  const items = event.clipboardData?.items
+  if (!items) return
+
+  for (const item of items) {
+    if (item.kind === 'file' && item.type.startsWith('image/')) {
+      const file = item.getAsFile()
+      if (file) {
+        event.preventDefault()
+        await uploadAndInsert(file)
+        return
+      }
+    }
+  }
+}
+
+async function openProtectedLink(url: string) {
+  if (!isProtectedAttachmentUrl(url, config.public.apiBaseUrl)) {
+    window.open(url, '_blank', 'noopener,noreferrer')
+    return
+  }
+  try {
+    const objectUrl = blobUrlMap[url] ?? await api.fetchAttachmentBlobUrl(url)
+    blobUrlMap[url] = objectUrl
+    window.open(objectUrl, '_blank', 'noopener,noreferrer')
+  } catch {
+    uploadError.value = '无法打开附件，请确认已登录且具有访问权限。'
+  }
+}
 </script>
 
 <template>
   <div class="rounded-lg border border-default/70 bg-default overflow-hidden">
-    <div class="flex items-center justify-between border-b border-default/70 bg-elevated/30 px-3 py-1.5">
-      <div class="flex items-center gap-1 text-xs text-muted">
-        <UIcon name="i-lucide-file-text" class="size-3.5" />
-        <span>Markdown 笔记（支持 `#42` / `KEY-1` 自动跳转）</span>
+    <div class="flex items-center justify-between border-b border-default/70 bg-elevated/30 px-3 py-1.5 gap-2">
+      <div class="flex items-center gap-1.5 text-xs text-muted min-w-0">
+        <UIcon name="i-lucide-file-text" class="size-3.5 shrink-0" />
+        <span class="truncate">Markdown 笔记（支持粘贴图片、`#42` / `KEY-1` 跳转）</span>
       </div>
-      <div class="flex items-center gap-1">
+      <div class="flex items-center gap-1 shrink-0">
+        <template v-if="!readonly">
+          <input
+            ref="fileInputRef"
+            type="file"
+            class="hidden"
+            accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,application/zip,text/plain,text/markdown,application/json"
+            @change="handleFileSelected"
+          >
+          <UButton
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-paperclip"
+            :loading="uploading"
+            :label="uploading ? '上传中' : '上传'"
+            @click="triggerFilePicker"
+          />
+        </template>
         <UButton
           size="xs"
           :color="mode === 'live' ? 'primary' : 'neutral'"
@@ -189,6 +370,16 @@ function handleBlur() {
     </div>
 
     <div
+      v-if="uploadError"
+      class="flex items-center justify-between gap-2 border-b border-error/30 bg-error/10 px-3 py-1.5 text-xs text-error"
+    >
+      <span>{{ uploadError }}</span>
+      <button type="button" class="hover:underline" @click="uploadError = null">
+        关闭
+      </button>
+    </div>
+
+    <div
       class="grid"
       :class="mode === 'split' ? 'grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-default' : 'grid-cols-1'"
     >
@@ -198,9 +389,10 @@ function handleBlur() {
           v-model="draft"
           rows="7"
           :readonly="readonly"
-          :placeholder="placeholder || '支持 Markdown：**加粗**、`代码`、- [ ] 待办项、#42 任务引用...'"
+          :placeholder="placeholder || '支持 Markdown：**加粗**、`代码`、粘贴图片、- [ ] 待办项、#42 任务引用...'"
           class="w-full resize-y bg-transparent font-mono text-sm leading-relaxed text-default placeholder:text-muted focus:outline-none"
           @blur="mode === 'live' ? handleBlur() : emit('save', draft)"
+          @paste="handlePaste"
           @keydown.meta.s.prevent="emit('save', draft)"
           @keydown.ctrl.s.prevent="emit('save', draft)"
         />
@@ -212,7 +404,7 @@ function handleBlur() {
         @click="mode === 'live' ? enterEdit() : undefined"
       >
         <div v-if="!modelValue?.trim()" class="text-sm text-muted">
-          点击编辑描述（支持 `- [ ]` 交互复选框与 `#数字` 任务跳转）
+          点击编辑描述（支持粘贴图片、`- [ ]` 交互复选框与 `#数字` 任务跳转）
         </div>
         <template v-else>
           <template v-for="(block, idx) in blocks" :key="idx">
@@ -233,6 +425,20 @@ function handleBlur() {
                 >
                   {{ seg.text }}
                 </button>
+                <a
+                  v-else-if="seg.kind === 'link'"
+                  :href="seg.url"
+                  class="text-primary hover:underline"
+                  @click.stop.prevent="openProtectedLink(seg.url!)"
+                >{{ seg.text }}</a>
+                <img
+                  v-else-if="seg.kind === 'image' && resolveImageSrc(seg.url!)"
+                  :src="resolveImageSrc(seg.url!)"
+                  :alt="seg.text"
+                  class="my-2 max-h-80 rounded border border-default/60 object-contain"
+                  @click.stop
+                >
+                <span v-else-if="seg.kind === 'image'" class="text-xs text-muted">[图片: {{ seg.text || 'image' }}]</span>
                 <span v-else>{{ seg.text }}</span>
               </template>
             </h1>
@@ -248,6 +454,20 @@ function handleBlur() {
                 >
                   {{ seg.text }}
                 </button>
+                <a
+                  v-else-if="seg.kind === 'link'"
+                  :href="seg.url"
+                  class="text-primary hover:underline"
+                  @click.stop.prevent="openProtectedLink(seg.url!)"
+                >{{ seg.text }}</a>
+                <img
+                  v-else-if="seg.kind === 'image' && resolveImageSrc(seg.url!)"
+                  :src="resolveImageSrc(seg.url!)"
+                  :alt="seg.text"
+                  class="my-2 max-h-80 rounded border border-default/60 object-contain"
+                  @click.stop
+                >
+                <span v-else-if="seg.kind === 'image'" class="text-xs text-muted">[图片: {{ seg.text || 'image' }}]</span>
                 <span v-else>{{ seg.text }}</span>
               </template>
             </h2>
@@ -263,6 +483,20 @@ function handleBlur() {
                 >
                   {{ seg.text }}
                 </button>
+                <a
+                  v-else-if="seg.kind === 'link'"
+                  :href="seg.url"
+                  class="normal-case tracking-normal text-primary hover:underline"
+                  @click.stop.prevent="openProtectedLink(seg.url!)"
+                >{{ seg.text }}</a>
+                <img
+                  v-else-if="seg.kind === 'image' && resolveImageSrc(seg.url!)"
+                  :src="resolveImageSrc(seg.url!)"
+                  :alt="seg.text"
+                  class="my-2 max-h-80 rounded border border-default/60 object-contain"
+                  @click.stop
+                >
+                <span v-else-if="seg.kind === 'image'" class="normal-case tracking-normal text-xs text-muted">[图片: {{ seg.text || 'image' }}]</span>
                 <span v-else>{{ seg.text }}</span>
               </template>
             </h3>
@@ -287,6 +521,20 @@ function handleBlur() {
                   >
                     {{ seg.text }}
                   </button>
+                  <a
+                    v-else-if="seg.kind === 'link'"
+                    :href="seg.url"
+                    class="text-primary hover:underline"
+                    @click.stop.prevent="openProtectedLink(seg.url!)"
+                  >{{ seg.text }}</a>
+                  <img
+                    v-else-if="seg.kind === 'image' && resolveImageSrc(seg.url!)"
+                    :src="resolveImageSrc(seg.url!)"
+                    :alt="seg.text"
+                    class="my-2 max-h-80 rounded border border-default/60 object-contain"
+                    @click.stop
+                  >
+                  <span v-else-if="seg.kind === 'image'" class="text-xs text-muted">[图片: {{ seg.text || 'image' }}]</span>
                   <span v-else>{{ seg.text }}</span>
                 </template>
               </span>
@@ -305,6 +553,20 @@ function handleBlur() {
                   >
                     {{ seg.text }}
                   </button>
+                  <a
+                    v-else-if="seg.kind === 'link'"
+                    :href="seg.url"
+                    class="text-primary hover:underline"
+                    @click.stop.prevent="openProtectedLink(seg.url!)"
+                  >{{ seg.text }}</a>
+                  <img
+                    v-else-if="seg.kind === 'image' && resolveImageSrc(seg.url!)"
+                    :src="resolveImageSrc(seg.url!)"
+                    :alt="seg.text"
+                    class="my-2 max-h-80 rounded border border-default/60 object-contain"
+                    @click.stop
+                  >
+                  <span v-else-if="seg.kind === 'image'" class="text-xs text-muted">[图片: {{ seg.text || 'image' }}]</span>
                   <span v-else>{{ seg.text }}</span>
                 </template>
               </span>
@@ -324,6 +586,20 @@ function handleBlur() {
                 >
                   {{ seg.text }}
                 </button>
+                <a
+                  v-else-if="seg.kind === 'link'"
+                  :href="seg.url"
+                  class="text-primary hover:underline"
+                  @click.stop.prevent="openProtectedLink(seg.url!)"
+                >{{ seg.text }}</a>
+                <img
+                  v-else-if="seg.kind === 'image' && resolveImageSrc(seg.url!)"
+                  :src="resolveImageSrc(seg.url!)"
+                  :alt="seg.text"
+                  class="my-2 max-h-80 rounded border border-default/60 object-contain"
+                  @click.stop
+                >
+                <span v-else-if="seg.kind === 'image'" class="text-xs text-muted">[图片: {{ seg.text || 'image' }}]</span>
                 <span v-else>{{ seg.text }}</span>
               </template>
             </p>

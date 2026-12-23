@@ -35,6 +35,7 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
     public DbSet<Cycle> Cycles => Set<Cycle>();
     public DbSet<CycleTask> CycleTasks => Set<CycleTask>();
     public DbSet<SavedView> SavedViews => Set<SavedView>();
+    public DbSet<Attachment> Attachments => Set<Attachment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -468,6 +469,32 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
                 .WithMany()
                 .HasForeignKey(x => x.OwnerPrincipalId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Attachment>(e =>
+        {
+            e.ToTable("attachments");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ObjectKey).HasMaxLength(512).IsRequired();
+            e.Property(x => x.FileName).HasMaxLength(255).IsRequired();
+            e.Property(x => x.ContentType).HasMaxLength(128).IsRequired();
+            e.Property(x => x.Sha256).HasMaxLength(64).IsRequired();
+            e.HasIndex(x => x.ObjectKey).IsUnique();
+            e.HasIndex(x => x.ProjectId);
+            e.HasIndex(x => x.TaskId);
+            e.HasIndex(x => x.UploadedByPrincipalId);
+            e.HasOne(x => x.Project)
+                .WithMany()
+                .HasForeignKey(x => x.ProjectId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Task)
+                .WithMany()
+                .HasForeignKey(x => x.TaskId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.UploadedByPrincipal)
+                .WithMany()
+                .HasForeignKey(x => x.UploadedByPrincipalId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         ApplySnakeCaseColumns(modelBuilder);
