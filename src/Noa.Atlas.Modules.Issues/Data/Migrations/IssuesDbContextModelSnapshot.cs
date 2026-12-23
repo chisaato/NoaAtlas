@@ -122,6 +122,98 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.ToTable("api_tokens", "issues");
                 });
 
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.CliAuthRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
+                    b.Property<Guid?>("ApprovedByPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approved_by_principal_id");
+
+                    b.Property<string>("ClientName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("client_name");
+
+                    b.Property<string>("CodeChallenge")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("code_challenge");
+
+                    b.Property<string>("CodeChallengeMethod")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("code_challenge_method");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeniedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("denied_at");
+
+                    b.Property<DateTimeOffset?>("ExchangeCodeConsumedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("exchange_code_consumed_at");
+
+                    b.Property<DateTimeOffset?>("ExchangeCodeExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("exchange_code_expires_at");
+
+                    b.Property<string>("ExchangeCodeHash")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("exchange_code_hash");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("mode");
+
+                    b.Property<string>("RedirectUri")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("redirect_uri");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("state");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cli_auth_requests");
+
+                    b.HasIndex("ApprovedByPrincipalId")
+                        .HasDatabaseName("ix_cli_auth_requests_approved_by_principal_id");
+
+                    b.HasIndex("ExchangeCodeHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_cli_auth_requests_exchange_code_hash")
+                        .HasFilter("exchange_code_hash IS NOT NULL");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_cli_auth_requests_expires_at");
+
+                    b.ToTable("cli_auth_requests", "issues");
+                });
+
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.Cycle", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1333,6 +1425,17 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasConstraintName("fk_api_tokens_principals_principal_id");
 
                     b.Navigation("Principal");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.CliAuthRequest", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "ApprovedByPrincipal")
+                        .WithMany()
+                        .HasForeignKey("ApprovedByPrincipalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_cli_auth_requests_principals_approved_by_principal_id");
+
+                    b.Navigation("ApprovedByPrincipal");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.Cycle", b =>

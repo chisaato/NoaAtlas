@@ -1,11 +1,14 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
+using Noa.Atlas.Modules.Issues.Features.Common;
 
 namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 
@@ -155,6 +158,9 @@ public sealed class AuthSessionController(
 
     [AllowAnonymous]
     [HttpPost("refresh")]
+    [EndpointName("refreshSession")]
+    [ProducesResponseType<AuthSessionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Refresh([FromBody] RefreshRequest req, CancellationToken ct)
     {
         var result = await refreshTokenService.RotateAsync(
@@ -183,6 +189,8 @@ public sealed class AuthSessionController(
 
     [AllowAnonymous]
     [HttpPost("logout")]
+    [EndpointName("logoutSession")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Logout([FromBody] LogoutRequest? req, CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(req?.RefreshToken))

@@ -20,6 +20,7 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
     public DbSet<OidcAuthState> OidcAuthStates => Set<OidcAuthState>();
     public DbSet<OidcExchangeCode> OidcExchangeCodes => Set<OidcExchangeCode>();
     public DbSet<PendingLinkTicket> PendingLinkTickets => Set<PendingLinkTicket>();
+    public DbSet<CliAuthRequest> CliAuthRequests => Set<CliAuthRequest>();
 
     public DbSet<Workflow> Workflows => Set<Workflow>();
     public DbSet<WorkflowState> WorkflowStates => Set<WorkflowState>();
@@ -238,6 +239,25 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
             e.HasOne(x => x.PendingLinkTicket)
                 .WithMany()
                 .HasForeignKey(x => x.PendingLinkTicketId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CliAuthRequest>(e =>
+        {
+            e.ToTable("cli_auth_requests");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.CodeChallenge).HasMaxLength(128).IsRequired();
+            e.Property(x => x.CodeChallengeMethod).HasMaxLength(16).IsRequired();
+            e.Property(x => x.State).HasMaxLength(256).IsRequired();
+            e.Property(x => x.RedirectUri).HasMaxLength(512);
+            e.Property(x => x.Mode).HasMaxLength(16).IsRequired();
+            e.Property(x => x.ClientName).HasMaxLength(128).IsRequired();
+            e.Property(x => x.ExchangeCodeHash).HasMaxLength(128);
+            e.HasIndex(x => x.ExchangeCodeHash).IsUnique().HasFilter("exchange_code_hash IS NOT NULL");
+            e.HasIndex(x => x.ExpiresAt);
+            e.HasOne(x => x.ApprovedByPrincipal)
+                .WithMany()
+                .HasForeignKey(x => x.ApprovedByPrincipalId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

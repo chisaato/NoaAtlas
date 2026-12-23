@@ -2,13 +2,14 @@ package cli
 
 import (
 	"fmt"
-	"os"
+	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/spf13/cobra"
 
 	"noa-atlas/cli/internal/api"
+	"noa-atlas/cli/internal/auth"
+	"noa-atlas/cli/internal/config"
 	"noa-atlas/cli/internal/output"
 )
 
@@ -20,15 +21,46 @@ var (
 
 // NewRootCmd 构造 atlas CLI 根命令树。
 func NewRootCmd() *cobra.Command {
+	var profileFlag string
+
 	rootCmd := &cobra.Command{
 		Use:   "atlas",
 		Short: "NoaAtlas command-line interface",
 	}
+	rootCmd.PersistentFlags().StringVar(&profileFlag, "profile", "", "CLI profile name (overrides ATLAS_PROFILE and current_profile)")
 
 	rootCmd.AddCommand(newVersionCmd())
-	rootCmd.AddCommand(newGetCmd())
+	rootCmd.AddCommand(newAuthCmd(&profileFlag))
+	rootCmd.AddCommand(newProfileCmd(&profileFlag))
+	rootCmd.AddCommand(newGetCmd(&profileFlag))
 
 	return rootCmd
+}
+
+func newClientFromEffective(eff config.Effective, store auth.Store) (*api.AtlasClient, error) {
+	if eff.APIURL == "" {
+		return nil, fmt.Errorf("未指定 API 服务地址，请运行 atlas auth login 或设置 ATLAS_API_URL 环境变量")
+	}
+
+	httpClient := &http.Client{
+		Transport: auth.NewSessionTransport(auth.SessionTransportOptions{
+			BaseURL:  eff.APIURL,
+			Profile:  eff.ProfileName,
+			Store:    store,
+			LockPath: config.LockFilePath(eff.ConfigDir, eff.ProfileName),
+			EnvToken: eff.EnvToken,
+		}),
+	}
+	return api.NewAtlasClient(eff.APIURL, "", httpClient)
+}
+
+func resolveClient(profileFlag string) (*api.AtlasClient, error) {
+	eff, err := config.ResolveEffective(profileFlag)
+	if err != nil {
+		return nil, err
+	}
+	store := auth.NewDefaultStore(config.CredentialsPath(eff.ConfigDir))
+	return newClientFromEffective(eff, store)
 }
 
 func newVersionCmd() *cobra.Command {
@@ -42,7 +74,7 @@ func newVersionCmd() *cobra.Command {
 	}
 }
 
-func newGetCmd() *cobra.Command {
+func newGetCmd(profileFlag *string) *cobra.Command {
 	getCmd := &cobra.Command{
 		Use:   "get",
 		Short: "Display one or many resources",
@@ -59,13 +91,7 @@ func newGetCmd() *cobra.Command {
 				return err
 			}
 
-			baseURL := strings.TrimSpace(os.Getenv("ATLAS_API_URL"))
-			if baseURL == "" {
-				return fmt.Errorf("未指定 API 服务地址，请设置 ATLAS_API_URL 环境变量")
-			}
-			token := strings.TrimSpace(os.Getenv("ATLAS_TOKEN"))
-
-			client, err := api.NewAtlasClient(baseURL, token, nil)
+			client, err := resolveClient(*profileFlag)
 			if err != nil {
 				return err
 			}

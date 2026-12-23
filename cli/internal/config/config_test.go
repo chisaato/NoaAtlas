@@ -1,0 +1,81 @@
+package config
+
+import (
+	"os"
+	"testing"
+)
+
+func TestSaveLoadAndEnvOverrides(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("ATLAS_PROFILE", "")
+	t.Setenv("ATLAS_API_URL", "")
+	t.Setenv("ATLAS_TOKEN", "")
+
+	dir, err := Dir()
+	if err != nil {
+		t.Fatalf("Dir() error: %v", err)
+	}
+
+	cfg := &Config{
+		CurrentProfile: "work",
+		Profiles: map[string]Profile{
+			"work": {
+				APIURL:         "https://work.api.test/",
+				FrontendURL:    "https://work.app.test/",
+				AuthType:       "pkce",
+				DefaultProject: "OPS",
+			},
+			"staging": {
+				APIURL:   "https://staging.api.test",
+				AuthType: "pat",
+			},
+		},
+	}
+	if err := Save(dir, cfg); err != nil {
+		t.Fatalf("Save() error: %v", err)
+	}
+
+	info, err := os.Stat(FilePath(dir))
+	if err != nil {
+		t.Fatalf("Stat config.yaml: %v", err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Fatalf("expected config.yaml perm 0600, got %o", perm)
+	}
+
+	eff, err := ResolveEffective("")
+	if err != nil {
+		t.Fatalf("ResolveEffective() error: %v", err)
+	}
+	if eff.ProfileName != "work" || eff.APIURL != "https://work.api.test" {
+		t.Fatalf("unexpected effective config: %+v", eff)
+	}
+
+	t.Setenv("ATLAS_PROFILE", "staging")
+	t.Setenv("ATLAS_API_URL", "https://override.api.test/")
+	t.Setenv("ATLAS_TOKEN", "pat-env-123")
+
+	effEnv, err := ResolveEffective("")
+	if err != nil {
+		t.Fatalf("ResolveEffective() with env error: %v", err)
+	}
+	if effEnv.ProfileName != "staging" {
+		t.Fatalf("expected staging profile, got %s", effEnv.ProfileName)
+	}
+	if effEnv.APIURL != "https://override.api.test" {
+		t.Fatalf("expected env API URL override, got %s", effEnv.APIURL)
+	}
+	if effEnv.EnvToken != "pat-env-123" {
+		t.Fatalf("expected env token, got %s", effEnv.EnvToken)
+	}
+
+	// flag 优先级高于 ATLAS_PROFILE
+	effFlag, err := ResolveEffective("work")
+	if err != nil {
+		t.Fatalf("ResolveEffective(work) error: %v", err)
+	}
+	if effFlag.ProfileName != "work" {
+		t.Fatalf("expected flag override work, got %s", effFlag.ProfileName)
+	}
+}

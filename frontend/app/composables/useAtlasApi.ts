@@ -7,6 +7,8 @@ import type {
   AdminUserItem,
   ApiTokenItem,
   AuthSessionResponse,
+  CliAuthApproveResponse,
+  CliAuthRequestInfo,
   CycleItem,
   ExternalIdentityItem,
   InviteCodeItem,
@@ -424,6 +426,18 @@ export function useAtlasApi() {
     deleteView: (id: string) =>
       request<void>(`/api/views/${id}`, {
         method: 'DELETE'
+      }),
+
+    // --- CLI 浏览器 PKCE 授权 ---
+    getCliAuthRequest: (requestId: string) =>
+      request<CliAuthRequestInfo>(`/api/auth/cli/authorize/${encodeURIComponent(requestId)}`),
+    approveCliAuthRequest: (requestId: string) =>
+      request<CliAuthApproveResponse>(`/api/auth/cli/authorize/${encodeURIComponent(requestId)}/approve`, {
+        method: 'POST'
+      }),
+    denyCliAuthRequest: (requestId: string) =>
+      request<void>(`/api/auth/cli/authorize/${encodeURIComponent(requestId)}/deny`, {
+        method: 'POST'
       }),
 
     validateJql: async (jql: string): Promise<JqlValidationResult> => {

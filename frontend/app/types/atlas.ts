@@ -377,6 +377,23 @@ export interface CycleItem {
   closedCount: number
 }
 
+export interface CliAuthRequestInfo {
+  requestId: string
+  mode: 'callback' | 'manual'
+  redirectUri?: string | null
+  clientName: string
+  status: string
+  expiresAt: string
+}
+
+export interface CliAuthApproveResponse {
+  mode: 'callback' | 'manual'
+  code: string
+  state: string
+  callbackUrl?: string | null
+  expiresAt: string
+}
+
 export interface SavedViewItem {
   id: string
   name: string
