@@ -29,6 +29,9 @@ func SetWriteHook(h WriteHook) {
 }
 
 func notifyWrite(profile, resource string) {
+	if cache := defaultCompletionCache(); cache != nil {
+		_ = cache.InvalidateProfile(profile)
+	}
 	if writeHook != nil {
 		writeHook(profile, resource)
 	}
@@ -56,6 +59,9 @@ func NewRootCmd() *cobra.Command {
 	rootCmd.AddCommand(newAssignCmd(&profileFlag))
 	rootCmd.AddCommand(newCommentCmd(&profileFlag))
 	rootCmd.AddCommand(newPatchCmd(&profileFlag))
+	rootCmd.AddCommand(newCompletionCmd())
+
+	registerCompletions(rootCmd, &profileFlag)
 
 	return rootCmd
 }
