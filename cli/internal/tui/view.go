@@ -87,7 +87,7 @@ func (m *Model) renderTaskDetailText(task *api.TaskDetailResponse) string {
 
 	var comments []api.TaskActivityResponse
 	for _, a := range task.Activities {
-		if a.Action == "comment" || a.Action == "commented" || (a.DetailMd != nil && strings.TrimSpace(*a.DetailMd) != "") {
+		if strings.EqualFold(a.Action, "COMMENTED") {
 			comments = append(comments, a)
 		}
 	}

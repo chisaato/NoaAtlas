@@ -2,6 +2,9 @@ package cli
 
 import (
 	"fmt"
+	"os"
+	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -11,8 +14,8 @@ import (
 	"noa-atlas/cli/internal/config"
 )
 
-func newCompletionCmd() *cobra.Command {
-	return &cobra.Command{
+func newCompletionCmd(profileFlag *string) *cobra.Command {
+	cmd := &cobra.Command{
 		Use:       "completion <bash|zsh|fish|powershell>",
 		Short:     "Generate shell completion script for bash, zsh, fish, or powershell",
 		Args:      cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
@@ -34,14 +37,67 @@ func newCompletionCmd() *cobra.Command {
 			}
 		},
 	}
+
+	var clearAll bool
+	clearCmd := &cobra.Command{
+		Use:   "clear-cache",
+		Short: "Clear local dynamic completion cache",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			dir, err := completion.Dir()
+			if err != nil {
+				return err
+			}
+			cache := completion.NewCache(dir, completion.DefaultTTL)
+			if clearAll {
+				if err := cache.ClearAll(); err != nil {
+					return err
+				}
+				_, err = fmt.Fprintln(cmd.OutOrStdout(), "Cleared all completion caches.")
+				return err
+			}
+			eff, err := config.ResolveEffective(*profileFlag)
+			if err != nil {
+				return err
+			}
+			if err := cache.InvalidateProfile(eff.ProfileName); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Cleared completion cache for profile %q.\n", eff.ProfileName)
+			return err
+		},
+	}
+	clearCmd.Flags().BoolVar(&clearAll, "all", false, "Clear completion cache for all profiles")
+	cmd.AddCommand(clearCmd)
+
+	return cmd
+}
+
+func resolveCompletionCacheTTL() (time.Duration, bool) {
+	raw := strings.TrimSpace(os.Getenv("ATLAS_COMPLETION_CACHE_TTL"))
+	if raw == "" {
+		return completion.DefaultTTL, true
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil {
+		return completion.DefaultTTL, true
+	}
+	if d <= 0 {
+		return 0, false
+	}
+	return d, true
 }
 
 func defaultCompletionCache() *completion.Cache {
+	ttl, enabled := resolveCompletionCacheTTL()
+	if !enabled {
+		return nil
+	}
 	dir, err := completion.Dir()
 	if err != nil {
 		return nil
 	}
-	return completion.NewCache(dir, completion.DefaultTTL)
+	return completion.NewCache(dir, ttl)
 }
 
 func newCompletionService() *completion.Service {
@@ -128,6 +184,11 @@ func registerCompletions(rootCmd *cobra.Command, profileFlag *string) {
 		if c, _, err := rootCmd.Find([]string{name}); err == nil && c != nil {
 			c.ValidArgsFunction = completeTasks
 		}
+	}
+	if c, _, err := rootCmd.Find([]string{"export"}); err == nil && c != nil {
+		c.ValidArgsFunction = completeTasks
+		_ = c.RegisterFlagCompletionFunc("project", completeProjects)
+		_ = c.RegisterFlagCompletionFunc("view", completeViews)
 	}
 	if c, _, err := rootCmd.Find([]string{"mv"}); err == nil && c != nil {
 		c.ValidArgsFunction = func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {

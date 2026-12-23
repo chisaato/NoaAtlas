@@ -149,10 +149,16 @@ func newSeededModel(t *testing.T) (Model, *fakeBackend, *[]string) {
 			DescriptionMd: strPtr("Preview screenshot:\n![Diagram](https://example.com/diagram.png)"),
 			Activities: []api.TaskActivityResponse{
 				{
-					Action:    "comment",
+					Action:    "COMMENTED",
 					ActorName: "alice",
 					DetailMd:  strPtr("Looks good!"),
 					CreatedAt: time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC),
+				},
+				{
+					Action:    "STATE_CHANGED",
+					ActorName: "alice",
+					DetailMd:  strPtr("Non-comment detail"),
+					CreatedAt: time.Date(2026, 12, 24, 9, 5, 0, 0, time.UTC),
 				},
 			},
 		},
@@ -508,5 +514,11 @@ func TestDetailViewUsesMediaFallbackWithoutControlSequences(t *testing.T) {
 	}
 	if strings.Contains(view, "\x1b_G") {
 		t.Fatalf("unexpected Kitty APC escape sequence leaked into degraded detail view")
+	}
+	if !strings.Contains(view, "Looks good!") {
+		t.Fatalf("expected COMMENTED activity rendered in detail view, got:\n%s", view)
+	}
+	if strings.Contains(view, "Non-comment detail") {
+		t.Fatalf("expected STATE_CHANGED activity with DetailMd excluded from comments, got:\n%s", view)
 	}
 }

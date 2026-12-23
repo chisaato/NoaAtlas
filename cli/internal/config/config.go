@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"noa-atlas/cli/internal/fsutil"
 )
 
 const DefaultProfileName = "default"
@@ -92,29 +94,11 @@ func Load(dir string) (*Config, error) {
 
 // Save 原子写入配置文件（目录 0700，文件 0600）。
 func Save(dir string, cfg *Config) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("创建配置目录 %s 失败: %w", dir, err)
-	}
-
 	data, err := yaml.Marshal(cfg)
 	if err != nil {
 		return fmt.Errorf("序列化配置失败: %w", err)
 	}
-
-	path := FilePath(dir)
-	tmpPath := path + ".tmp"
-	if err := os.WriteFile(tmpPath, data, 0o600); err != nil {
-		return fmt.Errorf("写入临时配置文件失败: %w", err)
-	}
-	if err := os.Chmod(tmpPath, 0o600); err != nil {
-		_ = os.Remove(tmpPath)
-		return err
-	}
-	if err := os.Rename(tmpPath, path); err != nil {
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("替换配置文件失败: %w", err)
-	}
-	return nil
+	return fsutil.WriteFileAtomic(FilePath(dir), data, 0o600)
 }
 
 // ResolveEffective 结合 flag、环境变量与 config.yaml 计算生效配置。

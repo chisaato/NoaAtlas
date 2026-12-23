@@ -53,6 +53,7 @@ func TestDynamicCompletionsAllEntities(t *testing.T) {
 		{"__complete", "assign", "NOA"},
 		{"__complete", "comment", "NOA"},
 		{"__complete", "patch", "NOA"},
+		{"__complete", "export", "NOA"},
 	}
 	for _, args := range taskCmds {
 		out, err := runCLI(t, args, nil)
@@ -71,6 +72,7 @@ func TestDynamicCompletionsAllEntities(t *testing.T) {
 	for _, args := range [][]string{
 		{"__complete", "get", "t", "--project", "N"},
 		{"__complete", "create", "-p", "N"},
+		{"__complete", "export", "--project", "N"},
 	} {
 		out, err := runCLI(t, args, nil)
 		if err != nil {
@@ -82,12 +84,17 @@ func TestDynamicCompletionsAllEntities(t *testing.T) {
 	}
 
 	// Saved View 名称
-	out, err := runCLI(t, []string{"__complete", "get", "views", ""}, nil)
-	if err != nil {
-		t.Fatalf("get views completion failed: %v", err)
-	}
-	if !strings.Contains(out, "Ready Work\tisReady = true") {
-		t.Fatalf("expected Saved View completion, got:\n%s", out)
+	for _, args := range [][]string{
+		{"__complete", "get", "views", ""},
+		{"__complete", "export", "--view", ""},
+	} {
+		out, err := runCLI(t, args, nil)
+		if err != nil {
+			t.Fatalf("%v failed: %v", args, err)
+		}
+		if !strings.Contains(out, "Ready Work\tisReady = true") {
+			t.Fatalf("%v expected Saved View completion, got:\n%s", args, out)
+		}
 	}
 
 	// Cycle 名称 (--cycle 与 get cycles)
@@ -106,7 +113,7 @@ func TestDynamicCompletionsAllEntities(t *testing.T) {
 	}
 
 	// Workflow State (mv 第二参数)
-	out, err = runCLI(t, []string{"__complete", "mv", "NOA-42", "In"}, nil)
+	out, err := runCLI(t, []string{"__complete", "mv", "NOA-42", "In"}, nil)
 	if err != nil {
 		t.Fatalf("mv state completion failed: %v", err)
 	}
@@ -171,5 +178,71 @@ func TestCompletionCacheInvalidatedOnWrite(t *testing.T) {
 	}
 	if taskListHits.Load() != 2 {
 		t.Fatalf("expected cache invalidation after write (2 calls), got %d", taskListHits.Load())
+	}
+}
+
+func TestCompletionCacheTTLAndClearCache(t *testing.T) {
+	mock := newMockContractServer(t)
+	target, err := url.Parse(mock.server.URL)
+	if err != nil {
+		t.Fatalf("parse url: %v", err)
+	}
+
+	var taskListHits atomic.Int32
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	countingSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/api/tasks" {
+			taskListHits.Add(1)
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	defer countingSrv.Close()
+
+	setupTestEnv(t, countingSrv.URL)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+
+	// ATLAS_COMPLETION_CACHE_TTL=0s disables cache.
+	t.Setenv("ATLAS_COMPLETION_CACHE_TTL", "0s")
+	if _, err := runCLI(t, []string{"__complete", "edit", "NOA"}, nil); err != nil {
+		t.Fatalf("first completion (ttl=0s) failed: %v", err)
+	}
+	if _, err := runCLI(t, []string{"__complete", "edit", "NOA"}, nil); err != nil {
+		t.Fatalf("second completion (ttl=0s) failed: %v", err)
+	}
+	if taskListHits.Load() != 2 {
+		t.Fatalf("expected TTL=0s to bypass cache (2 calls), got %d", taskListHits.Load())
+	}
+
+	// Re-enable cache with 60s TTL and test clear-cache.
+	taskListHits.Store(0)
+	t.Setenv("ATLAS_COMPLETION_CACHE_TTL", "60s")
+	if _, err := runCLI(t, []string{"__complete", "edit", "NOA"}, nil); err != nil {
+		t.Fatalf("warm cache failed: %v", err)
+	}
+	if _, err := runCLI(t, []string{"__complete", "edit", "NOA"}, nil); err != nil {
+		t.Fatalf("cached completion failed: %v", err)
+	}
+	if taskListHits.Load() != 1 {
+		t.Fatalf("expected cache hit with TTL=60s (1 call), got %d", taskListHits.Load())
+	}
+
+	if _, err := runCLI(t, []string{"completion", "clear-cache"}, nil); err != nil {
+		t.Fatalf("completion clear-cache failed: %v", err)
+	}
+	if _, err := runCLI(t, []string{"__complete", "edit", "NOA"}, nil); err != nil {
+		t.Fatalf("post-clear completion failed: %v", err)
+	}
+	if taskListHits.Load() != 2 {
+		t.Fatalf("expected cache miss after clear-cache (2 calls), got %d", taskListHits.Load())
+	}
+
+	if _, err := runCLI(t, []string{"completion", "clear-cache", "--all"}, nil); err != nil {
+		t.Fatalf("completion clear-cache --all failed: %v", err)
+	}
+	if _, err := runCLI(t, []string{"__complete", "edit", "NOA"}, nil); err != nil {
+		t.Fatalf("post-clear-all completion failed: %v", err)
+	}
+	if taskListHits.Load() != 3 {
+		t.Fatalf("expected cache miss after clear-cache --all (3 calls), got %d", taskListHits.Load())
 	}
 }

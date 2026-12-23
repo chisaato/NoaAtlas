@@ -109,13 +109,26 @@ func newMockContractServer(t *testing.T) *mockContractServer {
 					"actorPrincipalId": testAliceID,
 					"actorName":        "alice",
 					"actorKind":        "Human",
-					"action":           "comment",
+					"action":           "COMMENTED",
 					"field":            nil,
 					"oldValue":         nil,
 					"newValue":         nil,
 					"detailMd":         "Looks good to start!",
 					"isAgentSummary":   false,
 					"createdAt":        "2026-12-24T01:00:00Z",
+				},
+				{
+					"id":               "01900000-0000-7000-8000-000000000501",
+					"actorPrincipalId": testAliceID,
+					"actorName":        "alice",
+					"actorKind":        "Human",
+					"action":           "STATE_CHANGED",
+					"field":            "state",
+					"oldValue":         "Backlog",
+					"newValue":         "Todo",
+					"detailMd":         "Automated transition note",
+					"isAgentSummary":   false,
+					"createdAt":        "2026-12-24T01:05:00Z",
 				},
 			},
 			"createdAt": "2026-12-24T00:00:00Z",
@@ -333,7 +346,7 @@ func newMockContractServer(t *testing.T) *mockContractServer {
 				"taskId":           testTaskID,
 				"actorPrincipalId": testAliceID,
 				"actorName":        "alice",
-				"action":           "comment",
+				"action":           "COMMENTED",
 				"detailMd":         body["contentMd"],
 				"isAgentSummary":   false,
 				"createdAt":        "2026-12-24T02:00:00Z",
@@ -654,6 +667,77 @@ func TestEditInteractive_FuzzyPicker(t *testing.T) {
 	}
 	if len(m.patchCalls) != 1 || m.patchCalls[0]["priority"] != "Urgent" {
 		t.Fatalf("expected interactive PATCH priority=Urgent, got %+v", m.patchCalls)
+	}
+}
+
+func TestEditInteractive_CancelVsClear(t *testing.T) {
+	t.Run("assignee cancel does not clear", func(t *testing.T) {
+		m := newMockContractServer(t)
+		setupTestEnv(t, m.server.URL)
+
+		// Choose field "assignee", then empty line to cancel.
+		out, err := runCLI(t, []string{"edit", "NOA-42", "-i"}, strings.NewReader("assignee\n\n"))
+		if err != nil {
+			t.Fatalf("edit -i failed: %v\noutput:\n%s", err, out)
+		}
+		if len(m.patchCalls) != 0 {
+			t.Fatalf("expected 0 PATCH calls when cancelling assignee picker, got %+v", m.patchCalls)
+		}
+	})
+
+	t.Run("assignee explicit none clears", func(t *testing.T) {
+		m := newMockContractServer(t)
+		setupTestEnv(t, m.server.URL)
+
+		// Choose field "assignee", then option 1 "(unassign / none)".
+		out, err := runCLI(t, []string{"edit", "NOA-42", "-i"}, strings.NewReader("assignee\n1\n"))
+		if err != nil {
+			t.Fatalf("edit -i failed: %v\noutput:\n%s", err, out)
+		}
+		if len(m.patchCalls) != 1 || m.patchCalls[0]["clearAssignee"] != true {
+			t.Fatalf("expected PATCH with clearAssignee=true, got %+v", m.patchCalls)
+		}
+	})
+
+	t.Run("cycle cancel does not remove from cycle", func(t *testing.T) {
+		m := newMockContractServer(t)
+		setupTestEnv(t, m.server.URL)
+
+		// Choose field "cycle", then empty line to cancel.
+		out, err := runCLI(t, []string{"edit", "NOA-42", "-i"}, strings.NewReader("cycle\n\n"))
+		if err != nil {
+			t.Fatalf("edit -i failed: %v\noutput:\n%s", err, out)
+		}
+		if len(m.cycleRemoves) != 0 {
+			t.Fatalf("expected 0 cycle removals when cancelling cycle picker, got %v", m.cycleRemoves)
+		}
+	})
+
+	t.Run("cycle explicit clear removes from cycle", func(t *testing.T) {
+		m := newMockContractServer(t)
+		setupTestEnv(t, m.server.URL)
+
+		// Choose field "cycle", then option 1 "(clear cycle)".
+		out, err := runCLI(t, []string{"edit", "NOA-42", "-i"}, strings.NewReader("cycle\n1\n"))
+		if err != nil {
+			t.Fatalf("edit -i failed: %v\noutput:\n%s", err, out)
+		}
+		if len(m.cycleRemoves) != 1 || !strings.Contains(m.cycleRemoves[0], testCycleID) {
+			t.Fatalf("expected RemoveTaskFromCycle for Sprint 12, got %v", m.cycleRemoves)
+		}
+	})
+}
+
+func TestCreate_InvalidStateReturnsError(t *testing.T) {
+	m := newMockContractServer(t)
+	setupTestEnv(t, m.server.URL)
+
+	_, err := runCLI(t, []string{"create", "Bad State Task", "--state", "not-a-category"}, nil)
+	if err == nil {
+		t.Fatal("expected error for invalid --state, got nil")
+	}
+	if m.lastCreateBody != nil {
+		t.Fatalf("expected no create POST request on invalid --state, got %+v", m.lastCreateBody)
 	}
 }
 

@@ -63,6 +63,9 @@ public sealed partial class CliAuthController(
     [GeneratedRegex("^[A-Za-z0-9_-]{43,128}$", RegexOptions.CultureInvariant)]
     private static partial Regex Base64UrlChallengeRegex();
 
+    [GeneratedRegex("^[A-Za-z0-9._~-]{43,128}$", RegexOptions.CultureInvariant)]
+    private static partial Regex CodeVerifierRegex();
+
     [AllowAnonymous]
     [HttpPost("authorize")]
     [EndpointName("createCliAuthRequest")]
@@ -400,7 +403,7 @@ public sealed partial class CliAuthController(
 
     internal static bool VerifyPkceS256(string codeVerifier, string expectedChallenge)
     {
-        if (codeVerifier.Length is < 43 or > 128)
+        if (!CodeVerifierRegex().IsMatch(codeVerifier))
         {
             return false;
         }

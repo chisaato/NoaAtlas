@@ -251,4 +251,41 @@ public sealed class CliAuthPkceTests
         Assert.Equal(HttpStatusCode.NoContent, (await webClient.PostAsync($"/api/auth/cli/authorize/{created.RequestId}/deny", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await webClient.PostAsync($"/api/auth/cli/authorize/{created.RequestId}/approve", null)).StatusCode);
     }
+
+    [Fact]
+    public async Task PkceTokenExchange_RejectsNonAsciiCodeVerifier()
+    {
+        await using var fixture = await AtlasTestFixture.CreateAsync();
+        await using var factory = fixture.CreateFactory();
+
+        var anon = factory.CreateApiClient();
+        var webSession = await AuthTestHelpers.LoginAsync(anon);
+        var webClient = factory.CreateApiClient();
+        AuthTestHelpers.SetBearer(webClient, webSession.AccessToken);
+
+        // Encoding.ASCII.GetBytes turns non-ASCII chars into '?', so craft a verifier
+        // containing 'é' whose ASCII-replaced string would otherwise match the challenge.
+        var asciiEquivalent = new string('?', 43);
+        var nonAsciiVerifier = new string('é', 43);
+        var challenge = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(asciiEquivalent)));
+
+        var create = await (await anon.PostAsJsonAsync("/api/auth/cli/authorize", new
+        {
+            codeChallenge = challenge,
+            codeChallengeMethod = "S256",
+            state = "non-ascii-test"
+        })).Content.ReadFromJsonAsync<CliAuthController.CliAuthRequestCreatedDto>();
+        Assert.NotNull(create);
+
+        var approved = await (await webClient.PostAsync($"/api/auth/cli/authorize/{create.RequestId}/approve", null))
+            .Content.ReadFromJsonAsync<CliAuthController.CliAuthApproveResponseDto>();
+        Assert.NotNull(approved);
+
+        var res = await anon.PostAsJsonAsync("/api/auth/cli/token", new
+        {
+            code = approved.Code,
+            codeVerifier = nonAsciiVerifier
+        });
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
 }

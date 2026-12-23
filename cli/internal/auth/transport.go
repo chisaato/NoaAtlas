@@ -71,7 +71,7 @@ func isBypassPath(path string) bool {
 	return strings.HasPrefix(path, "/api/auth/refresh") ||
 		strings.HasPrefix(path, "/api/auth/logout") ||
 		strings.HasPrefix(path, "/api/auth/login") ||
-		strings.HasPrefix(path, "/api/auth/cli/authorize") ||
+		path == "/api/auth/cli/authorize" ||
 		strings.HasPrefix(path, "/api/auth/cli/token")
 }
 

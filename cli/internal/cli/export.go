@@ -231,7 +231,7 @@ func renderTaskListMarkdown(items []api.TaskListItemResponse) ([]byte, error) {
 func extractComments(activities []api.TaskActivityResponse) []api.TaskActivityResponse {
 	var comments []api.TaskActivityResponse
 	for _, a := range activities {
-		if a.Action == "comment" || a.Action == "commented" || (a.DetailMd != nil && strings.TrimSpace(*a.DetailMd) != "") {
+		if strings.EqualFold(a.Action, "COMMENTED") {
 			comments = append(comments, a)
 		}
 	}
@@ -248,7 +248,8 @@ func appendCommentsSection(body string, comments []api.TaskActivityResponse) str
 		b.WriteString(trimmed)
 		b.WriteString("\n\n")
 	}
-	b.WriteString("## Comments\n")
+	b.WriteString(taskdoc.CommentsMarker)
+	b.WriteString("\n\n## Comments\n")
 	for _, c := range comments {
 		ts := c.CreatedAt.Format("2006-01-02 15:04")
 		text := ""

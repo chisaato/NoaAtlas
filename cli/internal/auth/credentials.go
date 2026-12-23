@@ -5,11 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/zalando/go-keyring"
+
+	"noa-atlas/cli/internal/fsutil"
 )
 
 const keyringServiceName = "noa-atlas-cli"
@@ -88,27 +89,11 @@ func (s *FileStore) readAllLocked() (map[string]*Credentials, error) {
 }
 
 func (s *FileStore) writeAllLocked(all map[string]*Credentials) error {
-	dir := filepath.Dir(s.path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("创建凭据目录 %s 失败: %w", dir, err)
-	}
 	data, err := json.MarshalIndent(all, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmpPath := s.path + ".tmp"
-	if err := os.WriteFile(tmpPath, data, 0o600); err != nil {
-		return fmt.Errorf("写入临时凭据文件失败: %w", err)
-	}
-	if err := os.Chmod(tmpPath, 0o600); err != nil {
-		_ = os.Remove(tmpPath)
-		return err
-	}
-	if err := os.Rename(tmpPath, s.path); err != nil {
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("更新凭据文件失败: %w", err)
-	}
-	return nil
+	return fsutil.WriteFileAtomic(s.path, data, 0o600)
 }
 
 func (s *FileStore) Get(profile string) (*Credentials, error) {

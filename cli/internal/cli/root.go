@@ -72,7 +72,7 @@ func NewRootCmd() *cobra.Command {
 	rootCmd.AddCommand(newAssignCmd(&profileFlag))
 	rootCmd.AddCommand(newCommentCmd(&profileFlag))
 	rootCmd.AddCommand(newPatchCmd(&profileFlag))
-	rootCmd.AddCommand(newCompletionCmd())
+	rootCmd.AddCommand(newCompletionCmd(&profileFlag))
 
 	registerCompletions(rootCmd, &profileFlag)
 

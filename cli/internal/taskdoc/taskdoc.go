@@ -8,7 +8,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const frontmatterDelimiter = "---"
+const (
+	frontmatterDelimiter = "---"
+	// CommentsMarker 标识导出 Markdown 中只读评论区的起始边界，避免往返编辑时污染任务描述。
+	CommentsMarker = "<!-- noa-atlas:comments -->"
+)
 
 // Document 定义任务在 YAML frontmatter + Markdown 正文中的共享模型。
 // 供 atlas edit 与后续 Markdown 导出（-o md / atlas export）共同复用。
@@ -125,8 +129,27 @@ func Parse(raw []byte) (Document, error) {
 	doc.Parent = strings.TrimSpace(doc.Parent)
 	doc.Project = strings.TrimSpace(doc.Project)
 	doc.Emoji = strings.TrimSpace(doc.Emoji)
-	doc.Body = normalizeBody(bodyRaw)
+	doc.Body = StripCommentsSection(bodyRaw)
 	return doc, nil
+}
+
+// StripCommentsSection 剥离由 CommentsMarker 标识的导出只读评论区。
+// 正文中用户手写的 "## Comments" 不带该标记，会被完整保留。
+func StripCommentsSection(body string) string {
+	body = normalizeBody(body)
+	if body == "" {
+		return ""
+	}
+	if body == CommentsMarker || strings.HasPrefix(body, CommentsMarker+"\n") {
+		return ""
+	}
+	if idx := strings.Index(body, "\n"+CommentsMarker+"\n"); idx >= 0 {
+		return normalizeBody(body[:idx])
+	}
+	if strings.HasSuffix(body, "\n"+CommentsMarker) {
+		return normalizeBody(body[:len(body)-len("\n"+CommentsMarker)])
+	}
+	return body
 }
 
 // Diff 计算两个任务文档之间的结构化字段差异。

@@ -163,12 +163,9 @@ func runInteractiveEdit(cmd *cobra.Command, client *api.AtlasClient, profile str
 		{label: "quit", value: "quit"},
 	}
 
-	selectedField, err := promptFuzzySelect(reader, out, "Select field to update", fields)
-	if err != nil {
+	selectedField, ok, err := promptFuzzySelect(reader, out, "Select field to update", fields)
+	if err != nil || !ok || selectedField == "quit" {
 		return err
-	}
-	if selectedField == "" || selectedField == "quit" {
-		return nil
 	}
 
 	var diff taskdoc.FieldDiff
@@ -185,8 +182,8 @@ func runInteractiveEdit(cmd *cobra.Command, client *api.AtlasClient, profile str
 				value: st.Name,
 			})
 		}
-		val, err := promptFuzzySelect(reader, out, "Select state", opts)
-		if err != nil || val == "" {
+		val, ok, err := promptFuzzySelect(reader, out, "Select state", opts)
+		if err != nil || !ok || val == "" {
 			return err
 		}
 		diff.State = &val
@@ -199,8 +196,8 @@ func runInteractiveEdit(cmd *cobra.Command, client *api.AtlasClient, profile str
 			{label: "Low", value: "Low"},
 			{label: "None", value: "None"},
 		}
-		val, err := promptFuzzySelect(reader, out, "Select priority", opts)
-		if err != nil || val == "" {
+		val, ok, err := promptFuzzySelect(reader, out, "Select priority", opts)
+		if err != nil || !ok || val == "" {
 			return err
 		}
 		diff.Priority = &val
@@ -221,8 +218,8 @@ func runInteractiveEdit(cmd *cobra.Command, client *api.AtlasClient, profile str
 				value: val,
 			})
 		}
-		val, err := promptFuzzySelect(reader, out, "Select assignee", opts)
-		if err != nil {
+		val, ok, err := promptFuzzySelect(reader, out, "Select assignee", opts)
+		if err != nil || !ok {
 			return err
 		}
 		diff.Assignee = &val
@@ -236,8 +233,8 @@ func runInteractiveEdit(cmd *cobra.Command, client *api.AtlasClient, profile str
 		for _, c := range cycles {
 			opts = append(opts, pickerOption{label: c.Name, value: c.Name})
 		}
-		val, err := promptFuzzySelect(reader, out, "Select cycle", opts)
-		if err != nil {
+		val, ok, err := promptFuzzySelect(reader, out, "Select cycle", opts)
+		if err != nil || !ok {
 			return err
 		}
 		diff.Cycle = &val
@@ -254,9 +251,9 @@ func runInteractiveEdit(cmd *cobra.Command, client *api.AtlasClient, profile str
 	return nil
 }
 
-func promptFuzzySelect(reader *bufio.Reader, out interface{ Write([]byte) (int, error) }, prompt string, options []pickerOption) (string, error) {
+func promptFuzzySelect(reader *bufio.Reader, out interface{ Write([]byte) (int, error) }, prompt string, options []pickerOption) (string, bool, error) {
 	if len(options) == 0 {
-		return "", fmt.Errorf("没有可选项")
+		return "", false, fmt.Errorf("没有可选项")
 	}
 
 	filtered := options
@@ -269,22 +266,22 @@ func promptFuzzySelect(reader *bufio.Reader, out interface{ Write([]byte) (int, 
 
 		line, err := reader.ReadString('\n')
 		if err != nil && len(line) == 0 {
-			return "", nil
+			return "", false, nil
 		}
 		input := strings.TrimSpace(line)
 		if input == "" {
-			return "", nil
+			return "", false, nil
 		}
 
 		if idx, convErr := strconv.Atoi(input); convErr == nil && idx >= 1 && idx <= len(filtered) {
-			return filtered[idx-1].value, nil
+			return filtered[idx-1].value, true, nil
 		}
 
 		// 精确匹配 value 或 label
 		lower := strings.ToLower(input)
 		for _, opt := range filtered {
 			if strings.ToLower(opt.value) == lower || strings.ToLower(opt.label) == lower {
-				return opt.value, nil
+				return opt.value, true, nil
 			}
 		}
 
@@ -296,7 +293,7 @@ func promptFuzzySelect(reader *bufio.Reader, out interface{ Write([]byte) (int, 
 			}
 		}
 		if len(next) == 1 {
-			return next[0].value, nil
+			return next[0].value, true, nil
 		}
 		if len(next) == 0 {
 			fmt.Fprintf(out, "No matches for %q, resetting list.\n", input)

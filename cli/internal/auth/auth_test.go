@@ -330,3 +330,59 @@ func TestLoginPKCE_BrowserCallbackAndManualModes(t *testing.T) {
 		t.Fatalf("expected authorize URL printed in output, got: %s", out.String())
 	}
 }
+
+func TestSessionTransport_IsBypassPathExactMatch(t *testing.T) {
+	if !isBypassPath("/api/auth/cli/authorize") {
+		t.Fatal("expected /api/auth/cli/authorize to bypass auth")
+	}
+	for _, p := range []string{
+		"/api/auth/cli/authorize/01900000-0000-7000-8000-000000000001",
+		"/api/auth/cli/authorize/01900000-0000-7000-8000-000000000001/approve",
+		"/api/auth/cli/authorize/01900000-0000-7000-8000-000000000001/deny",
+	} {
+		if isBypassPath(p) {
+			t.Fatalf("expected %s NOT to bypass auth", p)
+		}
+	}
+
+	tmp := t.TempDir()
+	store := NewFileStore(filepath.Join(tmp, "credentials.json"))
+	_ = store.Set("default", &Credentials{
+		AuthType:        "pkce",
+		AccessToken:     "at-live",
+		AccessExpiresAt: time.Now().Add(10 * time.Minute),
+	})
+
+	var gotAuth map[string]string
+	mu := sync.Mutex{}
+	gotAuth = map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		gotAuth[r.URL.Path] = r.Header.Get("Authorization")
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	httpClient := &http.Client{
+		Transport: NewSessionTransport(SessionTransportOptions{
+			BaseURL: srv.URL,
+			Profile: "default",
+			Store:   store,
+		}),
+	}
+	for _, p := range []string{"/api/auth/cli/authorize", "/api/auth/cli/authorize/req-1"} {
+		resp, err := httpClient.Get(srv.URL + p)
+		if err != nil {
+			t.Fatalf("GET %s: %v", p, err)
+		}
+		_ = resp.Body.Close()
+	}
+
+	if gotAuth["/api/auth/cli/authorize"] != "" {
+		t.Fatalf("expected no Authorization header on /api/auth/cli/authorize, got %q", gotAuth["/api/auth/cli/authorize"])
+	}
+	if gotAuth["/api/auth/cli/authorize/req-1"] != "Bearer at-live" {
+		t.Fatalf("expected Bearer header on /api/auth/cli/authorize/req-1, got %q", gotAuth["/api/auth/cli/authorize/req-1"])
+	}
+}

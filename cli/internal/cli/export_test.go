@@ -41,11 +41,14 @@ func TestMarkdownOutput_AndRoundTrip(t *testing.T) {
 			if doc.Assignee != "alice" || doc.Cycle != "Sprint 12" || doc.Project != "NOA" {
 				t.Errorf("unexpected assignee/cycle/project: %+v", doc)
 			}
-			if !strings.Contains(doc.Body, "Initial body") {
-				t.Errorf("expected body to contain task description, got:\n%s", doc.Body)
+			if !strings.Contains(out, taskdoc.CommentsMarker) || !strings.Contains(out, "## Comments") || !strings.Contains(out, "Looks good to start!") {
+				t.Errorf("expected raw markdown to contain comments section with marker, got:\n%s", out)
 			}
-			if !strings.Contains(doc.Body, "## Comments") || !strings.Contains(doc.Body, "Looks good to start!") {
-				t.Errorf("expected body to contain comments section, got:\n%s", doc.Body)
+			if strings.Contains(out, "Automated transition note") {
+				t.Errorf("expected non-comment activity with DetailMd to be excluded, got:\n%s", out)
+			}
+			if doc.Body != "Initial body" {
+				t.Errorf("expected parsed doc.Body to exclude exported comments, got:\n%q", doc.Body)
 			}
 		})
 	}
@@ -89,8 +92,36 @@ func TestExportCommand_SingleProjectAndView(t *testing.T) {
 		if err != nil {
 			t.Fatalf("exported file failed taskdoc.Parse: %v\n%s", err, string(raw))
 		}
-		if doc.Key != "NOA-42" || !strings.Contains(doc.Body, "Looks good to start!") {
+		if doc.Key != "NOA-42" || doc.Body != "Initial body" {
 			t.Fatalf("unexpected exported doc: %+v", doc)
+		}
+		if !strings.Contains(string(raw), taskdoc.CommentsMarker) || !strings.Contains(string(raw), "Looks good to start!") {
+			t.Fatalf("expected raw exported file to contain marker and comment, got:\n%s", string(raw))
+		}
+		if strings.Contains(string(raw), "Automated transition note") {
+			t.Fatalf("expected non-comment activity excluded from exported file, got:\n%s", string(raw))
+		}
+
+		// Round-trip via atlas patch --from-file produces no diff.
+		m.patchCalls = nil
+		patchOut, err := runCLI(t, []string{"patch", "NOA-42", "--from-file", dest}, nil)
+		if err != nil {
+			t.Fatalf("patch --from-file on exported task failed: %v", err)
+		}
+		if !strings.Contains(patchOut, "No changes") || len(m.patchCalls) != 0 {
+			t.Fatalf("expected no changes from exported file patch, out=%q calls=%+v", patchOut, m.patchCalls)
+		}
+
+		// Round-trip via atlas edit --draft with no-op editor produces no diff.
+		noopEditor := writeFakeEditor(t, `true`)
+		t.Setenv("VISUAL", "")
+		t.Setenv("EDITOR", noopEditor)
+		editOut, err := runCLI(t, []string{"edit", "NOA-42", "--draft", dest}, nil)
+		if err != nil {
+			t.Fatalf("edit --draft on exported task failed: %v", err)
+		}
+		if !strings.Contains(editOut, "No changes") || len(m.patchCalls) != 0 {
+			t.Fatalf("expected no changes from exported file edit --draft, out=%q calls=%+v", editOut, m.patchCalls)
 		}
 	})
 
@@ -130,8 +161,11 @@ func TestExportCommand_SingleProjectAndView(t *testing.T) {
 		if err != nil {
 			t.Fatalf("batch exported doc failed taskdoc.Parse: %v", err)
 		}
-		if doc.Key != "NOA-42" || !strings.Contains(doc.Body, "## Comments") {
+		if doc.Key != "NOA-42" || doc.Body != "Initial body" {
 			t.Fatalf("unexpected batch doc: %+v", doc)
+		}
+		if !strings.Contains(string(raw), taskdoc.CommentsMarker) || !strings.Contains(string(raw), "## Comments") {
+			t.Fatalf("expected raw batch file to contain comments marker, got:\n%s", string(raw))
 		}
 	})
 

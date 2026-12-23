@@ -135,3 +135,39 @@ func TestDiff_OnlyChangedFields(t *testing.T) {
 		}
 	})
 }
+
+func TestParse_StripsExportedCommentsOnly(t *testing.T) {
+	t.Run("strips marker comments section", func(t *testing.T) {
+		raw := "---\ntitle: Demo\n---\n\nMain description.\n\n" + taskdoc.CommentsMarker + "\n\n## Comments\n\n### alice (2026-12-24 01:00)\n\nHello!\n"
+		doc, err := taskdoc.Parse([]byte(raw))
+		if err != nil {
+			t.Fatalf("Parse failed: %v", err)
+		}
+		if doc.Body != "Main description." {
+			t.Fatalf("Body = %q, want %q", doc.Body, "Main description.")
+		}
+	})
+
+	t.Run("preserves user authored Comments heading without marker", func(t *testing.T) {
+		raw := "---\ntitle: Demo\n---\n\nMain description.\n\n## Comments\n\nUser written section.\n"
+		doc, err := taskdoc.Parse([]byte(raw))
+		if err != nil {
+			t.Fatalf("Parse failed: %v", err)
+		}
+		want := "Main description.\n\n## Comments\n\nUser written section."
+		if doc.Body != want {
+			t.Fatalf("Body = %q, want %q", doc.Body, want)
+		}
+	})
+
+	t.Run("strips comments when body is otherwise empty", func(t *testing.T) {
+		raw := "---\ntitle: Demo\n---\n\n" + taskdoc.CommentsMarker + "\n\n## Comments\n\n### alice (2026-12-24 01:00)\n\nHello!\n"
+		doc, err := taskdoc.Parse([]byte(raw))
+		if err != nil {
+			t.Fatalf("Parse failed: %v", err)
+		}
+		if doc.Body != "" {
+			t.Fatalf("Body = %q, want empty", doc.Body)
+		}
+	})
+}

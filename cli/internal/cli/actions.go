@@ -123,9 +123,11 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 				payload.CycleID = &cid
 			}
 			if doc.State != "" {
-				if cat, err := normalizeCategory(doc.State); err == nil {
-					payload.InitialCategory = &cat
+				cat, err := normalizeCategory(doc.State)
+				if err != nil {
+					return err
 				}
+				payload.InitialCategory = &cat
 			}
 
 			created, err := client.CreateTask(cmd.Context(), payload)
