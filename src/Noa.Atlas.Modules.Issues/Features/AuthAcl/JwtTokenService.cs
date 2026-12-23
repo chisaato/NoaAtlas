@@ -14,7 +14,8 @@ public sealed record IssuedAccessToken(
 public sealed record ValidatedAccessToken(
     Guid PrincipalId,
     string JwtId,
-    bool IsInstanceAdminClaim);
+    bool IsInstanceAdminClaim,
+    Guid? FamilyId = null);
 
 public sealed class JwtTokenService(
     JwtSigningKeyProvider keyProvider,
@@ -23,7 +24,7 @@ public sealed class JwtTokenService(
 {
     private readonly JsonWebTokenHandler _handler = new();
 
-    public IssuedAccessToken Issue(Principal principal, UserProfile profile)
+    public IssuedAccessToken Issue(Principal principal, UserProfile profile, Guid? familyId = null)
     {
         var jwtOpts = options.Value.Jwt;
         var now = timeProvider.GetUtcNow();
@@ -40,6 +41,11 @@ public sealed class JwtTokenService(
             ["kind"] = profile.Kind.ToString(),
             ["is_admin"] = profile.IsInstanceAdmin ? "true" : "false"
         };
+
+        if (familyId.HasValue)
+        {
+            claims["family_id"] = familyId.Value.ToString();
+        }
 
         var descriptor = new SecurityTokenDescriptor
         {
@@ -115,6 +121,13 @@ public sealed class JwtTokenService(
             "true",
             StringComparison.OrdinalIgnoreCase);
 
-        return new ValidatedAccessToken(principalId, jti, isAdmin);
+        Guid? familyId = null;
+        var rawFamilyId = result.ClaimsIdentity.FindFirst("family_id")?.Value;
+        if (Guid.TryParse(rawFamilyId, out var parsedFamilyId))
+        {
+            familyId = parsedFamilyId;
+        }
+
+        return new ValidatedAccessToken(principalId, jti, isAdmin, familyId);
     }
 }

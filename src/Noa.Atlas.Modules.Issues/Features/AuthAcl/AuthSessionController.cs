@@ -92,14 +92,14 @@ public sealed class AuthSessionController(
             return Unauthorized(new { code = "invalid_credentials", error = "账号或密码错误。" });
         }
 
-        if (user.IsDisabled)
-        {
-            return StatusCode(403, new { code = "user_disabled", error = "该账号已被停用。" });
-        }
-
         if (!passwordService.Verify(user, req.Password))
         {
             return Unauthorized(new { code = "invalid_credentials", error = "账号或密码错误。" });
+        }
+
+        if (user.IsDisabled)
+        {
+            return StatusCode(403, new { code = "user_disabled", error = "该账号已被停用。" });
         }
 
         var session = await BuildSessionResponseAsync(user.Principal, user, ct);
@@ -178,7 +178,7 @@ public sealed class AuthSessionController(
             });
         }
 
-        var access = jwtTokenService.Issue(result.Principal, result.UserProfile);
+        var access = jwtTokenService.Issue(result.Principal, result.UserProfile, result.NextRefreshToken.FamilyId);
         return Ok(new AuthSessionResponse(
             access.Token,
             access.ExpiresAt,
@@ -258,6 +258,15 @@ public sealed class AuthSessionController(
         user.UpdatedAt = timeProvider.GetUtcNow();
         await db.SaveChangesAsync(ct);
 
+        Guid? currentFamilyId = Guid.TryParse(User.FindFirst("family_id")?.Value, out var parsedFamilyId)
+            ? parsedFamilyId
+            : null;
+        await refreshTokenService.RevokeAllForPrincipalAsync(
+            current.PrincipalId,
+            "password_changed",
+            ct,
+            exceptFamilyId: currentFamilyId);
+
         return Ok(new { hasPassword = true });
     }
 
@@ -266,12 +275,12 @@ public sealed class AuthSessionController(
         UserProfile profile,
         CancellationToken ct)
     {
-        var access = jwtTokenService.Issue(principal, profile);
         var refresh = await refreshTokenService.IssueFamilyAsync(
             principal.Id,
             Request.Headers.UserAgent.FirstOrDefault(),
             HttpContext.Connection.RemoteIpAddress?.ToString(),
             ct);
+        var access = jwtTokenService.Issue(principal, profile, refresh.FamilyId);
 
         return new AuthSessionResponse(
             access.Token,

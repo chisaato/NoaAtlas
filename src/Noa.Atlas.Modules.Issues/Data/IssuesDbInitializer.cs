@@ -7,7 +7,7 @@ namespace Noa.Atlas.Modules.Issues.Data;
 
 public static class IssuesDbInitializer
 {
-    public static void EnsureInitialized(IssuesDbContext db)
+    public static void EnsureInitialized(IssuesDbContext db, bool seedDevAgentToken = false)
     {
         db.Database.Migrate();
 
@@ -58,14 +58,17 @@ public static class IssuesDbInitializer
 
         db.Principals.AddRange(owner, agent, alice);
 
-        // 本地开发默认 Agent Token（方便调试 MCP）
-        db.ApiTokens.Add(new ApiToken
+        // 仅在 Development 且显式开启 DevMock 时写入默认 Agent Token
+        if (seedDevAgentToken)
         {
-            PrincipalId = agent.Id,
-            Name = "Local Dev Agent Token",
-            TokenHash = HttpCurrentPrincipalAccessor.HashToken("noa_dev_agent_token"),
-            TokenPrefix = "noa_dev_agen"
-        });
+            db.ApiTokens.Add(new ApiToken
+            {
+                PrincipalId = agent.Id,
+                Name = "Local Dev Agent Token",
+                TokenHash = HttpCurrentPrincipalAccessor.HashToken("noa_dev_agent_token"),
+                TokenPrefix = "noa_dev_agen"
+            });
+        }
 
         // 2. 三套内置可复用工作流预设
         var todoOpenId = Guid.CreateVersion7();

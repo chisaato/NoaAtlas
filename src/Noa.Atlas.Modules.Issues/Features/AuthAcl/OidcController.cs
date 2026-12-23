@@ -221,14 +221,13 @@ public sealed class OidcController(
                 });
             }
 
-            var exchangeCode = await CreateExchangeCodeAsync(
+            var exchangeCode = CreateExchangeCode(
                 outcomeType: "Linked",
                 principalId: targetUser.PrincipalId,
                 pendingLinkTicketId: null,
                 providerKey: config.Key.Trim().ToLowerInvariant(),
                 returnUrl: targetReturnUrl,
-                now,
-                ct);
+                now);
 
             await db.SaveChangesAsync(ct);
             return Redirect(AppendQuery(targetReturnUrl, "code", exchangeCode));
@@ -247,14 +246,13 @@ public sealed class OidcController(
             existingIdentity.DisplayName = claims.DisplayName;
             existingIdentity.AvatarUrl = claims.AvatarUrl;
 
-            var exchangeCode = await CreateExchangeCodeAsync(
+            var exchangeCode = CreateExchangeCode(
                 outcomeType: "Session",
                 principalId: existingIdentity.PrincipalId,
                 pendingLinkTicketId: null,
                 providerKey: config.Key.Trim().ToLowerInvariant(),
                 returnUrl: targetReturnUrl,
-                now,
-                ct);
+                now);
 
             await db.SaveChangesAsync(ct);
             return Redirect(AppendQuery(targetReturnUrl, "code", exchangeCode));
@@ -277,14 +275,13 @@ public sealed class OidcController(
         };
         db.PendingLinkTickets.Add(ticket);
 
-        var pendingExchangeCode = await CreateExchangeCodeAsync(
+        var pendingExchangeCode = CreateExchangeCode(
             outcomeType: "PendingLink",
             principalId: null,
             pendingLinkTicketId: ticket.Id,
             providerKey: config.Key.Trim().ToLowerInvariant(),
             returnUrl: targetReturnUrl,
-            now,
-            ct);
+            now);
 
         await db.SaveChangesAsync(ct);
         return Redirect(AppendQuery(targetReturnUrl, "code", pendingExchangeCode));
@@ -338,12 +335,12 @@ public sealed class OidcController(
                 return StatusCode(403, new { code = "user_disabled", error = "该账号已被停用或不存在。" });
             }
 
-            var access = jwtTokenService.Issue(principal, principal.UserProfile);
             var refresh = await refreshTokenService.IssueFamilyAsync(
                 principal.Id,
                 Request.Headers.UserAgent.FirstOrDefault(),
                 HttpContext.Connection.RemoteIpAddress?.ToString(),
                 ct);
+            var access = jwtTokenService.Issue(principal, principal.UserProfile, refresh.FamilyId);
 
             await tx.CommitAsync(ct);
             return Ok(new
@@ -457,12 +454,12 @@ public sealed class OidcController(
         ticket.ConsumedAt = now;
         await db.SaveChangesAsync(ct);
 
-        var access = jwtTokenService.Issue(user.Principal, user);
         var refresh = await refreshTokenService.IssueFamilyAsync(
             user.PrincipalId,
             Request.Headers.UserAgent.FirstOrDefault(),
             HttpContext.Connection.RemoteIpAddress?.ToString(),
             ct);
+        var access = jwtTokenService.Issue(user.Principal, user, refresh.FamilyId);
 
         await tx.CommitAsync(ct);
         return Ok(new AuthSessionController.AuthSessionResponse(
@@ -527,7 +524,8 @@ public sealed class OidcController(
             return Conflict(new { code = "username_taken", error = $"用户名 '{username}' 已被使用。" });
         }
 
-        var email = UserProvisioningService.NormalizeEmail(req.Email ?? ticket.Email);
+        // 留空（"" 或 null）时直接保存为 null，不悄悄回退到 ticket.Email
+        var email = UserProvisioningService.NormalizeEmail(req.Email);
         if (email is not null && await db.Users.AnyAsync(u => u.Email == email, ct))
         {
             return Conflict(new { code = "email_taken", error = $"邮箱 '{email}' 已被使用。" });
@@ -563,12 +561,12 @@ public sealed class OidcController(
         ticket.ConsumedAt = now;
         await db.SaveChangesAsync(ct);
 
-        var access = jwtTokenService.Issue(principal, principal.UserProfile!);
         var refresh = await refreshTokenService.IssueFamilyAsync(
             principal.Id,
             Request.Headers.UserAgent.FirstOrDefault(),
             HttpContext.Connection.RemoteIpAddress?.ToString(),
             ct);
+        var access = jwtTokenService.Issue(principal, principal.UserProfile!, refresh.FamilyId);
 
         await tx.CommitAsync(ct);
         return StatusCode(201, new AuthSessionController.AuthSessionResponse(
@@ -617,7 +615,10 @@ public sealed class OidcController(
         var current = await principalAccessor.GetCurrentAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
-        var user = await db.Users.FirstOrDefaultAsync(u => u.PrincipalId == current.PrincipalId, ct);
+        // 对用户行加锁，串行化同一用户的并发解绑与无密码校验
+        var user = await db.Users
+            .FromSqlInterpolated($"SELECT * FROM issues.users WHERE principal_id = {current.PrincipalId} FOR UPDATE")
+            .FirstOrDefaultAsync(ct);
         if (user is null)
         {
             return NotFound(new { code = "user_not_found", error = "未找到当前用户。" });
@@ -681,14 +682,13 @@ public sealed class OidcController(
         return await oidcClient.BuildAuthorizeUrlAsync(config, callbackUri, rawState, nonce, pkce.CodeChallenge, ct);
     }
 
-    private async Task<string> CreateExchangeCodeAsync(
+    private string CreateExchangeCode(
         string outcomeType,
         Guid? principalId,
         Guid? pendingLinkTicketId,
         string providerKey,
         string returnUrl,
-        DateTimeOffset now,
-        CancellationToken ct)
+        DateTimeOffset now)
     {
         var rawCode = RefreshTokenService.GenerateOpaqueToken();
         db.OidcExchangeCodes.Add(new OidcExchangeCode
@@ -703,7 +703,6 @@ public sealed class OidcController(
             CreatedAt = now,
             ExpiresAt = now.AddSeconds(60)
         });
-        await Task.CompletedTask;
         return rawCode;
     }
 

@@ -150,15 +150,21 @@ function parseTimestamp(iso: string | null | undefined): number | null {
   return Number.isFinite(ms) ? ms : null
 }
 
+export interface AuthRequestInit extends RequestInit {
+  retryOnUnauthorized?: boolean
+}
+
 function isAuthRefreshBypassPath(path: string): boolean {
+  const pathname = path.split('?')[0] ?? path
   return (
-    path.startsWith('/api/auth/login')
-    || path.startsWith('/api/auth/register')
-    || path.startsWith('/api/auth/refresh')
-    || path.startsWith('/api/auth/config')
-    || path.startsWith('/api/auth/oidc/exchange')
-    || path.startsWith('/api/auth/oidc/link-existing')
-    || path.startsWith('/api/auth/oidc/create-user')
+    pathname === '/api/auth/logout'
+    || pathname.startsWith('/api/auth/login')
+    || pathname.startsWith('/api/auth/register')
+    || pathname.startsWith('/api/auth/refresh')
+    || pathname.startsWith('/api/auth/config')
+    || pathname.startsWith('/api/auth/oidc/exchange')
+    || pathname.startsWith('/api/auth/oidc/link-existing')
+    || pathname.startsWith('/api/auth/oidc/create-user')
   )
 }
 
@@ -397,13 +403,14 @@ export function createAtlasAuthClient(options: AuthClientOptions = {}) {
     document.addEventListener('visibilitychange', onWake)
   }
 
-  async function authFetch(path: string, init?: RequestInit): Promise<Response> {
+  async function authFetch(path: string, init?: AuthRequestInit): Promise<Response> {
     attachWindowListeners()
+    const { retryOnUnauthorized = true, ...fetchInit } = init ?? {}
     const isBypass = isAuthRefreshBypassPath(path)
 
     const sendOnce = async () => {
-      const headers = new Headers(init?.headers)
-      if (!headers.has('Content-Type') && init?.body && !(init.body instanceof FormData)) {
+      const headers = new Headers(fetchInit.headers)
+      if (!headers.has('Content-Type') && fetchInit.body && !(fetchInit.body instanceof FormData)) {
         headers.set('Content-Type', 'application/json')
       }
       const devPrincipal = options.devMockPrincipalId?.()
@@ -413,13 +420,13 @@ export function createAtlasAuthClient(options: AuthClientOptions = {}) {
         headers.set('Authorization', `Bearer ${accessToken}`)
       }
       return await fetchImpl(resolveUrl(path), {
-        ...init,
+        ...fetchInit,
         headers
       })
     }
 
     // 若内存无 Access Token 但本地存在 Refresh Token（如页面刚刷新），先静默换取
-    if (!isBypass && !accessToken && !options.devMockPrincipalId?.()) {
+    if (!isBypass && retryOnUnauthorized && !accessToken && !options.devMockPrincipalId?.()) {
       const storedRefresh = storage?.getItem(REFRESH_TOKEN_STORAGE_KEY) ?? refreshToken
       if (storedRefresh) {
         const status = await refreshSession()
@@ -430,7 +437,7 @@ export function createAtlasAuthClient(options: AuthClientOptions = {}) {
     }
 
     const res = await sendOnce()
-    if (res.status !== 401 || isBypass || options.devMockPrincipalId?.()) {
+    if (res.status !== 401 || isBypass || !retryOnUnauthorized || options.devMockPrincipalId?.()) {
       return res
     }
 
@@ -449,7 +456,7 @@ export function createAtlasAuthClient(options: AuthClientOptions = {}) {
     return res
   }
 
-  async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  async function requestJson<T>(path: string, init?: AuthRequestInit): Promise<T> {
     const res = await authFetch(path, init)
     if (!res.ok) {
       const text = await res.text()

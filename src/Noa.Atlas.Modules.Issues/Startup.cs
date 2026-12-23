@@ -11,6 +11,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.OpenApi;
 using OrchardCore.Modules;
 using Noa.Atlas.Modules.Issues.Data;
@@ -179,10 +181,20 @@ public sealed class Startup : StartupBase
             return;
         }
 
+        var environment = serviceProvider.GetRequiredService<IHostEnvironment>();
+        var devMockEnabled = configuration.GetValue<bool>("Auth:DevMock:Enabled");
+        if (!environment.IsDevelopment() && devMockEnabled)
+        {
+            var logger = serviceProvider.GetRequiredService<ILogger<Startup>>();
+            logger.LogWarning(
+                "检测到 Auth:DevMock:Enabled=true，但当前环境为 {EnvironmentName}（非 Development），已强制关闭 DevMock。",
+                environment.EnvironmentName);
+        }
+
         // 模块租户启动时执行 EF Core Migrations、确保基础种子数据以及幂等超管/动态策略初始化
         using var scope = serviceProvider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IssuesDbContext>();
-        IssuesDbInitializer.EnsureInitialized(db);
+        IssuesDbInitializer.EnsureInitialized(db, seedDevAgentToken: environment.IsDevelopment() && devMockEnabled);
 
         var bootstrap = scope.ServiceProvider.GetRequiredService<BootstrapAdminSeeder>();
         bootstrap.SeedAsync().GetAwaiter().GetResult();

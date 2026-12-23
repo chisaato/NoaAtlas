@@ -47,10 +47,14 @@ public sealed class RefreshAndSessionTests
         var failBody = await failRes!.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("refresh_token_reused", failBody.GetProperty("code").GetString());
 
-        // 整族已被吊销：刚签发的新 token 也必须 401
+        // 整族已被吊销：刚签发的新 refresh token 与原本未过期的 access token 都必须立即 401
         var wonSession = AuthTestHelpers.ParseSession(await okRes!.Content.ReadAsStringAsync());
         var afterReuse = await anon.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = wonSession.RefreshToken });
         Assert.Equal(HttpStatusCode.Unauthorized, afterReuse.StatusCode);
+
+        var wonAccessClient = factory.CreateApiClient();
+        AuthTestHelpers.SetBearer(wonAccessClient, wonSession.AccessToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await wonAccessClient.GetAsync("/api/me")).StatusCode);
 
         // 绝对上限 90 天校验
         var fresh = await AuthTestHelpers.LoginAsync(anon);
@@ -75,18 +79,36 @@ public sealed class RefreshAndSessionTests
         var sessions = await authed.GetFromJsonAsync<JsonElement>("/api/auth/sessions");
         Assert.True(sessions.GetArrayLength() >= 2);
 
-        var firstFamily = sessions[0].GetProperty("familyId").GetGuid();
-        Assert.Equal(HttpStatusCode.NoContent, (await authed.DeleteAsync($"/api/auth/sessions/{firstFamily}")).StatusCode);
+        // 先吊销其中一个会话（若吊销的是当前 s1，则 s1 自身 Access Token 必须立即 401）
+        var s1FamilyId = GetFamilyIdFromJwt(s1.AccessToken);
+        var s2FamilyId = GetFamilyIdFromJwt(s2.AccessToken);
+        Assert.Equal(HttpStatusCode.NoContent, (await authed.DeleteAsync($"/api/auth/sessions/{s2FamilyId}")).StatusCode);
 
-        // logout-all 吊销全部会话
-        Assert.Equal(HttpStatusCode.NoContent, (await authed.PostAsync("/api/auth/logout-all", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized,
-            (await anon.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = s1.RefreshToken })).StatusCode);
+        var s2Client = factory.CreateApiClient();
+        AuthTestHelpers.SetBearer(s2Client, s2.AccessToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await s2Client.GetAsync("/api/me")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await anon.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = s2.RefreshToken })).StatusCode);
 
-        // 修改密码：旧密码错误 401，正确修改后新密码登录成功
+        // 当前 s1 仍有效，执行 logout-all 吊销全部会话后 s1 的 Access Token 也立即 401
+        Assert.NotEqual(s1FamilyId, s2FamilyId);
+        Assert.Equal(HttpStatusCode.NoContent, (await authed.PostAsync("/api/auth/logout-all", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await anon.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = s1.RefreshToken })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await authed.GetAsync("/api/me")).StatusCode);
+
+        // 单会话 logout 后，对应 Access Token 立即 401
+        var sLogout = await AuthTestHelpers.LoginAsync(anon);
+        var sLogoutClient = factory.CreateApiClient();
+        AuthTestHelpers.SetBearer(sLogoutClient, sLogout.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await sLogoutClient.GetAsync("/api/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await anon.PostAsJsonAsync("/api/auth/logout", new { refreshToken = sLogout.RefreshToken })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await sLogoutClient.GetAsync("/api/me")).StatusCode);
+
+        // 修改密码：旧密码错误 401，正确修改后吊销其他活跃会话族并保留当前会话，新密码登录成功
         var s3 = await AuthTestHelpers.LoginAsync(anon);
+        var s4 = await AuthTestHelpers.LoginAsync(anon);
         AuthTestHelpers.SetBearer(authed, s3.AccessToken);
 
         var wrongOld = await authed.PostAsJsonAsync("/api/auth/password", new
@@ -103,7 +125,23 @@ public sealed class RefreshAndSessionTests
         });
         Assert.Equal(HttpStatusCode.OK, changeOk.StatusCode);
 
+        // 当前会话 s3 仍有效，其他会话 s4 立即 401
+        Assert.Equal(HttpStatusCode.OK, (await authed.GetAsync("/api/me")).StatusCode);
+        var s4Client = factory.CreateApiClient();
+        AuthTestHelpers.SetBearer(s4Client, s4.AccessToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await s4Client.GetAsync("/api/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await anon.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = s4.RefreshToken })).StatusCode);
+
         var newLogin = await AuthTestHelpers.LoginAsync(anon, AtlasWebApplicationFactory.AdminUsername, "NewStrongPassword!1");
         Assert.Equal(s3.PrincipalId, newLogin.PrincipalId);
+    }
+
+    private static Guid GetFamilyIdFromJwt(string jwt)
+    {
+        var payloadJson = System.Text.Encoding.UTF8.GetString(
+            Microsoft.IdentityModel.Tokens.Base64UrlEncoder.DecodeBytes(jwt.Split('.')[1]));
+        using var doc = JsonDocument.Parse(payloadJson);
+        return Guid.Parse(doc.RootElement.GetProperty("family_id").GetString()!);
     }
 }

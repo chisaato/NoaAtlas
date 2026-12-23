@@ -119,8 +119,25 @@ public sealed class NoaAuthenticationHandler(
             return AuthenticateResult.Fail("账号已停用。");
         }
 
+        // 若 Access Token 关联会话族，实时校验该会话族仍存在未吊销记录，确保吊销立即生效
+        if (validated.FamilyId.HasValue)
+        {
+            var hasActiveFamily = await db.RefreshTokens
+                .AsNoTracking()
+                .AnyAsync(
+                    t => t.FamilyId == validated.FamilyId.Value &&
+                         t.PrincipalId == validated.PrincipalId &&
+                         t.RevokedAt == null,
+                    ct);
+
+            if (!hasActiveFamily)
+            {
+                return AuthenticateResult.Fail("会话已吊销，请重新登录。");
+            }
+        }
+
         // 以数据库中的实时 IsInstanceAdmin / IsDisabled 为准，保证降级和停用即时生效
-        return SuccessFromEntity(principal, isViaToken: false, authMethod: "jwt");
+        return SuccessFromEntity(principal, isViaToken: false, authMethod: "jwt", familyId: validated.FamilyId);
     }
 
     private async Task<AuthenticateResult> AuthenticatePatAsync(string rawToken, CancellationToken ct)
@@ -156,7 +173,8 @@ public sealed class NoaAuthenticationHandler(
     private AuthenticateResult SuccessFromEntity(
         Domain.Principal principal,
         bool isViaToken,
-        string authMethod)
+        string authMethod,
+        Guid? familyId = null)
     {
         var profile = principal.UserProfile;
         var kind = profile?.Kind ?? PrincipalKind.Human;
@@ -185,6 +203,11 @@ public sealed class NoaAuthenticationHandler(
             new("is_admin", isAdmin ? "true" : "false"),
             new("auth_method", authMethod)
         };
+
+        if (familyId.HasValue)
+        {
+            claims.Add(new Claim("family_id", familyId.Value.ToString()));
+        }
 
         if (!string.IsNullOrWhiteSpace(profile?.Username))
         {

@@ -1,9 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Abstractions.Domain;
-using Noa.Atlas.Modules.Issues.Data;
 
 namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 

@@ -167,4 +167,43 @@ public sealed class OidcPendingLinkAndCreateTests
         });
         Assert.Equal(HttpStatusCode.Forbidden, reusedInvite.StatusCode);
     }
+
+    [Fact]
+    public async Task CreateUserFromOidc_EmptyEmail_SavesNullInsteadOfFallingBackToConflictingTicketEmail()
+    {
+        await using var fixture = await AtlasTestFixture.CreateAsync();
+        await using var factory = fixture.CreateFactory();
+        var client = factory.CreateNoRedirectClient();
+
+        var adminSession = await AuthTestHelpers.LoginAsync(client);
+        var adminClient = factory.CreateApiClient();
+        AuthTestHelpers.SetBearer(adminClient, adminSession.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.PatchAsJsonAsync("/api/admin/settings", new
+        {
+            allowOidcCreateUser = true
+        })).StatusCode);
+
+        // 上游声明与超管冲突的邮箱 admin@noa.test
+        var (loc, _) = await AuthTestHelpers.RunOidcLoginRoundtripAsync(
+            client,
+            fixture,
+            "corp",
+            new StubOidcIdentity("corp-conflict-email", "admin@noa.test", "Conflict Email User"));
+        var ex = await (await client.PostAsJsonAsync("/api/auth/oidc/exchange", new
+        {
+            code = await AuthTestHelpers.ExtractCallbackCodeAsync(loc)
+        })).Content.ReadFromJsonAsync<JsonElement>();
+        var ticket = ex.GetProperty("ticket").GetString()!;
+
+        // 传入空字符串 email: ""，必须直接保存为 null，不能回退成 ticket.Email 导致 409 冲突
+        var createRes = await client.PostAsJsonAsync("/api/auth/oidc/create-user", new
+        {
+            ticket,
+            username = "noemailuser",
+            email = ""
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var body = await createRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("user").GetProperty("email").ValueKind);
+    }
 }

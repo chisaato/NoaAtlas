@@ -2,8 +2,11 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Noa.Atlas.IntegrationTests.Infrastructure;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Npgsql;
 using Xunit;
 
 namespace Noa.Atlas.IntegrationTests;
@@ -60,13 +63,39 @@ public sealed class DualTokenAuthTests
             var meRes = await authed.GetAsync("/api/me");
             Assert.Equal(HttpStatusCode.OK, meRes.StatusCode);
 
-            // 兼容既有 PAT（Authorization: Bearer noa_... 与 X-Api-Key）
+            // 未开启 DevMock 时不得默认存在 noa_dev_agent_token
+            var defaultDevPat = factory.CreateApiClient();
+            AuthTestHelpers.SetBearer(defaultDevPat, "noa_dev_agent_token");
+            Assert.Equal(HttpStatusCode.Unauthorized, (await defaultDevPat.GetAsync("/api/me")).StatusCode);
+
+            // 显式创建测试 PAT 验证双方式兼容（Authorization: Bearer noa_... 与 X-Api-Key）
+            const string testPat = "noa_test_agent_token_value";
+            using (var scope = factory.Services.CreateScope())
+            {
+                var connStr = scope.ServiceProvider.GetRequiredService<IConfiguration>()
+                    .GetSection("ConnectionStrings:Default").Value!;
+                await using var conn = new NpgsqlConnection(connStr);
+                await conn.OpenAsync();
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    INSERT INTO issues.api_tokens (id, principal_id, name, token_hash, token_prefix, created_at)
+                    VALUES (@id, @principalId, @name, @hash, @prefix, @createdAt)
+                    """;
+                cmd.Parameters.AddWithValue("id", Guid.CreateVersion7());
+                cmd.Parameters.AddWithValue("principalId", HttpCurrentPrincipalAccessor.DefaultAgentPrincipalId);
+                cmd.Parameters.AddWithValue("name", "Integration Test PAT");
+                cmd.Parameters.AddWithValue("hash", HttpCurrentPrincipalAccessor.HashToken(testPat));
+                cmd.Parameters.AddWithValue("prefix", "noa_test_age");
+                cmd.Parameters.AddWithValue("createdAt", DateTimeOffset.UtcNow);
+                await cmd.ExecuteNonQueryAsync();
+            }
+
             var patBearer = factory.CreateApiClient();
-            AuthTestHelpers.SetBearer(patBearer, "noa_dev_agent_token");
+            AuthTestHelpers.SetBearer(patBearer, testPat);
             Assert.Equal(HttpStatusCode.OK, (await patBearer.GetAsync("/api/me")).StatusCode);
 
             var patHeader = factory.CreateApiClient();
-            patHeader.DefaultRequestHeaders.Add("X-Api-Key", "noa_dev_agent_token");
+            patHeader.DefaultRequestHeaders.Add("X-Api-Key", testPat);
             Assert.Equal(HttpStatusCode.OK, (await patHeader.GetAsync("/api/me")).StatusCode);
         }
 
@@ -100,6 +129,22 @@ public sealed class DualTokenAuthTests
 
             var cfg = await client.GetFromJsonAsync<JsonElement>("/api/auth/config");
             Assert.False(cfg.GetProperty("devMockEnabled").GetBoolean());
+
+            // 非 Development 环境即使开启 DevMock，也不得种子化或放行 noa_dev_agent_token
+            using (var scope = prodFactory.Services.CreateScope())
+            {
+                var connStr = scope.ServiceProvider.GetRequiredService<IConfiguration>()
+                    .GetSection("ConnectionStrings:Default").Value!;
+                await using var conn = new NpgsqlConnection(connStr);
+                await conn.OpenAsync();
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT COUNT(*)::int FROM issues.api_tokens WHERE token_hash = @hash";
+                cmd.Parameters.AddWithValue("hash", HttpCurrentPrincipalAccessor.HashToken("noa_dev_agent_token"));
+                Assert.Equal(0, (int)(await cmd.ExecuteScalarAsync() ?? 0));
+            }
+            var patClient = prodFactory.CreateApiClient();
+            AuthTestHelpers.SetBearer(patClient, "noa_dev_agent_token");
+            Assert.Equal(HttpStatusCode.Unauthorized, (await patClient.GetAsync("/api/me")).StatusCode);
         }
 
         await using (var devFactory = fixture.CreateFactory(

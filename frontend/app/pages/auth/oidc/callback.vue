@@ -109,7 +109,7 @@ async function submitCreateUser() {
       ticket: pending.value.ticket,
       username: createForm.username.trim(),
       displayName: createForm.displayName.trim() || undefined,
-      email: createForm.email.trim() || undefined,
+      email: createForm.email.trim(),
       inviteCode: createForm.inviteCode.trim() || undefined
     })
     toast.add({ title: '已创建新账号并完成绑定', color: 'success' })

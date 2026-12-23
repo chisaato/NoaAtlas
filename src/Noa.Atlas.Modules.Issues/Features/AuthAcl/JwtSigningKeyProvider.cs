@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -17,6 +18,7 @@ public sealed class JwtSigningKeyProvider
 
     public JwtSigningKeyProvider(
         IOptions<AuthOptions> options,
+        IConfiguration configuration,
         IWebHostEnvironment environment,
         ILogger<JwtSigningKeyProvider> logger)
     {
@@ -30,9 +32,7 @@ public sealed class JwtSigningKeyProvider
         }
         else
         {
-            var baseDir = !string.IsNullOrWhiteSpace(jwt.KeyDirectory)
-                ? jwt.KeyDirectory.Trim()
-                : Path.Combine(environment.ContentRootPath, "App_Data", "auth-keys");
+            var baseDir = ResolveKeyDirectory(jwt.KeyDirectory, configuration, environment);
 
             Directory.CreateDirectory(baseDir);
             var keyPath = Path.Combine(baseDir, KeyFileName);
@@ -67,6 +67,30 @@ public sealed class JwtSigningKeyProvider
     public string ActiveKeyId => _activeKeyId;
     public SymmetricSecurityKey ActiveKey => _activeKey;
     public IReadOnlyList<SecurityKey> ValidationKeys => _validationKeys;
+
+    private static string ResolveKeyDirectory(
+        string? jwtKeyDirectory,
+        IConfiguration configuration,
+        IWebHostEnvironment environment)
+    {
+        // 按 Auth:Jwt:KeyDirectory -> Auth:KeyDirectory -> DataProtection:KeyDirectory -> 默认应用目录 解析
+        string?[] candidates =
+        [
+            jwtKeyDirectory,
+            configuration["Auth:KeyDirectory"],
+            configuration["DataProtection:KeyDirectory"]
+        ];
+
+        foreach (var candidate in candidates)
+        {
+            if (!string.IsNullOrWhiteSpace(candidate))
+            {
+                return candidate.Trim();
+            }
+        }
+
+        return Path.Combine(environment.ContentRootPath, "App_Data", "auth-keys");
+    }
 
     private static byte[] LoadOrCreatePersistedKey(string keyPath, ILogger logger)
     {

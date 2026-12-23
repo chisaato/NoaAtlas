@@ -369,12 +369,12 @@ public sealed partial class CliAuthController(
             userAgent = entity.ClientName;
         }
 
-        var access = jwtTokenService.Issue(principal, principal.UserProfile);
         var refresh = await refreshTokenService.IssueFamilyAsync(
             principal.Id,
             userAgent,
             HttpContext.Connection.RemoteIpAddress?.ToString(),
             ct);
+        var access = jwtTokenService.Issue(principal, principal.UserProfile, refresh.FamilyId);
 
         return Ok(new AuthSessionController.AuthSessionResponse(
             access.Token,

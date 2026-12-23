@@ -201,12 +201,22 @@ public sealed class RefreshTokenService(
         return true;
     }
 
-    public async Task RevokeAllForPrincipalAsync(Guid principalId, string reason, CancellationToken ct = default)
+    public async Task RevokeAllForPrincipalAsync(
+        Guid principalId,
+        string reason,
+        CancellationToken ct = default,
+        Guid? exceptFamilyId = null)
     {
         var now = timeProvider.GetUtcNow();
-        var active = await db.RefreshTokens
-            .Where(t => t.PrincipalId == principalId && t.RevokedAt == null)
-            .ToListAsync(ct);
+        var query = db.RefreshTokens
+            .Where(t => t.PrincipalId == principalId && t.RevokedAt == null);
+
+        if (exceptFamilyId.HasValue)
+        {
+            query = query.Where(t => t.FamilyId != exceptFamilyId.Value);
+        }
+
+        var active = await query.ToListAsync(ct);
 
         if (active.Count == 0)
         {

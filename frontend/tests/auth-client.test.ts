@@ -228,4 +228,89 @@ describe('authClient recovery and multi-tab sync', () => {
 
     expect(offenders).toEqual([])
   })
+
+  it('bypasses refresh for /api/auth/logout but still refreshes for /api/auth/logout-all', async () => {
+    const nowMs = Date.parse('2026-12-24T00:00:00Z')
+    const storage = createMemoryStorage()
+    storage.setItem('noa_atlas_refresh_token', 'refresh-1')
+    let refreshCalls = 0
+
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/api/auth/refresh')) {
+        refreshCalls += 1
+        return new Response(JSON.stringify(makeSession(2, nowMs)), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      }
+      if (url.endsWith('/api/auth/logout')) {
+        return new Response(null, { status: 401 })
+      }
+      const auth = new Headers(init?.headers).get('Authorization')
+      if (auth === 'Bearer access-2') {
+        return new Response(null, { status: 204 })
+      }
+      return new Response(null, { status: 401 })
+    })
+
+    const client = createAtlasAuthClient({
+      apiBaseUrl: 'https://api.noa.test',
+      fetchImpl,
+      storage,
+      locks: null,
+      createChannel: () => null,
+      now: () => nowMs
+    })
+
+    // 即使没有 accessToken 且返回 401，/api/auth/logout 也绝不触发 refresh
+    const logoutRes = await client.authFetch('/api/auth/logout', { method: 'POST' })
+    expect(logoutRes.status).toBe(401)
+    expect(refreshCalls).toBe(0)
+
+    // /api/auth/logout-all 不在豁免名单，仍会静默刷新
+    const logoutAllRes = await client.authFetch('/api/auth/logout-all', { method: 'POST' })
+    expect(logoutAllRes.status).toBe(204)
+    expect(refreshCalls).toBe(1)
+
+    client.dispose()
+  })
+
+  it('respects retryOnUnauthorized: false in authFetch and requestJson', async () => {
+    const nowMs = Date.parse('2026-12-24T00:00:00Z')
+    const storage = createMemoryStorage()
+    let refreshCalls = 0
+
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/api/auth/refresh')) {
+        refreshCalls += 1
+        return new Response(JSON.stringify(makeSession(2, nowMs)), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      }
+      return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 })
+    })
+
+    const client = createAtlasAuthClient({
+      apiBaseUrl: 'https://api.noa.test',
+      fetchImpl,
+      storage,
+      locks: null,
+      createChannel: () => null,
+      now: () => nowMs
+    })
+
+    client.applySession(makeSession(1, nowMs))
+
+    const res = await client.authFetch('/api/me', { retryOnUnauthorized: false })
+    expect(res.status).toBe(401)
+    expect(refreshCalls).toBe(0)
+
+    await expect(client.requestJson('/api/me', { retryOnUnauthorized: false })).rejects.toThrow('unauthorized')
+    expect(refreshCalls).toBe(0)
+
+    client.dispose()
+  })
 })

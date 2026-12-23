@@ -1,3 +1,4 @@
+using System.Data;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -86,7 +87,12 @@ public sealed class InstanceSettingsService(
         Guid updatedByPrincipalId,
         CancellationToken ct = default)
     {
-        var row = await EnsureSettingsRowAsync(ct);
+        await EnsureSettingsRowAsync(ct);
+
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        var row = await db.InstanceSettings
+            .FromSqlInterpolated($"SELECT * FROM issues.instance_settings WHERE id = 1 FOR UPDATE")
+            .FirstAsync(ct);
 
         if (allowLocalRegistration.HasValue)
         {
@@ -132,6 +138,7 @@ public sealed class InstanceSettingsService(
         row.UpdatedByPrincipalId = updatedByPrincipalId;
 
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return ToSnapshot(row);
     }
 
@@ -251,6 +258,13 @@ public sealed class BootstrapAdminSeeder(
         var bootstrap = options.Value.BootstrapAdmin;
         if (!bootstrap.Enabled || string.IsNullOrWhiteSpace(bootstrap.Username))
         {
+            var hasActiveAdmin = await db.Users
+                .AsNoTracking()
+                .AnyAsync(u => u.IsInstanceAdmin && !u.IsDisabled, ct);
+            if (!hasActiveAdmin)
+            {
+                logger.LogWarning("未配置 Auth:BootstrapAdmin，且数据库中不存在活跃的实例超级管理员账号，管理后台将无法登录。");
+            }
             return;
         }
 
