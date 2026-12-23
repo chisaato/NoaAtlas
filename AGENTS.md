@@ -7,9 +7,12 @@
 - **后端**：.NET 10 + `OrchardCore.Application.Mvc.Targets`（纯 `ocmvc`，不使用 CMS / YesSql）+ EF Core + PostgreSQL 18（`ltree` + `JSONB`）
 - **解决方案**：`Noa.Atlas.slnx`
 - **前端**：`frontend/`（Nuxt 4 + `@nuxt/ui` v4）
+- **CLI**：`cli/`（Go + Cobra + Bubbletea，`oapi-codegen` 契约驱动）
+- **统一校验与契约维护**：见 [justfile](./justfile)（`just check`、`just sync-contract`）
 
 ## 文档与协作约定
 
+- **代码审查标准**：见 [CODING_STANDARDS.md](./CODING_STANDARDS.md)
 - **Issue / Spec / Ticket 跟踪**（本地 Markdown）：见 [docs/agents/issue-tracker.md](./docs/agents/issue-tracker.md)
 - **Triage 标签词表**：见 [docs/agents/triage-labels.md](./docs/agents/triage-labels.md)
 - **领域建模与 ADR 约定**：见 [docs/agents/domain.md](./docs/agents/domain.md)

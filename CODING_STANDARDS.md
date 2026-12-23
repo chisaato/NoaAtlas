@@ -1,0 +1,21 @@
+# NoaAtlas Coding Standards
+
+> 供代码审查（`/code-review`）使用的跨模块非机械判断规则。可由编译器、linter 或测试自动拦截的规则交给 `just check` 与测试，不在此重复。
+
+## 后端（.NET 10 / OrchardCore）
+
+- **强类型契约**：所有 API Controller Action 必须声明强类型 Request/Response DTO、`[EndpointName(...)]` 与 `[ProducesResponseType]`；错误响应统一使用 `ApiErrorResponse(Code, Error)`，禁止返回匿名错误对象或导致空 schema 的 `object`/`any`。
+- **契约同步**：任何 API 路由、参数、DTO 或枚举变更后，必须执行 `just sync-contract` 更新 `docs/api/openapi.json` 及下游生成客户端；并行分支合并引发契约文件冲突时，先合并 `cli/internal/api/oapi-codegen.yaml` 再执行 `just sync-contract`。
+- **认证与会话安全**：遵循 [ADR-0001](./docs/adr/0001-dual-token-bearer-auth-and-explicit-oidc-linking.md)。严禁隐式邮箱自动绑定、严禁生产环境兜底默认用户；一次性交换码与授权状态必须在数据库内通过行锁原子单次消费。
+
+## Go CLI（`cli/`）
+
+- **文件原子写**：写入配置、凭据或缓存等持久化文件时，必须复用 `cli/internal/fsutil.WriteFileAtomic`（唯一临时文件 + `0600` 权限 + 原子重命名），禁止使用固定 `.tmp` 后缀以免多进程并发竞态。
+- **取消与清空语义分离**：交互式选择器与编辑流程严禁将「用户取消」与「显式清空字段」编码为同一个空字符串 `""`；使用显式 `(value, ok, err)` 或独立哨兵区分。
+- **会话刷新并发与瞬断保护**：遵循 [ADR-0002](./docs/adr/0002-openapi-contract-and-go-cli.md)。Refresh Token 轮转前必须持有本地文件互斥锁；严格区分 `401/403`（清理凭据）与 `5xx/429/408/网络错误`（瞬断保留凭据）。
+- **无 `--set-*` 长参数**：任务编辑保持三层渐进交互（`$EDITOR` diff PATCH / 交互选择器 / 短动词与 `patch k=v`）。
+
+## 前端（`frontend/`）
+
+- **唯一认证客户端**：所有 `/api/` 与 `/auth/` 请求必须经由 `authClient` 发起，禁止在页面或组件中裸调 `fetch()`（由静态扫描护栏测试保障）。
+- **重启无感自愈**：刷新失败必须区分 `unauthorized (401/403)` 与 `transient (5xx/网络异常)`，瞬断不得清空会话或强制跳 `/login`。
