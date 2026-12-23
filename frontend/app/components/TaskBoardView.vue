@@ -9,7 +9,7 @@ import {
 } from '~/types/atlas'
 
 export type ColumnAxis = 'category' | 'state' | 'priority'
-export type SwimlaneAxis = 'none' | 'project' | 'assignee' | 'priority'
+export type SwimlaneAxis = 'none' | 'category' | 'project' | 'assignee' | 'priority'
 
 const props = defineProps<{
   tasks: TaskItem[]
@@ -77,7 +77,10 @@ const swimlanes = computed<SwimlaneDef[]>(() => {
   for (const t of props.tasks) {
     let key = 'unassigned'
     let label = '未分组'
-    if (props.swimlaneAxis === 'project') {
+    if (props.swimlaneAxis === 'category') {
+      key = t.stateCategory
+      label = CATEGORY_META[t.stateCategory].label
+    } else if (props.swimlaneAxis === 'project') {
       key = t.projectId
       label = t.projectPrefix ? `${t.projectPrefix} · ${t.projectName}` : t.projectName
     } else if (props.swimlaneAxis === 'assignee') {
@@ -194,7 +197,7 @@ function onDrop(col: ColumnDef) {
             >
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="font-mono text-[11px] text-muted">{{ task.displayKey }}</span>
+                  <span class="font-mono text-xs text-muted tabular-nums">{{ task.displayKey }}</span>
                   <span v-if="task.emoji" class="text-xs leading-none">{{ task.emoji }}</span>
                 </div>
                 <button
@@ -208,14 +211,14 @@ function onDrop(col: ColumnDef) {
               </div>
 
               <div
-                class="text-xs font-medium text-default leading-snug line-clamp-2"
+                class="text-[13px] font-medium text-default leading-snug line-clamp-2"
                 :class="{ 'line-through text-muted': task.stateCategory === 'Closed' }"
               >
                 {{ task.title }}
               </div>
 
-              <div class="flex flex-wrap items-center gap-1 pt-0.5">
-                <span class="inline-flex items-center gap-1 rounded bg-elevated px-1.5 py-0.5 text-[11px] text-muted">
+              <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                <span class="inline-flex items-center gap-1 rounded bg-elevated px-2 py-0.5 text-xs/4 text-muted">
                   <span class="size-1.5 rounded-full" :style="{ backgroundColor: task.stateColor }" />
                   {{ task.stateName }}
                 </span>
@@ -224,7 +227,7 @@ function onDrop(col: ColumnDef) {
                   v-if="task.unresolvedBlockerCount > 0"
                   color="error"
                   variant="subtle"
-                  size="xs"
+                  size="sm"
                 >
                   阻塞 {{ task.unresolvedBlockerCount }}
                 </UBadge>
@@ -233,7 +236,7 @@ function onDrop(col: ColumnDef) {
                   v-if="task.childTotal > 0"
                   color="neutral"
                   variant="outline"
-                  size="xs"
+                  size="sm"
                   class="font-mono"
                 >
                   {{ task.childDone }}/{{ task.childTotal }}
@@ -241,7 +244,7 @@ function onDrop(col: ColumnDef) {
 
                 <span
                   v-if="task.assigneeName"
-                  class="ml-auto text-[11px] truncate max-w-20"
+                  class="ml-auto text-xs truncate max-w-24"
                   :class="task.assigneeKind === 'Agent' ? 'text-primary font-medium' : 'text-muted'"
                 >
                   {{ task.assigneeName }}

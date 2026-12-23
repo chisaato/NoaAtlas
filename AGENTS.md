@@ -1,0 +1,24 @@
+# NoaAtlas
+
+> 协作、规格、分诊与领域建模的入口索引。仓库架构与产品规范见 [docs/architecture/README.md](./docs/architecture/README.md)。
+
+## 工程栈
+
+- **后端**：.NET 10 + `OrchardCore.Application.Mvc.Targets`（纯 `ocmvc`，不使用 CMS / YesSql）+ EF Core + PostgreSQL 18（`ltree` + `JSONB`）
+- **解决方案**：`Noa.Atlas.slnx`
+- **前端**：`frontend/`（Nuxt 4 + `@nuxt/ui` v4）
+
+## 文档与协作约定
+
+- **Issue / Spec / Ticket 跟踪**（本地 Markdown）：见 [docs/agents/issue-tracker.md](./docs/agents/issue-tracker.md)
+- **Triage 标签词表**：见 [docs/agents/triage-labels.md](./docs/agents/triage-labels.md)
+- **领域建模与 ADR 约定**：见 [docs/agents/domain.md](./docs/agents/domain.md)
+- **术语表**：[GLOSSARY.md](./GLOSSARY.md)
+- **架构决策记录**：`docs/adr/`
+- **产品与架构分片**：[docs/architecture/README.md](./docs/architecture/README.md)
+
+## 基本约束
+
+- 未经明确要求，不改动无关的现有工作区改动。
+- 面向用户的自然语言默认使用简体中文；代码、路径、配置键与日志保留原文。
+- 认证与部署默认按**经典前后端分离（不同域名 + CORS）**设计，不假设同源反代。

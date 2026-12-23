@@ -4,4 +4,7 @@
     <Project Path="src/Noa.Atlas.Modules.Issues/Noa.Atlas.Modules.Issues.csproj" />
     <Project Path="src/Noa.Atlas.Web/Noa.Atlas.Web.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Noa.Atlas.IntegrationTests/Noa.Atlas.IntegrationTests.csproj" />
+  </Folder>
 </Solution>

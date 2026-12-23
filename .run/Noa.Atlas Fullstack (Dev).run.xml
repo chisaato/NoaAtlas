@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Noa.Atlas Fullstack (Dev)" type="CompoundRunConfigurationType">
+    <toRun name="Backend (Noa.Atlas.Web)" type="LaunchSettings" />
+    <toRun name="Frontend (Nuxt Dev)" type="js.build_tools.npm" />
+    <method v="2" />
+  </configuration>
+</component>

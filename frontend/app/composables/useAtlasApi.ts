@@ -1,11 +1,22 @@
+import { createAtlasAuthClient, AtlasApiError, extractApiErrorMessage } from '~/utils/authClient'
 import type {
   AclRole,
+  ActiveSessionItem,
+  AdminProviderPolicy,
+  AdminSettingsResponse,
+  AdminUserItem,
+  ApiTokenItem,
+  AuthSessionResponse,
   CycleItem,
+  ExternalIdentityItem,
+  InviteCodeItem,
+  OidcExchangeResult,
   PrincipalContext,
   PrincipalItem,
   ProjectAclItem,
   ProjectItem,
   ProjectVisibility,
+  PublicAuthConfig,
   SavedViewItem,
   StarMapGraph,
   StateCategory,
@@ -26,114 +37,213 @@ export interface JqlValidationResult {
   fields: string[]
 }
 
-// 携带 HTTP 状态码与解析后的响应体，便于调用方按状态码分支处理（如 JQL 校验的 400）
-export class AtlasApiError extends Error {
-  readonly status: number
-  readonly body: unknown
-
-  constructor(message: string, status: number, body: unknown) {
-    super(message)
-    this.name = 'AtlasApiError'
-    this.status = status
-    this.body = body
-  }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-// 从错误响应体中提取可读信息：error / errors（ASP.NET ValidationProblemDetails）/ title / detail / message
-export function extractApiErrorMessage(payload: unknown, fallback: string): string {
-  if (!isRecord(payload)) {
-    return fallback
-  }
-
-  if (typeof payload.error === 'string' && payload.error.trim()) {
-    return payload.error.trim()
-  }
-  if (isRecord(payload.error) && typeof payload.error.message === 'string' && payload.error.message.trim()) {
-    return payload.error.message.trim()
-  }
-
-  if (isRecord(payload.errors) && !Array.isArray(payload.errors)) {
-    const parts: string[] = []
-    for (const [field, value] of Object.entries(payload.errors)) {
-      const messages = Array.isArray(value)
-        ? value.filter((m): m is string => typeof m === 'string' && m.trim() !== '')
-        : typeof value === 'string' && value.trim()
-          ? [value.trim()]
-          : []
-      for (const message of messages) {
-        parts.push(field ? `${field}: ${message}` : message)
-      }
-    }
-    if (parts.length > 0) {
-      return parts.join('；')
-    }
-  }
-
-  for (const key of ['detail', 'title', 'message'] as const) {
-    if (typeof payload[key] === 'string' && payload[key].trim()) {
-      return payload[key].trim()
-    }
-  }
-
-  return fallback
-}
+const clientsByApp = new WeakMap<object, ReturnType<typeof createAtlasAuthClient>>()
 
 export function useAtlasApi() {
+  const nuxtApp = useNuxtApp()
+  const config = useRuntimeConfig()
   const activePrincipalId = useState<string | null>('atlas-principal-id', () => null)
+  const authUser = useState<AuthSessionResponse['user'] | null>('atlas-auth-user', () => null)
+  const authTransientMessage = useState<string | null>('atlas-auth-transient-msg', () => null)
+
+  const existingClient = clientsByApp.get(nuxtApp)
+  const client = existingClient ?? createAtlasAuthClient({
+    apiBaseUrl: config.public.apiBaseUrl,
+    devMockPrincipalId: () => activePrincipalId.value,
+    onSessionUpdated: (u) => {
+      authUser.value = u
+      authTransientMessage.value = null
+    },
+    onSessionCleared: () => {
+      authUser.value = null
+    }
+  })
+  if (!existingClient) {
+    clientsByApp.set(nuxtApp, client)
+  }
 
   async function request<T>(path: string, init?: RequestInit): Promise<T> {
-    const headers = new Headers(init?.headers)
-    if (!headers.has('Content-Type') && init?.body) {
-      headers.set('Content-Type', 'application/json')
-    }
-    if (activePrincipalId.value) {
-      headers.set('X-Principal-Id', activePrincipalId.value)
-    }
-
-    const res = await fetch(path, {
-      ...init,
-      headers
-    })
-
-    if (!res.ok) {
-      const text = await res.text()
-      let body: unknown = null
-      let isJson = false
-      if (text) {
-        try {
-          body = JSON.parse(text)
-          isJson = true
-        } catch {
-          // 非 JSON 响应（网关/代理错误页等），按纯文本处理
-        }
+    try {
+      const result = await client.requestJson<T>(path, init)
+      if (authTransientMessage.value) {
+        authTransientMessage.value = null
       }
-
-      if (!isJson && text) {
-        const snippet = text.trim().slice(0, 300)
-        throw new AtlasApiError(snippet, res.status, null)
+      return result
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AuthTransientError') {
+        authTransientMessage.value = err.message
       }
-
-      throw new AtlasApiError(
-        extractApiErrorMessage(body, `请求失败 (${res.status})`),
-        res.status,
-        body
-      )
+      throw err
     }
-
-    if (res.status === 204) {
-      return undefined as T
-    }
-
-    return (await res.json()) as T
   }
 
   return {
     activePrincipalId,
+    authUser,
+    authTransientMessage,
+    authClient: client,
 
+    // --- 认证与会话 ---
+    getAuthConfig: () => request<PublicAuthConfig>('/api/auth/config'),
+    login: async (payload: { login: string; password: string }) => {
+      const session = await request<AuthSessionResponse>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      })
+      client.applySession(session)
+      return session
+    },
+    register: async (payload: {
+      username: string
+      displayName?: string
+      email?: string
+      password: string
+    }) => {
+      const session = await request<AuthSessionResponse>('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      })
+      client.applySession(session)
+      return session
+    },
+    logout: async () => {
+      const snap = client.snapshot()
+      try {
+        if (snap.refreshToken) {
+          await client.authFetch('/api/auth/logout', {
+            method: 'POST',
+            body: JSON.stringify({ refreshToken: snap.refreshToken })
+          })
+        }
+      } finally {
+        client.clearSession()
+      }
+    },
+    logoutAll: async () => {
+      try {
+        await request<void>('/api/auth/logout-all', { method: 'POST' })
+      } finally {
+        client.clearSession()
+      }
+    },
+    listSessions: () => request<ActiveSessionItem[]>('/api/auth/sessions'),
+    revokeSession: (familyId: string) =>
+      request<void>(`/api/auth/sessions/${encodeURIComponent(familyId)}`, { method: 'DELETE' }),
+    changePassword: (payload: { currentPassword?: string; newPassword: string }) =>
+      request<{ hasPassword: boolean }>('/api/auth/password', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }),
+
+    // --- OIDC 与外部身份 ---
+    buildOidcLoginUrl: (providerKey: string, returnUrl: string) =>
+      client.resolveUrl(`/api/auth/oidc/${encodeURIComponent(providerKey)}/login?returnUrl=${encodeURIComponent(returnUrl)}`),
+    startOidcLink: (providerKey: string, returnUrl: string) =>
+      request<{ authorizeUrl: string }>(`/api/auth/oidc/${encodeURIComponent(providerKey)}/link/start`, {
+        method: 'POST',
+        body: JSON.stringify({ returnUrl })
+      }),
+    exchangeOidcCode: async (code: string) => {
+      const res = await request<OidcExchangeResult>('/api/auth/oidc/exchange', {
+        method: 'POST',
+        body: JSON.stringify({ code })
+      })
+      if (res.outcome === 'session') {
+        client.applySession({
+          accessToken: res.accessToken,
+          accessExpiresAt: res.accessExpiresAt,
+          refreshToken: res.refreshToken,
+          refreshExpiresAt: res.refreshExpiresAt,
+          user: res.user
+        })
+      }
+      return res
+    },
+    linkExistingOidc: async (payload: { ticket: string; login: string; password: string }) => {
+      const session = await request<AuthSessionResponse>('/api/auth/oidc/link-existing', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      })
+      client.applySession(session)
+      return session
+    },
+    createUserFromOidc: async (payload: {
+      ticket: string
+      username: string
+      displayName?: string
+      email?: string
+      inviteCode?: string
+    }) => {
+      const session = await request<AuthSessionResponse>('/api/auth/oidc/create-user', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      })
+      client.applySession(session)
+      return session
+    },
+    listIdentities: () => request<{ hasPassword: boolean; identities: ExternalIdentityItem[] }>('/api/auth/identities'),
+    unlinkIdentity: (id: string) =>
+      request<void>(`/api/auth/identities/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+    // --- 个人访问令牌 PAT ---
+    listTokens: () => request<ApiTokenItem[]>('/api/tokens'),
+    createToken: (payload: { name: string; principalId?: string; expiresInDays?: number }) =>
+      request<{ id: string; name: string; tokenPrefix: string; plainTextToken: string; expiresAt?: string | null }>('/api/tokens', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }),
+    revokeToken: (id: string) =>
+      request<void>(`/api/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+    // --- 超管后台 ---
+    getAdminSettings: () => request<AdminSettingsResponse>('/api/admin/settings'),
+    updateAdminSettings: (payload: {
+      allowLocalRegistration?: boolean
+      allowOidcCreateUser?: boolean
+      defaultRole?: string
+      providerPolicies?: Record<string, AdminProviderPolicy>
+    }) =>
+      request<AdminSettingsResponse>('/api/admin/settings', {
+        method: 'PATCH',
+        body: JSON.stringify(payload)
+      }),
+    listAdminUsers: () => request<AdminUserItem[]>('/api/admin/users'),
+    createAdminUser: (payload: {
+      username: string
+      displayName?: string
+      email?: string
+      password?: string
+      isInstanceAdmin?: boolean
+    }) =>
+      request<AdminUserItem>('/api/admin/users', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }),
+    updateAdminUser: (
+      principalId: string,
+      payload: { isInstanceAdmin?: boolean; isDisabled?: boolean; displayName?: string }
+    ) =>
+      request<AdminUserItem>(`/api/admin/users/${encodeURIComponent(principalId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload)
+      }),
+    listInvites: () => request<InviteCodeItem[]>('/api/admin/invites'),
+    createInvite: (payload: { note?: string; maxUses?: number; expiresInDays?: number }) =>
+      request<{
+        id: string
+        codePrefix: string
+        plainTextCode: string
+        note?: string | null
+        maxUses: number
+        expiresAt?: string | null
+      }>('/api/admin/invites', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }),
+    revokeInvite: (id: string) =>
+      request<void>(`/api/admin/invites/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+    // --- 核心业务 ---
     getMe: () => request<PrincipalContext>('/api/me'),
     listPrincipals: () => request<PrincipalItem[]>('/api/principals'),
     listWorkflows: () => request<WorkflowItem[]>('/api/workflows'),
@@ -316,7 +426,6 @@ export function useAtlasApi() {
         method: 'DELETE'
       }),
 
-    // 400 表示 JQL 语法错误：后端返回 { valid, error, line, column, fields }，结构化返回而非抛错
     validateJql: async (jql: string): Promise<JqlValidationResult> => {
       try {
         return await request<JqlValidationResult>('/api/jql/validate', {
@@ -325,7 +434,7 @@ export function useAtlasApi() {
         })
       } catch (err) {
         if (err instanceof AtlasApiError && err.status === 400) {
-          const body = isRecord(err.body) ? err.body : null
+          const body = typeof err.body === 'object' && err.body !== null ? (err.body as Record<string, unknown>) : null
           return {
             valid: false,
             error: extractApiErrorMessage(err.body, 'JQL 语法有误'),

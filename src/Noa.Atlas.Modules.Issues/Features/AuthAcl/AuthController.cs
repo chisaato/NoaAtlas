@@ -92,6 +92,10 @@ public sealed class AuthController(
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var targetId = principalId ?? current.PrincipalId;
+        if (targetId != current.PrincipalId && !current.IsInstanceAdmin)
+        {
+            return Forbid();
+        }
 
         var tokens = await db.ApiTokens
             .AsNoTracking()
@@ -122,6 +126,10 @@ public sealed class AuthController(
 
         var current = await principalAccessor.GetCurrentAsync(ct);
         var targetId = req.PrincipalId ?? current.PrincipalId;
+        if (targetId != current.PrincipalId && !current.IsInstanceAdmin)
+        {
+            return Forbid();
+        }
 
         if (!await db.Principals.AnyAsync(p => p.Id == targetId, ct))
         {
@@ -159,10 +167,16 @@ public sealed class AuthController(
     [HttpDelete("tokens/{id:guid}")]
     public async Task<IActionResult> RevokeToken(Guid id, CancellationToken ct)
     {
+        var current = await principalAccessor.GetCurrentAsync(ct);
         var token = await db.ApiTokens.FirstOrDefaultAsync(t => t.Id == id, ct);
         if (token is null)
         {
             return NotFound();
+        }
+
+        if (token.PrincipalId != current.PrincipalId && !current.IsInstanceAdmin)
+        {
+            return Forbid();
         }
 
         db.ApiTokens.Remove(token);

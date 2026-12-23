@@ -192,6 +192,71 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.ToTable("cycle_tasks", "issues");
                 });
 
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.ExternalIdentity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AvatarUrl")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("avatar_url");
+
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("email");
+
+                    b.Property<string>("Issuer")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("issuer");
+
+                    b.Property<DateTimeOffset?>("LastLoginAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_login_at");
+
+                    b.Property<DateTimeOffset>("LinkedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("linked_at");
+
+                    b.Property<Guid>("PrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("principal_id");
+
+                    b.Property<string>("ProviderKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("provider_key");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("subject");
+
+                    b.HasKey("Id")
+                        .HasName("pk_external_identities");
+
+                    b.HasIndex("PrincipalId")
+                        .HasDatabaseName("ix_external_identities_principal_id");
+
+                    b.HasIndex("Issuer", "Subject")
+                        .IsUnique()
+                        .HasDatabaseName("ix_external_identities_issuer_subject");
+
+                    b.ToTable("external_identities", "issues");
+                });
+
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.GroupMember", b =>
                 {
                     b.Property<Guid>("GroupId")
@@ -236,6 +301,340 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasName("pk_groups");
 
                     b.ToTable("groups", "issues");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.InstanceSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AllowLocalRegistration")
+                        .HasColumnType("boolean")
+                        .HasColumnName("allow_local_registration");
+
+                    b.Property<bool>("AllowOidcCreateUser")
+                        .HasColumnType("boolean")
+                        .HasColumnName("allow_oidc_create_user");
+
+                    b.Property<string>("DefaultRole")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("default_role");
+
+                    b.Property<string>("ProviderPoliciesJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("{}")
+                        .HasColumnName("provider_policies_json");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_principal_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_instance_settings");
+
+                    b.HasIndex("UpdatedByPrincipalId")
+                        .HasDatabaseName("ix_instance_settings_updated_by_principal_id");
+
+                    b.ToTable("instance_settings", "issues", t =>
+                        {
+                            t.HasCheckConstraint("ck_instance_settings_singleton", "id = 1");
+                        });
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.InviteCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("code_hash");
+
+                    b.Property<string>("CodePrefix")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("code_prefix");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_principal_id");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<int>("MaxUses")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_uses");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("note");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<int>("UsedCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("used_count");
+
+                    b.HasKey("Id")
+                        .HasName("pk_invite_codes");
+
+                    b.HasIndex("CodeHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_invite_codes_code_hash");
+
+                    b.HasIndex("CreatedByPrincipalId")
+                        .HasDatabaseName("ix_invite_codes_created_by_principal_id");
+
+                    b.ToTable("invite_codes", "issues", t =>
+                        {
+                            t.HasCheckConstraint("ck_invite_codes_max_uses", "max_uses >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.OidcAuthState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CodeVerifier")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("code_verifier");
+
+                    b.Property<DateTimeOffset?>("ConsumedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consumed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("ExpectedPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("expected_principal_id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("Flow")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("flow");
+
+                    b.Property<string>("Nonce")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("nonce");
+
+                    b.Property<string>("ProviderKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("provider_key");
+
+                    b.Property<string>("ReturnUrl")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("return_url");
+
+                    b.Property<string>("StateHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("state_hash");
+
+                    b.HasKey("Id")
+                        .HasName("pk_oidc_auth_states");
+
+                    b.HasIndex("ExpectedPrincipalId")
+                        .HasDatabaseName("ix_oidc_auth_states_expected_principal_id");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_oidc_auth_states_expires_at");
+
+                    b.HasIndex("StateHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_oidc_auth_states_state_hash");
+
+                    b.ToTable("oidc_auth_states", "issues");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.OidcExchangeCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("code_hash");
+
+                    b.Property<DateTimeOffset?>("ConsumedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consumed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("OutcomeType")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("outcome_type");
+
+                    b.Property<Guid?>("PendingLinkTicketId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pending_link_ticket_id");
+
+                    b.Property<Guid?>("PrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("principal_id");
+
+                    b.Property<string>("ProviderKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("provider_key");
+
+                    b.Property<string>("ReturnUrl")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("return_url");
+
+                    b.HasKey("Id")
+                        .HasName("pk_oidc_exchange_codes");
+
+                    b.HasIndex("CodeHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_oidc_exchange_codes_code_hash");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_oidc_exchange_codes_expires_at");
+
+                    b.HasIndex("PendingLinkTicketId")
+                        .HasDatabaseName("ix_oidc_exchange_codes_pending_link_ticket_id");
+
+                    b.HasIndex("PrincipalId")
+                        .HasDatabaseName("ix_oidc_exchange_codes_principal_id");
+
+                    b.ToTable("oidc_exchange_codes", "issues");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.PendingLinkTicket", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AvatarUrl")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("avatar_url");
+
+                    b.Property<DateTimeOffset?>("ConsumedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consumed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("email");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("GroupsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("groups_json");
+
+                    b.Property<string>("Issuer")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("issuer");
+
+                    b.Property<string>("ProviderKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("provider_key");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("TicketHash")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("ticket_hash");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pending_link_tickets");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_pending_link_tickets_expires_at");
+
+                    b.HasIndex("TicketHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_pending_link_tickets_ticket_hash")
+                        .HasFilter("ticket_hash IS NOT NULL");
+
+                    b.ToTable("pending_link_tickets", "issues");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.Principal", b =>
@@ -367,6 +766,86 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasDatabaseName("ix_project_tasks_task_id");
 
                     b.ToTable("project_tasks", "issues");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.RefreshToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ConsumedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consumed_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTimeOffset>("FamilyCreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("family_created_at");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("family_id");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ip_address");
+
+                    b.Property<DateTimeOffset>("IssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("issued_at");
+
+                    b.Property<DateTimeOffset?>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_at");
+
+                    b.Property<Guid>("PrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("principal_id");
+
+                    b.Property<Guid?>("ReplacedByTokenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaced_by_token_id");
+
+                    b.Property<string>("RevokeReason")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("revoke_reason");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("token_hash");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("user_agent");
+
+                    b.HasKey("Id")
+                        .HasName("pk_refresh_tokens");
+
+                    b.HasIndex("FamilyId")
+                        .HasDatabaseName("ix_refresh_tokens_family_id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_refresh_tokens_token_hash");
+
+                    b.HasIndex("PrincipalId", "RevokedAt")
+                        .HasDatabaseName("ix_refresh_tokens_principal_id_revoked_at");
+
+                    b.ToTable("refresh_tokens", "issues");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.SavedView", b =>
@@ -688,16 +1167,36 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasColumnName("avatar_url");
 
                     b.Property<string>("Email")
-                        .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
                         .HasColumnName("email");
+
+                    b.Property<bool>("IsDisabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_disabled");
+
+                    b.Property<bool>("IsInstanceAdmin")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_instance_admin");
 
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("kind");
+
+                    b.Property<string>("PasswordHash")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("password_hash");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
 
                     b.Property<string>("Username")
                         .IsRequired()
@@ -710,7 +1209,8 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
 
                     b.HasIndex("Email")
                         .IsUnique()
-                        .HasDatabaseName("ix_users_email");
+                        .HasDatabaseName("ix_users_email")
+                        .HasFilter("email IS NOT NULL");
 
                     b.HasIndex("Username")
                         .IsUnique()
@@ -868,6 +1368,18 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.Navigation("Task");
                 });
 
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.ExternalIdentity", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "Principal")
+                        .WithMany()
+                        .HasForeignKey("PrincipalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_external_identities_principals_principal_id");
+
+                    b.Navigation("Principal");
+                });
+
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.GroupMember", b =>
                 {
                     b.HasOne("Noa.Atlas.Modules.Issues.Domain.GroupProfile", "Group")
@@ -897,6 +1409,58 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_groups_principals_principal_id");
+
+                    b.Navigation("Principal");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.InstanceSettings", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "UpdatedByPrincipal")
+                        .WithMany()
+                        .HasForeignKey("UpdatedByPrincipalId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_instance_settings_principals_updated_by_principal_id");
+
+                    b.Navigation("UpdatedByPrincipal");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.InviteCode", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "CreatedByPrincipal")
+                        .WithMany()
+                        .HasForeignKey("CreatedByPrincipalId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_invite_codes_principals_created_by_principal_id");
+
+                    b.Navigation("CreatedByPrincipal");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.OidcAuthState", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "ExpectedPrincipal")
+                        .WithMany()
+                        .HasForeignKey("ExpectedPrincipalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_oidc_auth_states_principals_expected_principal_id");
+
+                    b.Navigation("ExpectedPrincipal");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.OidcExchangeCode", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.PendingLinkTicket", "PendingLinkTicket")
+                        .WithMany()
+                        .HasForeignKey("PendingLinkTicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_oidc_exchange_codes_pending_link_tickets_pending_link_ticke~");
+
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "Principal")
+                        .WithMany()
+                        .HasForeignKey("PrincipalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_oidc_exchange_codes_principals_principal_id");
+
+                    b.Navigation("PendingLinkTicket");
 
                     b.Navigation("Principal");
                 });
@@ -948,6 +1512,18 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.Navigation("Project");
 
                     b.Navigation("Task");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.RefreshToken", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "Principal")
+                        .WithMany()
+                        .HasForeignKey("PrincipalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_refresh_tokens_principals_principal_id");
+
+                    b.Navigation("Principal");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.SavedView", b =>

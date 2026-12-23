@@ -13,6 +13,13 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<AclEntry> AclEntries => Set<AclEntry>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<InstanceSettings> InstanceSettings => Set<InstanceSettings>();
+    public DbSet<InviteCode> InviteCodes => Set<InviteCode>();
+    public DbSet<ExternalIdentity> ExternalIdentities => Set<ExternalIdentity>();
+    public DbSet<OidcAuthState> OidcAuthStates => Set<OidcAuthState>();
+    public DbSet<OidcExchangeCode> OidcExchangeCodes => Set<OidcExchangeCode>();
+    public DbSet<PendingLinkTicket> PendingLinkTickets => Set<PendingLinkTicket>();
 
     public DbSet<Workflow> Workflows => Set<Workflow>();
     public DbSet<WorkflowState> WorkflowStates => Set<WorkflowState>();
@@ -46,11 +53,14 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
             e.ToTable("users");
             e.HasKey(x => x.PrincipalId);
             e.Property(x => x.Username).HasMaxLength(64).IsRequired();
-            e.Property(x => x.Email).HasMaxLength(255).IsRequired();
+            e.Property(x => x.Email).HasMaxLength(255);
             e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16).IsRequired();
             e.Property(x => x.AvatarUrl).HasMaxLength(512);
+            e.Property(x => x.PasswordHash).HasMaxLength(512);
+            e.Property(x => x.IsInstanceAdmin).HasDefaultValue(false);
+            e.Property(x => x.IsDisabled).HasDefaultValue(false);
             e.HasIndex(x => x.Username).IsUnique();
-            e.HasIndex(x => x.Email).IsUnique();
+            e.HasIndex(x => x.Email).IsUnique().HasFilter("email IS NOT NULL");
             e.HasOne(x => x.Principal)
                 .WithOne(x => x.UserProfile)
                 .HasForeignKey<UserProfile>(x => x.PrincipalId)
@@ -109,6 +119,125 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
             e.HasOne(x => x.Principal)
                 .WithMany()
                 .HasForeignKey(x => x.PrincipalId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RefreshToken>(e =>
+        {
+            e.ToTable("refresh_tokens");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.TokenHash).HasMaxLength(128).IsRequired();
+            e.Property(x => x.RevokeReason).HasMaxLength(64);
+            e.Property(x => x.UserAgent).HasMaxLength(512);
+            e.Property(x => x.IpAddress).HasMaxLength(64);
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.HasIndex(x => x.FamilyId);
+            e.HasIndex(x => new { x.PrincipalId, x.RevokedAt });
+            e.HasOne(x => x.Principal)
+                .WithMany()
+                .HasForeignKey(x => x.PrincipalId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<InstanceSettings>(e =>
+        {
+            e.ToTable("instance_settings", t =>
+                t.HasCheckConstraint("ck_instance_settings_singleton", "id = 1"));
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.DefaultRole).HasMaxLength(32).IsRequired();
+            e.Property(x => x.ProviderPoliciesJson).HasColumnType("jsonb").HasDefaultValue("{}").IsRequired();
+            e.HasOne(x => x.UpdatedByPrincipal)
+                .WithMany()
+                .HasForeignKey(x => x.UpdatedByPrincipalId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<InviteCode>(e =>
+        {
+            e.ToTable("invite_codes", t =>
+                t.HasCheckConstraint("ck_invite_codes_max_uses", "max_uses >= 1"));
+            e.HasKey(x => x.Id);
+            e.Property(x => x.CodeHash).HasMaxLength(128).IsRequired();
+            e.Property(x => x.CodePrefix).HasMaxLength(24).IsRequired();
+            e.Property(x => x.Note).HasMaxLength(256);
+            e.HasIndex(x => x.CodeHash).IsUnique();
+            e.HasOne(x => x.CreatedByPrincipal)
+                .WithMany()
+                .HasForeignKey(x => x.CreatedByPrincipalId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ExternalIdentity>(e =>
+        {
+            e.ToTable("external_identities");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ProviderKey).HasMaxLength(64).IsRequired();
+            e.Property(x => x.Issuer).HasMaxLength(512).IsRequired();
+            e.Property(x => x.Subject).HasMaxLength(256).IsRequired();
+            e.Property(x => x.Email).HasMaxLength(255);
+            e.Property(x => x.DisplayName).HasMaxLength(256);
+            e.Property(x => x.AvatarUrl).HasMaxLength(512);
+            // 全局唯一键严格限定为 (issuer, subject)；email 不建唯一或查找索引
+            e.HasIndex(x => new { x.Issuer, x.Subject }).IsUnique();
+            e.HasIndex(x => x.PrincipalId);
+            e.HasOne(x => x.Principal)
+                .WithMany()
+                .HasForeignKey(x => x.PrincipalId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OidcAuthState>(e =>
+        {
+            e.ToTable("oidc_auth_states");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.StateHash).HasMaxLength(128).IsRequired();
+            e.Property(x => x.ProviderKey).HasMaxLength(64).IsRequired();
+            e.Property(x => x.Flow).HasMaxLength(16).IsRequired();
+            e.Property(x => x.CodeVerifier).HasMaxLength(256).IsRequired();
+            e.Property(x => x.Nonce).HasMaxLength(128).IsRequired();
+            e.Property(x => x.ReturnUrl).HasMaxLength(1024).IsRequired();
+            e.HasIndex(x => x.StateHash).IsUnique();
+            e.HasIndex(x => x.ExpiresAt);
+            e.HasOne(x => x.ExpectedPrincipal)
+                .WithMany()
+                .HasForeignKey(x => x.ExpectedPrincipalId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PendingLinkTicket>(e =>
+        {
+            e.ToTable("pending_link_tickets");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.TicketHash).HasMaxLength(128);
+            e.Property(x => x.ProviderKey).HasMaxLength(64).IsRequired();
+            e.Property(x => x.Issuer).HasMaxLength(512).IsRequired();
+            e.Property(x => x.Subject).HasMaxLength(256).IsRequired();
+            e.Property(x => x.Email).HasMaxLength(255);
+            e.Property(x => x.DisplayName).HasMaxLength(256);
+            e.Property(x => x.AvatarUrl).HasMaxLength(512);
+            e.Property(x => x.GroupsJson).HasColumnType("jsonb").HasDefaultValue("[]").IsRequired();
+            e.HasIndex(x => x.TicketHash).IsUnique().HasFilter("ticket_hash IS NOT NULL");
+            e.HasIndex(x => x.ExpiresAt);
+        });
+
+        modelBuilder.Entity<OidcExchangeCode>(e =>
+        {
+            e.ToTable("oidc_exchange_codes");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.CodeHash).HasMaxLength(128).IsRequired();
+            e.Property(x => x.OutcomeType).HasMaxLength(24).IsRequired();
+            e.Property(x => x.ProviderKey).HasMaxLength(64).IsRequired();
+            e.Property(x => x.ReturnUrl).HasMaxLength(1024).IsRequired();
+            e.HasIndex(x => x.CodeHash).IsUnique();
+            e.HasIndex(x => x.ExpiresAt);
+            e.HasOne(x => x.Principal)
+                .WithMany()
+                .HasForeignKey(x => x.PrincipalId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.PendingLinkTicket)
+                .WithMany()
+                .HasForeignKey(x => x.PendingLinkTicketId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

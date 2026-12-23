@@ -156,8 +156,8 @@ function handleBlur() {
 </script>
 
 <template>
-  <div class="rounded-lg border border-default bg-default overflow-hidden">
-    <div class="flex items-center justify-between border-b border-default bg-elevated/50 px-3 py-1.5">
+  <div class="rounded-lg border border-default/70 bg-default overflow-hidden">
+    <div class="flex items-center justify-between border-b border-default/70 bg-elevated/30 px-3 py-1.5">
       <div class="flex items-center gap-1 text-xs text-muted">
         <UIcon name="i-lucide-file-text" class="size-3.5" />
         <span>Markdown 笔记（支持 `#42` / `KEY-1` 自动跳转）</span>
@@ -192,14 +192,14 @@ function handleBlur() {
       class="grid"
       :class="mode === 'split' ? 'grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-default' : 'grid-cols-1'"
     >
-      <div v-if="mode === 'source' || mode === 'split' || (mode === 'live' && editingInline)" class="p-3">
+      <div v-if="mode === 'source' || mode === 'split' || (mode === 'live' && editingInline)" class="p-4">
         <textarea
           ref="textareaRef"
           v-model="draft"
           rows="7"
           :readonly="readonly"
           :placeholder="placeholder || '支持 Markdown：**加粗**、`代码`、- [ ] 待办项、#42 任务引用...'"
-          class="w-full resize-y bg-transparent font-mono text-xs leading-relaxed text-default placeholder:text-muted focus:outline-none"
+          class="w-full resize-y bg-transparent font-mono text-sm leading-relaxed text-default placeholder:text-muted focus:outline-none"
           @blur="mode === 'live' ? handleBlur() : emit('save', draft)"
           @keydown.meta.s.prevent="emit('save', draft)"
           @keydown.ctrl.s.prevent="emit('save', draft)"
@@ -208,10 +208,10 @@ function handleBlur() {
 
       <div
         v-if="mode === 'split' || (mode === 'live' && !editingInline)"
-        class="min-h-28 p-3 text-sm leading-relaxed space-y-1.5 cursor-text"
+        class="min-h-32 p-4 text-sm leading-relaxed space-y-2 cursor-text"
         @click="mode === 'live' ? enterEdit() : undefined"
       >
-        <div v-if="!modelValue?.trim()" class="text-xs text-muted">
+        <div v-if="!modelValue?.trim()" class="text-sm text-muted">
           点击编辑描述（支持 `- [ ]` 交互复选框与 `#数字` 任务跳转）
         </div>
         <template v-else>

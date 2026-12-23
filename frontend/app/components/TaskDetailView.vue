@@ -1,0 +1,576 @@
+<script setup lang="ts">
+import {
+  CATEGORY_META,
+  PRIORITY_META,
+  RESOLUTION_META,
+  getTaskRouteKey,
+  normalizeTaskRouteParam,
+  type CycleItem,
+  type PrincipalItem,
+  type ProjectItem,
+  type TaskDetail,
+  type TaskItem,
+  type TaskLinkType,
+  type TaskPriority,
+  type TaskResolution
+} from '~/types/atlas'
+
+const props = defineProps<{
+  task: TaskDetail
+  backLabel: string
+  projects: ProjectItem[]
+  principals: PrincipalItem[]
+  cycles: CycleItem[]
+  linkCandidates: TaskItem[]
+}>()
+
+const emit = defineEmits<{
+  back: []
+  patch: [idOrKey: string, payload: Record<string, unknown>, done?: (ok: boolean) => void]
+  delete: [idOrKey: string]
+  comment: [idOrKey: string, contentMd: string]
+  addChild: [parentId: string, projectId: string, title: string]
+  addLink: [sourceKey: string, targetKey: string, linkType: TaskLinkType, done: (ok: boolean) => void]
+  removeLink: [sourceKey: string, targetKey: string, linkType: TaskLinkType]
+  toggleCycle: [cycleId: string, taskKey: string, attached: boolean]
+  navigateTask: [idOrKey: string]
+}>()
+
+const toast = useToast()
+
+const titleDraft = ref('')
+const titleSaving = ref(false)
+const descDraft = ref('')
+const shortKeyDraft = ref('')
+const commentDraft = ref('')
+const childTitleDraft = ref('')
+const linkTargetKey = ref('')
+const linkTypeDraft = ref<TaskLinkType>('Blocks')
+const linkSubmitting = ref(false)
+const confirmDelete = ref(false)
+
+watch(
+  () => props.task,
+  (t) => {
+    titleDraft.value = t.title
+    descDraft.value = t.descriptionMd ?? ''
+    shortKeyDraft.value = t.shortKey ?? ''
+    titleSaving.value = false
+    confirmDelete.value = false
+  },
+  { immediate: true }
+)
+
+const currentProject = computed(() =>
+  props.projects.find(p => p.id === props.task.projectId)
+)
+
+const workflowStates = computed(() =>
+  currentProject.value?.effectiveWorkflow.states ?? []
+)
+
+const stateItems = computed(() =>
+  workflowStates.value.map(s => ({ label: s.name, value: s.id }))
+)
+
+const currentStateColor = computed(() =>
+  workflowStates.value.find(s => s.id === props.task.stateId)?.color
+  ?? props.task.stateColor
+  ?? '#64748b'
+)
+
+const priorityItems = (['Urgent', 'High', 'Medium', 'Low', 'None'] as TaskPriority[]).map(p => ({
+  label: PRIORITY_META[p].label,
+  value: p,
+  icon: PRIORITY_META[p].icon
+}))
+
+const resolutionItems = (['None', 'Completed', 'Canceled', 'NotPlanned', 'Duplicate'] as TaskResolution[]).map(r => ({
+  label: RESOLUTION_META[r].label,
+  value: r
+}))
+
+const projectItems = computed(() =>
+  props.projects.map(p => ({
+    label: p.keyPrefix ? `${p.keyPrefix} · ${p.name}` : p.name,
+    value: p.id
+  }))
+)
+
+const assigneeItems = computed(() => [
+  { label: '未指派', value: '__NONE__' },
+  ...props.principals.map(p => ({
+    label: p.kind === 'Agent' ? `${p.displayName} (Agent)` : p.displayName,
+    value: p.id
+  }))
+])
+
+const linkableTaskItems = computed(() =>
+  props.linkCandidates
+    .filter(t => t.id !== props.task.id)
+    .map(t => ({
+      label: `${t.displayKey} · ${t.title}`,
+      value: t.displayKey
+    }))
+)
+
+const linkTypeItems: Array<{ label: string; value: TaskLinkType }> = [
+  { label: '阻塞 (Blocks)', value: 'Blocks' },
+  { label: '关联 (RelatesTo)', value: 'RelatesTo' },
+  { label: '重复 (Duplicates)', value: 'Duplicates' }
+]
+
+const shortKeyDirty = computed(() => {
+  const next = shortKeyDraft.value.trim().toUpperCase()
+  return Boolean(next) && next !== (props.task.shortKey ?? '')
+})
+
+// 标题保存统一走 blur，Enter 仅触发失焦，规避 Enter + blur 重复提交与中文 IME 误触发
+function saveTitle() {
+  if (titleSaving.value) return
+  const next = titleDraft.value.trim()
+  if (next && next !== props.task.title) {
+    titleSaving.value = true
+    emit('patch', props.task.id, { title: next }, () => {
+      titleSaving.value = false
+    })
+  }
+}
+
+function onTitleKeydown(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229) return
+  e.preventDefault()
+  const target = e.target as HTMLInputElement | null
+  target?.blur()
+}
+
+function saveShortKey() {
+  const next = shortKeyDraft.value.trim().toUpperCase()
+  if (next && next !== (props.task.shortKey ?? '')) {
+    emit('patch', props.task.id, { newShortKey: next })
+  }
+}
+
+function saveDescription(val: string) {
+  if (val !== (props.task.descriptionMd ?? '')) {
+    emit('patch', props.task.id, { descriptionMd: val })
+  }
+}
+
+function submitChild() {
+  if (!childTitleDraft.value.trim()) return
+  emit('addChild', props.task.id, props.task.projectId, childTitleDraft.value.trim())
+  childTitleDraft.value = ''
+}
+
+function submitLink() {
+  if (!linkTargetKey.value || linkSubmitting.value) return
+  linkSubmitting.value = true
+  emit('addLink', props.task.id, linkTargetKey.value, linkTypeDraft.value, (ok: boolean) => {
+    linkSubmitting.value = false
+    if (ok) {
+      linkTargetKey.value = ''
+    }
+  })
+}
+
+function submitComment() {
+  if (!commentDraft.value.trim()) return
+  emit('comment', props.task.id, commentDraft.value.trim())
+  commentDraft.value = ''
+}
+
+async function copyTaskLink() {
+  if (typeof window === 'undefined' || !navigator.clipboard) return
+  const url = `${window.location.origin}/tasks/${encodeURIComponent(getTaskRouteKey(props.task))}`
+  try {
+    await navigator.clipboard.writeText(url)
+    toast.add({ title: '已复制任务链接', description: getTaskRouteKey(props.task), color: 'neutral' })
+  } catch {
+    toast.add({ title: '复制失败', color: 'error' })
+  }
+}
+</script>
+
+<template>
+  <div class="flex h-full min-h-0 flex-col bg-default">
+    <!-- 顶部面包屑与动作栏 -->
+    <div class="sticky top-0 z-10 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-default bg-default/90 px-4 backdrop-blur-sm">
+      <div class="flex items-center gap-2 min-w-0">
+        <UDashboardSidebarToggle class="lg:hidden" />
+        <UDashboardSidebarCollapse class="hidden lg:flex" />
+        <UButton
+          size="sm"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-arrow-left"
+          :label="backLabel"
+          @click="emit('back')"
+        />
+        <span class="text-sm text-muted">/</span>
+        <span class="font-mono text-sm text-muted shrink-0 tabular-nums">#{{ task.number }}</span>
+        <span v-if="task.shortKey" class="font-mono text-sm font-semibold text-primary shrink-0">
+          {{ task.shortKey }}
+        </span>
+        <UBadge
+          v-if="task.aliases.length > 0"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          class="hidden sm:inline-flex font-mono"
+        >
+          别名 {{ task.aliases.join(', ') }}
+        </UBadge>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <UButton
+          size="sm"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-link"
+          aria-label="复制任务链接"
+          @click="copyTaskLink"
+        />
+
+        <UButton
+          size="sm"
+          :color="task.stateCategory === 'Closed' ? 'neutral' : 'success'"
+          variant="soft"
+          :icon="task.stateCategory === 'Closed' ? 'i-lucide-rotate-ccw' : 'i-lucide-check'"
+          :label="task.stateCategory === 'Closed' ? '重新打开' : '标记完成'"
+          @click="emit('patch', task.id, { targetCategory: task.stateCategory === 'Closed' ? 'Open' : 'Closed' })"
+        />
+
+        <UButton
+          v-if="!confirmDelete"
+          size="sm"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-trash-2"
+          aria-label="删除任务"
+          @click="confirmDelete = true"
+        />
+        <UButton
+          v-else
+          size="sm"
+          color="error"
+          variant="soft"
+          label="确认删除"
+          @click="emit('delete', task.id)"
+        />
+      </div>
+    </div>
+
+    <!-- Linear 风格居中无缝画布：正文与轻量属性列一同向中间收拢，不留贴边右侧栏与分割线 -->
+    <div class="flex-1 min-h-0 overflow-y-auto">
+      <div class="mx-auto w-full max-w-5xl px-6 py-8 sm:px-10 sm:py-10">
+        <div class="flex flex-col lg:flex-row lg:items-start gap-8 lg:gap-12 xl:gap-16">
+          <!-- 左侧正文与协作流 -->
+          <div class="flex-1 min-w-0 divide-y divide-default/70">
+            <div class="pb-7 space-y-5">
+              <input
+                v-model="titleDraft"
+                type="text"
+                class="w-full bg-transparent text-2xl sm:text-[26px] font-semibold leading-snug tracking-tight text-default focus:outline-none border-b border-transparent focus:border-primary pb-1"
+                @blur="saveTitle"
+                @keydown.enter="onTitleKeydown"
+              >
+
+              <LiveMarkdownEditor
+                v-model="descDraft"
+                @save="saveDescription"
+                @navigate-task="emit('navigateTask', $event)"
+              />
+            </div>
+
+            <!-- WBS 子任务 -->
+            <div class="py-6 space-y-3">
+              <h3 class="text-[13px] font-medium text-muted">
+                子任务 ({{ task.children.length }})
+              </h3>
+
+              <div v-if="task.children.length > 0" class="rounded-lg border border-default/80 divide-y divide-default/80 overflow-hidden">
+                <button
+                  v-for="child in task.children"
+                  :key="child.id"
+                  type="button"
+                  class="flex w-full items-center gap-3 px-3.5 py-2.5 text-left text-sm hover:bg-elevated/50 transition-colors"
+                  @click="emit('navigateTask', getTaskRouteKey(child))"
+                >
+                  <span class="size-2 rounded-full shrink-0" :style="{ backgroundColor: child.stateColor }" />
+                  <span class="font-mono text-xs text-muted shrink-0 tabular-nums">{{ child.displayKey }}</span>
+                  <span class="flex-1 truncate text-default">{{ child.title }}</span>
+                  <UBadge :color="CATEGORY_META[child.stateCategory].color" variant="subtle" size="sm">
+                    {{ child.stateName }}
+                  </UBadge>
+                </button>
+              </div>
+
+              <form class="flex items-center gap-2" @submit.prevent="submitChild">
+                <UInput
+                  v-model="childTitleDraft"
+                  size="sm"
+                  placeholder="新增子任务标题，回车拆解..."
+                  class="flex-1"
+                />
+                <UButton
+                  type="submit"
+                  size="sm"
+                  color="neutral"
+                  variant="soft"
+                  label="添加子任务"
+                  :disabled="!childTitleDraft.trim()"
+                />
+              </form>
+            </div>
+
+            <!-- DAG 依赖与关联 -->
+            <div class="py-6 space-y-3">
+              <h3 class="text-[13px] font-medium text-muted">
+                依赖与关联 ({{ task.links.length }})
+              </h3>
+
+              <div v-if="task.links.length > 0" class="rounded-lg border border-default/80 divide-y divide-default/80 overflow-hidden">
+                <div
+                  v-for="(link, idx) in task.links"
+                  :key="`${link.sourceTaskId}-${link.targetTaskId}-${link.linkType}-${idx}`"
+                  class="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm"
+                >
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <UBadge color="neutral" variant="soft" size="sm" class="shrink-0">{{ link.linkType }}</UBadge>
+                    <button
+                      type="button"
+                      class="font-mono text-[13px] text-primary hover:underline truncate"
+                      @click="emit('navigateTask', normalizeTaskRouteParam(link.sourceTaskId === task.id ? link.targetKey : link.sourceKey))"
+                    >
+                      {{
+                        link.sourceTaskId === task.id
+                          ? `→ ${link.targetKey} · ${link.targetTitle}`
+                          : `← ${link.sourceKey} · ${link.sourceTitle}`
+                      }}
+                    </button>
+                  </div>
+
+                  <UButton
+                    size="sm"
+                    color="neutral"
+                    variant="ghost"
+                    icon="i-lucide-unlink"
+                    aria-label="移除关联"
+                    @click="emit('removeLink', link.sourceKey, link.targetKey, link.linkType)"
+                  />
+                </div>
+              </div>
+
+              <form class="flex flex-wrap items-center gap-2" @submit.prevent="submitLink">
+                <USelect
+                  v-model="linkTypeDraft"
+                  :items="linkTypeItems"
+                  size="sm"
+                  class="w-40"
+                />
+                <USelect
+                  v-model="linkTargetKey"
+                  :items="linkableTaskItems"
+                  placeholder="选择目标任务"
+                  size="sm"
+                  class="flex-1 min-w-48"
+                />
+                <UButton
+                  type="submit"
+                  size="sm"
+                  color="neutral"
+                  variant="soft"
+                  label="建立关联"
+                  :loading="linkSubmitting"
+                  :disabled="!linkTargetKey"
+                />
+              </form>
+            </div>
+
+            <!-- 动态与评论 -->
+            <div class="pt-6 space-y-3">
+              <h3 class="text-[13px] font-medium text-muted">
+                动态与评论 ({{ task.activities.length }})
+              </h3>
+
+              <div v-if="task.activities.length > 0" class="space-y-2.5">
+                <div
+                  v-for="act in task.activities"
+                  :key="act.id"
+                  class="rounded-lg border border-default/70 bg-elevated/25 px-4 py-3 text-sm space-y-1.5"
+                >
+                  <div class="flex items-center justify-between gap-2 text-xs text-muted">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <span class="font-medium text-default">{{ act.actorName }}</span>
+                      <UBadge v-if="act.actorKind === 'Agent'" color="primary" variant="subtle" size="sm">Agent</UBadge>
+                      <span>{{ act.action }}</span>
+                      <span v-if="act.field" class="font-mono text-xs">({{ act.field }}: {{ act.oldValue || '空' }} → {{ act.newValue || '空' }})</span>
+                    </div>
+                    <span class="font-mono text-xs shrink-0 tabular-nums">{{ act.createdAt.slice(0, 16).replace('T', ' ') }}</span>
+                  </div>
+                  <p v-if="act.detailMd" class="whitespace-pre-wrap text-sm text-default leading-relaxed">
+                    {{ act.detailMd }}
+                  </p>
+                </div>
+              </div>
+
+              <form class="space-y-2.5" @submit.prevent="submitComment">
+                <UTextarea
+                  v-model="commentDraft"
+                  :rows="3"
+                  placeholder="记录进展或上下文..."
+                  class="w-full"
+                />
+                <div class="flex justify-end">
+                  <UButton type="submit" size="sm" color="primary" label="发表评论" :disabled="!commentDraft.trim()" />
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- 右侧内联 Properties 列（紧邻正文向中间靠拢，无外框与贴边色块） -->
+          <aside class="w-full lg:w-64 shrink-0 lg:sticky lg:top-8 space-y-4 border-t border-default/70 pt-6 lg:border-t-0 lg:pt-1">
+            <div class="text-xs font-medium text-muted px-1">
+              Properties
+            </div>
+
+            <div class="space-y-1.5">
+              <!-- 状态 -->
+              <div class="flex items-center gap-2">
+                <span class="w-14 shrink-0 text-xs text-muted px-1">状态</span>
+                <div class="flex-1 min-w-0 flex items-center gap-1.5">
+                  <span class="size-2 rounded-full shrink-0 ml-1" :style="{ backgroundColor: currentStateColor }" />
+                  <USelect
+                    v-if="workflowStates.length > 0"
+                    :model-value="task.stateId"
+                    :items="stateItems"
+                    size="sm"
+                    variant="ghost"
+                    class="flex-1 min-w-0"
+                    @update:model-value="(val: string) => emit('patch', task.id, { stateId: val })"
+                  />
+                  <span v-else class="text-xs text-muted px-2">{{ task.stateName || '未配置' }}</span>
+                </div>
+              </div>
+
+              <!-- 优先级 -->
+              <div class="flex items-center gap-2">
+                <span class="w-14 shrink-0 text-xs text-muted px-1">优先级</span>
+                <div class="flex-1 min-w-0 flex items-center gap-1.5">
+                  <UIcon
+                    :name="PRIORITY_META[task.priority].icon"
+                    class="size-3.5 shrink-0 ml-0.5"
+                    :class="{
+                      'text-error': task.priority === 'Urgent',
+                      'text-warning': task.priority === 'High',
+                      'text-info': task.priority === 'Medium',
+                      'text-muted': task.priority === 'Low' || task.priority === 'None'
+                    }"
+                  />
+                  <USelect
+                    :model-value="task.priority"
+                    :items="priorityItems"
+                    size="sm"
+                    variant="ghost"
+                    class="flex-1 min-w-0"
+                    @update:model-value="(val: TaskPriority) => emit('patch', task.id, { priority: val })"
+                  />
+                </div>
+              </div>
+
+              <!-- 负责人 -->
+              <div class="flex items-center gap-2">
+                <span class="w-14 shrink-0 text-xs text-muted px-1">负责人</span>
+                <div class="flex-1 min-w-0 flex items-center gap-1.5">
+                  <UIcon name="i-lucide-user" class="size-3.5 shrink-0 ml-0.5 text-muted" />
+                  <USelect
+                    :model-value="task.assigneePrincipalId ?? '__NONE__'"
+                    :items="assigneeItems"
+                    size="sm"
+                    variant="ghost"
+                    class="flex-1 min-w-0"
+                    @update:model-value="(val: string) => val === '__NONE__' ? emit('patch', task.id, { clearAssignee: true }) : emit('patch', task.id, { assigneePrincipalId: val })"
+                  />
+                </div>
+              </div>
+
+              <!-- 所属项目 -->
+              <div class="flex items-center gap-2">
+                <span class="w-14 shrink-0 text-xs text-muted px-1">项目</span>
+                <div class="flex-1 min-w-0 flex items-center gap-1.5">
+                  <UIcon name="i-lucide-box" class="size-3.5 shrink-0 ml-0.5 text-muted" />
+                  <USelect
+                    :model-value="task.projectId"
+                    :items="projectItems"
+                    size="sm"
+                    variant="ghost"
+                    class="flex-1 min-w-0"
+                    @update:model-value="(val: string) => val !== task.projectId && emit('patch', task.id, { moveToProjectId: val })"
+                  />
+                </div>
+              </div>
+
+              <!-- 完结原因（仅已结束时显示） -->
+              <div v-if="task.stateCategory === 'Closed'" class="flex items-center gap-2">
+                <span class="w-14 shrink-0 text-xs text-muted px-1">完结</span>
+                <div class="flex-1 min-w-0 flex items-center gap-1.5">
+                  <UIcon name="i-lucide-check-circle-2" class="size-3.5 shrink-0 ml-0.5 text-success" />
+                  <USelect
+                    :model-value="task.resolution"
+                    :items="resolutionItems"
+                    size="sm"
+                    variant="ghost"
+                    class="flex-1 min-w-0"
+                    @update:model-value="(val: TaskResolution) => emit('patch', task.id, { resolution: val })"
+                  />
+                </div>
+              </div>
+
+              <!-- 短 ID -->
+              <div class="flex items-center gap-2 pt-1">
+                <span class="w-14 shrink-0 text-xs text-muted px-1">短 ID</span>
+                <div class="flex-1 min-w-0 flex items-center gap-1">
+                  <UInput
+                    v-model="shortKeyDraft"
+                    size="sm"
+                    variant="ghost"
+                    placeholder="如 ENG-12"
+                    class="flex-1 min-w-0 font-mono"
+                    @keydown.enter.prevent="saveShortKey"
+                  />
+                  <UButton
+                    v-if="shortKeyDirty"
+                    size="xs"
+                    color="primary"
+                    variant="soft"
+                    label="保存"
+                    @click="saveShortKey"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- 所属 Cycle -->
+            <div v-if="cycles.length > 0" class="border-t border-default/60 pt-4 space-y-2 px-1">
+              <div class="text-xs font-medium text-muted">Cycles</div>
+              <div class="flex flex-wrap gap-1.5">
+                <UButton
+                  v-for="c in cycles"
+                  :key="c.id"
+                  size="xs"
+                  :color="task.cycleIds.includes(c.id) ? 'primary' : 'neutral'"
+                  :variant="task.cycleIds.includes(c.id) ? 'soft' : 'outline'"
+                  :icon="task.cycleIds.includes(c.id) ? 'i-lucide-check' : 'i-lucide-plus'"
+                  :label="c.name"
+                  @click="emit('toggleCycle', c.id, task.id, task.cycleIds.includes(c.id))"
+                />
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

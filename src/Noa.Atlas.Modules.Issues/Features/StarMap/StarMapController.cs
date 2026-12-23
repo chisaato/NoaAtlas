@@ -25,6 +25,11 @@ public sealed class StarMapController(
         [FromQuery] string? rootTask,
         CancellationToken ct)
     {
+        if (!projectId.HasValue && !cycleId.HasValue && string.IsNullOrWhiteSpace(rootTask))
+        {
+            return BadRequest(new { error = "星图查询必须指定范围（projectId、cycleId 或 rootTask）。" });
+        }
+
         var current = await principalAccessor.GetCurrentAsync(ct);
         var accessible = await accessService.GetAccessibleProjectIdsAsync(current.PrincipalId, AclRole.Viewer, ct);
 

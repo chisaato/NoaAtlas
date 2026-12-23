@@ -1,0 +1,737 @@
+using System.Data;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Noa.Atlas.Modules.Issues.Data;
+using Noa.Atlas.Modules.Issues.Domain;
+
+namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
+
+[ApiController]
+[Route("api/auth")]
+public sealed class OidcController(
+    IssuesDbContext db,
+    OidcClientService oidcClient,
+    InstanceSettingsService settingsService,
+    UserProvisioningService userProvisioningService,
+    PasswordService passwordService,
+    JwtTokenService jwtTokenService,
+    RefreshTokenService refreshTokenService,
+    ICurrentPrincipalAccessor principalAccessor,
+    TimeProvider timeProvider) : ControllerBase
+{
+    public sealed record LinkStartRequest(string? ReturnUrl);
+    public sealed record ExchangeRequest(string Code);
+    public sealed record LinkExistingRequest(string Ticket, string Login, string Password);
+    public sealed record CreateUserFromOidcRequest(
+        string Ticket,
+        string Username,
+        string? DisplayName,
+        string? Email,
+        string? InviteCode);
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    [AllowAnonymous]
+    [HttpGet("oidc/{provider}/login")]
+    public async Task<IActionResult> LoginStart(
+        string provider,
+        [FromQuery] string? returnUrl,
+        CancellationToken ct)
+    {
+        var config = oidcClient.FindEnabledProvider(provider);
+        if (config is null)
+        {
+            return NotFound(new { code = "oidc_provider_not_found", error = "未找到或未启用该 OIDC 提供方。" });
+        }
+
+        var resolvedReturnUrl = string.IsNullOrWhiteSpace(returnUrl)
+            ? oidcClient.ResolveDefaultReturnUrl()
+            : returnUrl.Trim();
+
+        if (!oidcClient.IsAllowedReturnUrl(resolvedReturnUrl))
+        {
+            return BadRequest(new { code = "invalid_return_url", error = "不支持的回跳地址。" });
+        }
+
+        var authorizeUrl = await CreateStateAndAuthorizeUrlAsync(
+            config,
+            flow: "Login",
+            expectedPrincipalId: null,
+            resolvedReturnUrl,
+            ct);
+
+        return Redirect(authorizeUrl);
+    }
+
+    [HttpPost("oidc/{provider}/link/start")]
+    public async Task<IActionResult> LinkStart(
+        string provider,
+        [FromBody] LinkStartRequest? req,
+        CancellationToken ct)
+    {
+        var config = oidcClient.FindEnabledProvider(provider);
+        if (config is null)
+        {
+            return NotFound(new { code = "oidc_provider_not_found", error = "未找到或未启用该 OIDC 提供方。" });
+        }
+
+        var resolvedReturnUrl = string.IsNullOrWhiteSpace(req?.ReturnUrl)
+            ? oidcClient.ResolveDefaultReturnUrl()
+            : req.ReturnUrl.Trim();
+
+        if (!oidcClient.IsAllowedReturnUrl(resolvedReturnUrl))
+        {
+            return BadRequest(new { code = "invalid_return_url", error = "不支持的回跳地址。" });
+        }
+
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        var authorizeUrl = await CreateStateAndAuthorizeUrlAsync(
+            config,
+            flow: "Link",
+            expectedPrincipalId: current.PrincipalId,
+            resolvedReturnUrl,
+            ct);
+
+        return Ok(new { authorizeUrl });
+    }
+
+    [AllowAnonymous]
+    [HttpGet("oidc/{provider}/callback")]
+    public async Task<IActionResult> Callback(
+        string provider,
+        [FromQuery] string? code,
+        [FromQuery] string? state,
+        [FromQuery] string? error,
+        CancellationToken ct)
+    {
+        var fallbackUrl = oidcClient.ResolveDefaultReturnUrl();
+        var config = oidcClient.FindEnabledProvider(provider);
+        if (config is null)
+        {
+            return Redirect(AppendQuery(fallbackUrl, "error", "oidc_provider_not_found"));
+        }
+
+        if (string.IsNullOrWhiteSpace(state))
+        {
+            return Redirect(AppendQuery(fallbackUrl, "error", "invalid_state"));
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var stateHash = RefreshTokenService.HashOpaqueToken(state);
+        OidcAuthState? authState;
+
+        await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct))
+        {
+            authState = await db.OidcAuthStates
+                .FromSqlInterpolated($"SELECT * FROM issues.oidc_auth_states WHERE state_hash = {stateHash} FOR UPDATE")
+                .FirstOrDefaultAsync(ct);
+
+            if (authState is null ||
+                authState.ConsumedAt.HasValue ||
+                now >= authState.ExpiresAt ||
+                !string.Equals(authState.ProviderKey, config.Key.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return Redirect(AppendQuery(authState?.ReturnUrl ?? fallbackUrl, "error", "invalid_state"));
+            }
+
+            authState.ConsumedAt = now;
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+
+        var targetReturnUrl = authState.ReturnUrl;
+
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            return Redirect(AppendQuery(targetReturnUrl, "error", error.Trim()));
+        }
+
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return Redirect(AppendQuery(targetReturnUrl, "error", "missing_code"));
+        }
+
+        OidcUserClaims claims;
+        try
+        {
+            var callbackUri = BuildCallbackUrl(config.Key.Trim().ToLowerInvariant());
+            claims = await oidcClient.ExchangeCodeAndValidateIdTokenAsync(
+                config,
+                code,
+                callbackUri,
+                authState.CodeVerifier,
+                authState.Nonce,
+                ct);
+        }
+        catch
+        {
+            return Redirect(AppendQuery(targetReturnUrl, "error", "oidc_token_validation_failed"));
+        }
+
+        // 严格仅按 (issuer, subject) 查找外部身份；严禁使用邮箱匹配任何本地账号
+        var existingIdentity = await db.ExternalIdentities
+            .Include(x => x.Principal!)
+                .ThenInclude(p => p.UserProfile)
+            .FirstOrDefaultAsync(x => x.Issuer == claims.Issuer && x.Subject == claims.Subject, ct);
+
+        if (string.Equals(authState.Flow, "Link", StringComparison.Ordinal))
+        {
+            if (!authState.ExpectedPrincipalId.HasValue)
+            {
+                return Redirect(AppendQuery(targetReturnUrl, "error", "invalid_link_state"));
+            }
+
+            var targetUser = await db.Users
+                .Include(u => u.Principal)
+                .FirstOrDefaultAsync(u => u.PrincipalId == authState.ExpectedPrincipalId.Value, ct);
+
+            if (targetUser?.Principal is null || targetUser.IsDisabled)
+            {
+                return Redirect(AppendQuery(targetReturnUrl, "error", "account_disabled"));
+            }
+
+            if (existingIdentity is not null)
+            {
+                if (existingIdentity.PrincipalId != targetUser.PrincipalId)
+                {
+                    return Redirect(AppendQuery(targetReturnUrl, "error", "identity_already_linked"));
+                }
+
+                existingIdentity.Email = claims.Email;
+                existingIdentity.DisplayName = claims.DisplayName;
+                existingIdentity.AvatarUrl = claims.AvatarUrl;
+                existingIdentity.LastLoginAt = now;
+            }
+            else
+            {
+                db.ExternalIdentities.Add(new ExternalIdentity
+                {
+                    Id = Guid.CreateVersion7(),
+                    PrincipalId = targetUser.PrincipalId,
+                    ProviderKey = config.Key.Trim().ToLowerInvariant(),
+                    Issuer = claims.Issuer,
+                    Subject = claims.Subject,
+                    Email = claims.Email,
+                    DisplayName = claims.DisplayName,
+                    AvatarUrl = claims.AvatarUrl,
+                    LinkedAt = now,
+                    LastLoginAt = now
+                });
+            }
+
+            var exchangeCode = await CreateExchangeCodeAsync(
+                outcomeType: "Linked",
+                principalId: targetUser.PrincipalId,
+                pendingLinkTicketId: null,
+                providerKey: config.Key.Trim().ToLowerInvariant(),
+                returnUrl: targetReturnUrl,
+                now,
+                ct);
+
+            await db.SaveChangesAsync(ct);
+            return Redirect(AppendQuery(targetReturnUrl, "code", exchangeCode));
+        }
+
+        // Login 流程
+        if (existingIdentity?.Principal?.UserProfile is not null)
+        {
+            if (existingIdentity.Principal.UserProfile.IsDisabled)
+            {
+                return Redirect(AppendQuery(targetReturnUrl, "error", "account_disabled"));
+            }
+
+            existingIdentity.LastLoginAt = now;
+            existingIdentity.Email = claims.Email;
+            existingIdentity.DisplayName = claims.DisplayName;
+            existingIdentity.AvatarUrl = claims.AvatarUrl;
+
+            var exchangeCode = await CreateExchangeCodeAsync(
+                outcomeType: "Session",
+                principalId: existingIdentity.PrincipalId,
+                pendingLinkTicketId: null,
+                providerKey: config.Key.Trim().ToLowerInvariant(),
+                returnUrl: targetReturnUrl,
+                now,
+                ct);
+
+            await db.SaveChangesAsync(ct);
+            return Redirect(AppendQuery(targetReturnUrl, "code", exchangeCode));
+        }
+
+        // 未绑定：创建 PendingLinkTicket（不直接下发到 URL，仅通过一次性交换码取回）
+        var ticket = new PendingLinkTicket
+        {
+            Id = Guid.CreateVersion7(),
+            TicketHash = null,
+            ProviderKey = config.Key.Trim().ToLowerInvariant(),
+            Issuer = claims.Issuer,
+            Subject = claims.Subject,
+            Email = claims.Email,
+            DisplayName = claims.DisplayName,
+            AvatarUrl = claims.AvatarUrl,
+            GroupsJson = JsonSerializer.Serialize(claims.Groups, JsonOptions),
+            CreatedAt = now,
+            ExpiresAt = now.AddMinutes(10)
+        };
+        db.PendingLinkTickets.Add(ticket);
+
+        var pendingExchangeCode = await CreateExchangeCodeAsync(
+            outcomeType: "PendingLink",
+            principalId: null,
+            pendingLinkTicketId: ticket.Id,
+            providerKey: config.Key.Trim().ToLowerInvariant(),
+            returnUrl: targetReturnUrl,
+            now,
+            ct);
+
+        await db.SaveChangesAsync(ct);
+        return Redirect(AppendQuery(targetReturnUrl, "code", pendingExchangeCode));
+    }
+
+    [AllowAnonymous]
+    [HttpPost("oidc/exchange")]
+    public async Task<IActionResult> Exchange([FromBody] ExchangeRequest req, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(req.Code))
+        {
+            return BadRequest(new { code = "missing_exchange_code", error = "缺少交换码。" });
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var codeHash = RefreshTokenService.HashOpaqueToken(req.Code);
+
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        var exchange = await db.OidcExchangeCodes
+            .FromSqlInterpolated($"SELECT * FROM issues.oidc_exchange_codes WHERE code_hash = {codeHash} FOR UPDATE")
+            .FirstOrDefaultAsync(ct);
+
+        if (exchange is null || exchange.ConsumedAt.HasValue || now >= exchange.ExpiresAt)
+        {
+            return Unauthorized(new { code = "exchange_code_invalid", error = "交换码无效或已过期，请重新发起登录。" });
+        }
+
+        exchange.ConsumedAt = now;
+        await db.SaveChangesAsync(ct);
+
+        if (string.Equals(exchange.OutcomeType, "Linked", StringComparison.Ordinal))
+        {
+            await tx.CommitAsync(ct);
+            return Ok(new
+            {
+                outcome = "linked",
+                providerKey = exchange.ProviderKey,
+                returnUrl = exchange.ReturnUrl
+            });
+        }
+
+        if (string.Equals(exchange.OutcomeType, "Session", StringComparison.Ordinal))
+        {
+            var principal = await db.Principals
+                .Include(p => p.UserProfile)
+                .FirstOrDefaultAsync(p => p.Id == exchange.PrincipalId, ct);
+
+            if (principal?.UserProfile is null || principal.UserProfile.IsDisabled)
+            {
+                await tx.CommitAsync(ct);
+                return StatusCode(403, new { code = "user_disabled", error = "该账号已被停用或不存在。" });
+            }
+
+            var access = jwtTokenService.Issue(principal, principal.UserProfile);
+            var refresh = await refreshTokenService.IssueFamilyAsync(
+                principal.Id,
+                Request.Headers.UserAgent.FirstOrDefault(),
+                HttpContext.Connection.RemoteIpAddress?.ToString(),
+                ct);
+
+            await tx.CommitAsync(ct);
+            return Ok(new
+            {
+                outcome = "session",
+                accessToken = access.Token,
+                accessExpiresAt = access.ExpiresAt,
+                refreshToken = refresh.Token,
+                refreshExpiresAt = refresh.ExpiresAt,
+                user = AuthSessionController.ToUserDto(principal, principal.UserProfile)
+            });
+        }
+
+        // PendingLink：在此刻生成一次性明文票据并落盘哈希，确保 URL 从未携带票据
+        var ticketEntity = await db.PendingLinkTickets
+            .FirstOrDefaultAsync(t => t.Id == exchange.PendingLinkTicketId, ct);
+
+        if (ticketEntity is null || ticketEntity.ConsumedAt.HasValue || now >= ticketEntity.ExpiresAt)
+        {
+            await tx.CommitAsync(ct);
+            return Unauthorized(new { code = "pending_link_expired", error = "绑定票据已过期，请重新通过 OIDC 登录。" });
+        }
+
+        var plainTicket = $"plt_{RefreshTokenService.GenerateOpaqueToken()}";
+        ticketEntity.TicketHash = RefreshTokenService.HashOpaqueToken(plainTicket);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+
+        var groups = ParseGroups(ticketEntity.GroupsJson);
+        var snapshot = await settingsService.GetSnapshotAsync(ct);
+        var policy = InstanceSettingsService.EvaluateOidcCreatePolicy(snapshot, ticketEntity.ProviderKey, groups);
+        var providerCfg = oidcClient.FindEnabledProvider(ticketEntity.ProviderKey);
+
+        return Ok(new
+        {
+            outcome = "pending_link",
+            ticket = plainTicket,
+            providerKey = ticketEntity.ProviderKey,
+            providerDisplayName = providerCfg?.DisplayName ?? ticketEntity.ProviderKey,
+            issuer = ticketEntity.Issuer,
+            subject = ticketEntity.Subject,
+            email = ticketEntity.Email,
+            displayName = ticketEntity.DisplayName,
+            avatarUrl = ticketEntity.AvatarUrl,
+            canCreateUser = policy.CanCreateUser,
+            createUserBlockedReason = policy.BlockedReason,
+            requireInvite = policy.RequireInvite,
+            expiresAt = ticketEntity.ExpiresAt
+        });
+    }
+
+    [AllowAnonymous]
+    [HttpPost("oidc/link-existing")]
+    public async Task<IActionResult> LinkExisting([FromBody] LinkExistingRequest req, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(req.Ticket) || string.IsNullOrWhiteSpace(req.Login) || string.IsNullOrEmpty(req.Password))
+        {
+            return BadRequest(new { code = "invalid_request", error = "票据、本地账号与密码均不能为空。" });
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var ticketHash = RefreshTokenService.HashOpaqueToken(req.Ticket);
+
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        var ticket = await db.PendingLinkTickets
+            .FromSqlInterpolated($"SELECT * FROM issues.pending_link_tickets WHERE ticket_hash = {ticketHash} FOR UPDATE")
+            .FirstOrDefaultAsync(ct);
+
+        if (ticket is null || ticket.ConsumedAt.HasValue || now >= ticket.ExpiresAt)
+        {
+            return Unauthorized(new { code = "pending_link_invalid", error = "绑定票据无效或已过期。" });
+        }
+
+        var login = req.Login.Trim().ToLowerInvariant();
+        var user = await db.Users
+            .Include(u => u.Principal)
+            .FirstOrDefaultAsync(u => u.Username == login || (u.Email != null && u.Email == login), ct);
+
+        // 密码错误时不消费票据，允许用户纠正输入后重试
+        if (user?.Principal is null || string.IsNullOrWhiteSpace(user.PasswordHash) || !passwordService.Verify(user, req.Password))
+        {
+            return Unauthorized(new { code = "invalid_credentials", error = "本地账号或密码错误。" });
+        }
+
+        if (user.IsDisabled)
+        {
+            return StatusCode(403, new { code = "user_disabled", error = "目标本地账号已停用。" });
+        }
+
+        var alreadyBound = await db.ExternalIdentities
+            .AnyAsync(x => x.Issuer == ticket.Issuer && x.Subject == ticket.Subject, ct);
+        if (alreadyBound)
+        {
+            return Conflict(new { code = "identity_already_linked", error = "该外部身份已绑定其他账号。" });
+        }
+
+        db.ExternalIdentities.Add(new ExternalIdentity
+        {
+            Id = Guid.CreateVersion7(),
+            PrincipalId = user.PrincipalId,
+            ProviderKey = ticket.ProviderKey,
+            Issuer = ticket.Issuer,
+            Subject = ticket.Subject,
+            Email = ticket.Email,
+            DisplayName = ticket.DisplayName,
+            AvatarUrl = ticket.AvatarUrl,
+            LinkedAt = now,
+            LastLoginAt = now
+        });
+
+        ticket.ConsumedAt = now;
+        await db.SaveChangesAsync(ct);
+
+        var access = jwtTokenService.Issue(user.Principal, user);
+        var refresh = await refreshTokenService.IssueFamilyAsync(
+            user.PrincipalId,
+            Request.Headers.UserAgent.FirstOrDefault(),
+            HttpContext.Connection.RemoteIpAddress?.ToString(),
+            ct);
+
+        await tx.CommitAsync(ct);
+        return Ok(new AuthSessionController.AuthSessionResponse(
+            access.Token,
+            access.ExpiresAt,
+            refresh.Token,
+            refresh.ExpiresAt,
+            AuthSessionController.ToUserDto(user.Principal, user)));
+    }
+
+    [AllowAnonymous]
+    [HttpPost("oidc/create-user")]
+    public async Task<IActionResult> CreateUserFromOidc([FromBody] CreateUserFromOidcRequest req, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(req.Ticket) || string.IsNullOrWhiteSpace(req.Username))
+        {
+            return BadRequest(new { code = "invalid_request", error = "绑定票据和用户名不能为空。" });
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var ticketHash = RefreshTokenService.HashOpaqueToken(req.Ticket);
+
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        var ticket = await db.PendingLinkTickets
+            .FromSqlInterpolated($"SELECT * FROM issues.pending_link_tickets WHERE ticket_hash = {ticketHash} FOR UPDATE")
+            .FirstOrDefaultAsync(ct);
+
+        if (ticket is null || ticket.ConsumedAt.HasValue || now >= ticket.ExpiresAt)
+        {
+            return Unauthorized(new { code = "pending_link_invalid", error = "绑定票据无效或已过期。" });
+        }
+
+        var groups = ParseGroups(ticket.GroupsJson);
+        var snapshot = await settingsService.GetSnapshotAsync(ct);
+        var policy = InstanceSettingsService.EvaluateOidcCreatePolicy(snapshot, ticket.ProviderKey, groups);
+
+        if (!policy.CanCreateUser)
+        {
+            var code = policy.BlockedReason?.Contains("用户组") == true
+                ? "oidc_group_not_allowed"
+                : "oidc_user_creation_disabled";
+            return StatusCode(403, new { code, error = policy.BlockedReason });
+        }
+
+        if (policy.RequireInvite)
+        {
+            var inviteResult = await settingsService.TryConsumeInviteCodeAsync(req.InviteCode, ct);
+            if (!inviteResult.Succeeded)
+            {
+                return StatusCode(403, new { code = "invite_code_invalid", error = inviteResult.ErrorMessage });
+            }
+        }
+
+        if (await db.ExternalIdentities.AnyAsync(x => x.Issuer == ticket.Issuer && x.Subject == ticket.Subject, ct))
+        {
+            return Conflict(new { code = "identity_already_linked", error = "该外部身份已绑定其他账号。" });
+        }
+
+        var username = UserProvisioningService.NormalizeUsername(req.Username);
+        if (await db.Users.AnyAsync(u => u.Username == username, ct))
+        {
+            return Conflict(new { code = "username_taken", error = $"用户名 '{username}' 已被使用。" });
+        }
+
+        var email = UserProvisioningService.NormalizeEmail(req.Email ?? ticket.Email);
+        if (email is not null && await db.Users.AnyAsync(u => u.Email == email, ct))
+        {
+            return Conflict(new { code = "email_taken", error = $"邮箱 '{email}' 已被使用。" });
+        }
+
+        var displayName = string.IsNullOrWhiteSpace(req.DisplayName)
+            ? (ticket.DisplayName ?? username)
+            : req.DisplayName.Trim();
+
+        // 绝不将首个或任何 OIDC 新建用户自动提权为超管
+        var principal = await userProvisioningService.CreateHumanUserAsync(
+            username,
+            displayName,
+            email,
+            plainPassword: null,
+            isInstanceAdmin: false,
+            ct);
+
+        db.ExternalIdentities.Add(new ExternalIdentity
+        {
+            Id = Guid.CreateVersion7(),
+            PrincipalId = principal.Id,
+            ProviderKey = ticket.ProviderKey,
+            Issuer = ticket.Issuer,
+            Subject = ticket.Subject,
+            Email = ticket.Email,
+            DisplayName = ticket.DisplayName,
+            AvatarUrl = ticket.AvatarUrl,
+            LinkedAt = now,
+            LastLoginAt = now
+        });
+
+        ticket.ConsumedAt = now;
+        await db.SaveChangesAsync(ct);
+
+        var access = jwtTokenService.Issue(principal, principal.UserProfile!);
+        var refresh = await refreshTokenService.IssueFamilyAsync(
+            principal.Id,
+            Request.Headers.UserAgent.FirstOrDefault(),
+            HttpContext.Connection.RemoteIpAddress?.ToString(),
+            ct);
+
+        await tx.CommitAsync(ct);
+        return StatusCode(201, new AuthSessionController.AuthSessionResponse(
+            access.Token,
+            access.ExpiresAt,
+            refresh.Token,
+            refresh.ExpiresAt,
+            AuthSessionController.ToUserDto(principal, principal.UserProfile!)));
+    }
+
+    [HttpGet("identities")]
+    public async Task<IActionResult> ListIdentities(CancellationToken ct)
+    {
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        var identities = await db.ExternalIdentities
+            .AsNoTracking()
+            .Where(x => x.PrincipalId == current.PrincipalId)
+            .OrderByDescending(x => x.LinkedAt)
+            .ToListAsync(ct);
+
+        var canUnlink = current.HasPassword || identities.Count > 1;
+        var items = identities.Select(x => new
+        {
+            id = x.Id,
+            providerKey = x.ProviderKey,
+            issuer = x.Issuer,
+            subject = x.Subject,
+            email = x.Email,
+            displayName = x.DisplayName,
+            avatarUrl = x.AvatarUrl,
+            linkedAt = x.LinkedAt,
+            lastLoginAt = x.LastLoginAt,
+            canUnlink
+        });
+
+        return Ok(new
+        {
+            hasPassword = current.HasPassword,
+            identities = items
+        });
+    }
+
+    [HttpDelete("identities/{id:guid}")]
+    public async Task<IActionResult> UnlinkIdentity(Guid id, CancellationToken ct)
+    {
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.PrincipalId == current.PrincipalId, ct);
+        if (user is null)
+        {
+            return NotFound(new { code = "user_not_found", error = "未找到当前用户。" });
+        }
+
+        var identities = await db.ExternalIdentities
+            .Where(x => x.PrincipalId == current.PrincipalId)
+            .ToListAsync(ct);
+
+        var target = identities.FirstOrDefault(x => x.Id == id);
+        if (target is null)
+        {
+            return NotFound(new { code = "identity_not_found", error = "未找到对应外部身份绑定。" });
+        }
+
+        if (string.IsNullOrWhiteSpace(user.PasswordHash) && identities.Count <= 1)
+        {
+            await tx.RollbackAsync(ct);
+            return Conflict(new
+            {
+                code = "cannot_unlink_last_identity",
+                error = "当前账号未设置本地密码，不能解绑最后一个外部身份，请先设置本地密码。"
+            });
+        }
+
+        db.ExternalIdentities.Remove(target);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return NoContent();
+    }
+
+    private async Task<string> CreateStateAndAuthorizeUrlAsync(
+        OidcProviderConfig config,
+        string flow,
+        Guid? expectedPrincipalId,
+        string returnUrl,
+        CancellationToken ct)
+    {
+        var now = timeProvider.GetUtcNow();
+        var rawState = RefreshTokenService.GenerateOpaqueToken();
+        var nonce = RefreshTokenService.GenerateOpaqueToken();
+        var pkce = oidcClient.GeneratePkce();
+        var providerKey = config.Key.Trim().ToLowerInvariant();
+
+        db.OidcAuthStates.Add(new OidcAuthState
+        {
+            Id = Guid.CreateVersion7(),
+            StateHash = RefreshTokenService.HashOpaqueToken(rawState),
+            ProviderKey = providerKey,
+            Flow = flow,
+            CodeVerifier = pkce.CodeVerifier,
+            Nonce = nonce,
+            ReturnUrl = returnUrl,
+            ExpectedPrincipalId = expectedPrincipalId,
+            CreatedAt = now,
+            ExpiresAt = now.AddMinutes(10)
+        });
+        await db.SaveChangesAsync(ct);
+
+        var callbackUri = BuildCallbackUrl(providerKey);
+        return await oidcClient.BuildAuthorizeUrlAsync(config, callbackUri, rawState, nonce, pkce.CodeChallenge, ct);
+    }
+
+    private async Task<string> CreateExchangeCodeAsync(
+        string outcomeType,
+        Guid? principalId,
+        Guid? pendingLinkTicketId,
+        string providerKey,
+        string returnUrl,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var rawCode = RefreshTokenService.GenerateOpaqueToken();
+        db.OidcExchangeCodes.Add(new OidcExchangeCode
+        {
+            Id = Guid.CreateVersion7(),
+            CodeHash = RefreshTokenService.HashOpaqueToken(rawCode),
+            OutcomeType = outcomeType,
+            PrincipalId = principalId,
+            PendingLinkTicketId = pendingLinkTicketId,
+            ProviderKey = providerKey,
+            ReturnUrl = returnUrl,
+            CreatedAt = now,
+            ExpiresAt = now.AddSeconds(60)
+        });
+        await Task.CompletedTask;
+        return rawCode;
+    }
+
+    private string BuildCallbackUrl(string providerKey)
+    {
+        return $"{Request.Scheme}://{Request.Host}/api/auth/oidc/{Uri.EscapeDataString(providerKey)}/callback";
+    }
+
+    private static string AppendQuery(string url, string key, string value)
+    {
+        var separator = url.Contains('?') ? '&' : '?';
+        return $"{url}{separator}{Uri.EscapeDataString(key)}={Uri.EscapeDataString(value)}";
+    }
+
+    private static string[] ParseGroups(string? groupsJson)
+    {
+        if (string.IsNullOrWhiteSpace(groupsJson))
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<string[]>(groupsJson, JsonOptions) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+}

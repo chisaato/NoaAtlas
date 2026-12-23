@@ -12,8 +12,164 @@ export type ViewDisplayType = 'List' | 'Board' | 'Swimlane' | 'Constellation'
 export interface PrincipalContext {
   principalId: string
   displayName: string
+  username?: string | null
+  email?: string | null
   kind: PrincipalKind
+  isInstanceAdmin: boolean
+  hasPassword: boolean
+  authMethod: string
   isAuthenticatedViaToken: boolean
+}
+
+export interface AuthUserInfo {
+  principalId: string
+  username: string
+  displayName: string
+  email?: string | null
+  avatarUrl?: string | null
+  kind: PrincipalKind
+  isInstanceAdmin: boolean
+  hasPassword: boolean
+  isDisabled: boolean
+}
+
+export interface AuthSessionResponse {
+  accessToken: string
+  accessExpiresAt: string
+  refreshToken: string
+  refreshExpiresAt: string
+  user: AuthUserInfo
+}
+
+export interface OidcProviderPublicInfo {
+  key: string
+  displayName: string
+  allowCreateUser: boolean
+  requireInvite: boolean
+}
+
+export interface PublicAuthConfig {
+  allowLocalRegistration: boolean
+  allowOidcCreateUser: boolean
+  devMockEnabled: boolean
+  oidcProviders: OidcProviderPublicInfo[]
+}
+
+export interface ActiveSessionItem {
+  familyId: string
+  issuedAt: string
+  lastUsedAt?: string | null
+  expiresAt: string
+  userAgent?: string | null
+  ipAddress?: string | null
+}
+
+export interface ExternalIdentityItem {
+  id: string
+  providerKey: string
+  issuer: string
+  subject: string
+  email?: string | null
+  displayName?: string | null
+  avatarUrl?: string | null
+  linkedAt: string
+  lastLoginAt?: string | null
+  canUnlink: boolean
+}
+
+export interface OidcExchangeSessionResult {
+  outcome: 'session'
+  accessToken: string
+  accessExpiresAt: string
+  refreshToken: string
+  refreshExpiresAt: string
+  user: AuthUserInfo
+}
+
+export interface OidcExchangeLinkedResult {
+  outcome: 'linked'
+  providerKey: string
+  returnUrl: string
+}
+
+export interface OidcExchangePendingLinkResult {
+  outcome: 'pending_link'
+  ticket: string
+  providerKey: string
+  providerDisplayName: string
+  issuer: string
+  subject: string
+  email?: string | null
+  displayName?: string | null
+  avatarUrl?: string | null
+  canCreateUser: boolean
+  createUserBlockedReason?: string | null
+  requireInvite: boolean
+  expiresAt: string
+}
+
+export type OidcExchangeResult =
+  | OidcExchangeSessionResult
+  | OidcExchangeLinkedResult
+  | OidcExchangePendingLinkResult
+
+export interface AdminProviderPolicy {
+  allowCreateUserOverride?: boolean | null
+  allowedGroups: string[]
+  requireInvite: boolean
+}
+
+export interface AdminSettingsResponse {
+  allowLocalRegistration: boolean
+  allowOidcCreateUser: boolean
+  defaultRole: string
+  providerPolicies: Record<string, AdminProviderPolicy>
+  configuredProviders: Array<{
+    key: string
+    displayName: string
+    authority: string
+    clientId?: string
+    groupsClaim?: string
+    enabled: boolean
+    policy?: AdminProviderPolicy
+  }>
+  updatedAt: string
+  updatedByPrincipalId?: string | null
+}
+
+export interface AdminUserItem {
+  principalId: string
+  username: string
+  displayName: string
+  email?: string | null
+  kind: PrincipalKind
+  isInstanceAdmin: boolean
+  isDisabled: boolean
+  hasPassword: boolean
+  externalIdentityCount: number
+  activeSessionCount?: number
+  createdAt: string
+}
+
+export interface InviteCodeItem {
+  id: string
+  codePrefix: string
+  note?: string | null
+  maxUses: number
+  usedCount: number
+  expiresAt?: string | null
+  revokedAt?: string | null
+  createdAt: string
+}
+
+export interface ApiTokenItem {
+  id: string
+  principalId: string
+  name: string
+  tokenPrefix: string
+  createdAt: string
+  lastUsedAt?: string | null
+  expiresAt?: string | null
 }
 
 export interface PrincipalItem {
@@ -254,4 +410,27 @@ export const RESOLUTION_META: Record<TaskResolution, { label: string }> = {
   Canceled: { label: '已取消' },
   NotPlanned: { label: '暂不计划' },
   Duplicate: { label: '重复任务' }
+}
+
+// 生成任务详情 URL 段：优先使用短 ID（如 ATLAS-1），无前缀任务退化为全局数字（如 6，避免 # 成为 URL hash）
+export function getTaskRouteKey(target: {
+  id: string
+  shortKey?: string | null
+  displayKey?: string | null
+  number?: number
+}): string {
+  if (target.shortKey && target.shortKey.trim()) {
+    return target.shortKey.trim()
+  }
+  if (typeof target.number === 'number' && Number.isFinite(target.number)) {
+    return String(target.number)
+  }
+  if (target.displayKey && target.displayKey.trim()) {
+    return target.displayKey.trim().replace(/^#/, '')
+  }
+  return target.id
+}
+
+export function normalizeTaskRouteParam(idOrKey: string): string {
+  return idOrKey.trim().replace(/^#/, '')
 }

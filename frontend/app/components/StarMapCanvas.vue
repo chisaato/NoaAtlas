@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { StarMapEdge, StarMapGraph, StarMapNode } from '~/types/atlas'
+import { getTaskRouteKey, type StarMapEdge, type StarMapGraph, type StarMapNode } from '~/types/atlas'
 
 const props = defineProps<{
   graph: StarMapGraph
@@ -274,7 +274,7 @@ function truncateTitle(title: string, max = 20) {
           :opacity="isNodeDimmed(node.id) ? 0.35 : 1"
           @mouseenter="hoveredId = node.id"
           @mouseleave="hoveredId = null"
-          @click.stop="!movedDuringDrag && emit('selectNode', node.id)"
+          @click.stop="!movedDuringDrag && emit('selectNode', getTaskRouteKey(node))"
         >
           <rect
             v-if="node.isReady"

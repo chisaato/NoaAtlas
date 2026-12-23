@@ -365,45 +365,7 @@ public static class IssuesDbInitializer
             new CycleTask { CycleId = cycle.Id, TaskId = tWeb2.Id, SortOrder = 5000 }
         );
 
-        // 6. 预设 Saved Views
-        db.SavedViews.AddRange(
-            new SavedView
-            {
-                OwnerPrincipalId = owner.Id,
-                Name = "个人速记清单",
-                Jql = "isImplicit = true AND category != Closed",
-                DisplayType = ViewDisplayType.List,
-                ColumnAxis = "category",
-                SwimlaneAxis = "project",
-                Density = "compact",
-                IsPinned = true,
-                SortOrder = 10
-            },
-            new SavedView
-            {
-                OwnerPrincipalId = owner.Id,
-                Name = "本周全局冲刺",
-                Jql = "cycle = currentCycle()",
-                DisplayType = ViewDisplayType.Swimlane,
-                ColumnAxis = "category",
-                SwimlaneAxis = "project",
-                Density = "standard",
-                IsPinned = true,
-                SortOrder = 20
-            },
-            new SavedView
-            {
-                OwnerPrincipalId = owner.Id,
-                Name = "可立即推进 (Ready)",
-                Jql = "isReady()",
-                DisplayType = ViewDisplayType.Board,
-                ColumnAxis = "category",
-                SwimlaneAxis = "none",
-                Density = "standard",
-                IsPinned = true,
-                SortOrder = 30
-            }
-        );
+        // 6. 不预设默认 Saved Views：视图过滤器应由用户按需自行创建
 
         db.SaveChanges();
     }

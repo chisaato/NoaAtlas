@@ -1,7 +1,49 @@
 using OrchardCore.Environment.Extensions;
 using Noa.Atlas.Modules.Issues.Data;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Web.Hosting;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// 通过 Serilog 接管 ILoggerFactory，替代 ASP.NET Core 默认控制台/调试日志提供程序
+builder.Host.UseSerilog((context, services, configuration) =>
+{
+    configuration
+        .ReadFrom.Configuration(context.Configuration)
+        .ReadFrom.Services(services)
+        .WriteTo.Console();
+
+    SqlLoggingConfiguration.Configure(configuration, context.Configuration);
+});
+
+const string FrontendCorsPolicy = "NoaAtlasFrontend";
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy(FrontendCorsPolicy, policy =>
+    {
+        var origins = builder.Configuration
+            .GetSection($"{AuthOptions.SectionName}:Cors:AllowedOrigins")
+            .Get<string[]>()?
+            .Where(o => !string.IsNullOrWhiteSpace(o))
+            .Select(o => o.Trim().TrimEnd('/'))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray() ?? [];
+
+        if (origins.Length == 0 && builder.Environment.IsDevelopment())
+        {
+            origins = ["http://localhost:5173", "http://127.0.0.1:5173"];
+        }
+
+        if (origins.Length > 0)
+        {
+            policy.WithOrigins(origins)
+                .AllowAnyHeader()
+                .AllowAnyMethod();
+        }
+    });
+});
 
 builder.Services
     .AddOrchardCore()
@@ -31,6 +73,28 @@ builder.Services
                 modules,
                 endpoints = new[]
                 {
+                    "GET    /api/auth/config",
+                    "POST   /api/auth/login",
+                    "POST   /api/auth/register",
+                    "POST   /api/auth/refresh",
+                    "POST   /api/auth/logout",
+                    "POST   /api/auth/logout-all",
+                    "GET    /api/auth/sessions",
+                    "DELETE /api/auth/sessions/{familyId}",
+                    "POST   /api/auth/password",
+                    "GET    /api/auth/oidc/{provider}/login",
+                    "POST   /api/auth/oidc/{provider}/link/start",
+                    "GET    /api/auth/oidc/{provider}/callback",
+                    "POST   /api/auth/oidc/exchange",
+                    "POST   /api/auth/oidc/link-existing",
+                    "POST   /api/auth/oidc/create-user",
+                    "GET    /api/auth/identities",
+                    "DELETE /api/auth/identities/{id}",
+                    "GET/PATCH /api/admin/settings",
+                    "GET/POST  /api/admin/users",
+                    "PATCH  /api/admin/users/{principalId}",
+                    "GET/POST  /api/admin/invites",
+                    "DELETE /api/admin/invites/{id}",
                     "GET    /api/me",
                     "GET    /api/principals",
                     "POST   /api/principals/agents",
@@ -73,6 +137,10 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseStaticFiles();
+app.UseRouting();
+app.UseCors(FrontendCorsPolicy);
 app.UseOrchardCore();
 
 app.Run();
+
+public partial class Program;
