@@ -10,7 +10,9 @@
     "preview": "nuxt preview --host 0.0.0.0 --port 4173",
     "postinstall": "nuxt prepare",
     "typecheck": "nuxt typecheck",
-    "test": "vitest run"
+    "test": "vitest run",
+    "api:gen": "openapi-typescript ../docs/api/openapi.json -o app/types/api.gen.ts",
+    "api:check": "tmp=$(mktemp) && trap 'rm -f \"$tmp\"' EXIT && openapi-typescript ../docs/api/openapi.json -o \"$tmp\" && diff -u app/types/api.gen.ts \"$tmp\""
   },
   "dependencies": {
     "@iconify-json/lucide": "^1.2.0",
@@ -19,6 +21,7 @@
     "tailwindcss": "^4.1.0"
   },
   "devDependencies": {
+    "openapi-typescript": "^7.13.0",
     "typescript": "^5.8.0",
     "vitest": "^5.1.2",
     "vue-tsc": "^3.0.0"
