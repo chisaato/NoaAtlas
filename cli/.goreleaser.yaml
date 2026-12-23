@@ -1,0 +1,50 @@
+version: 2
+
+project_name: atlas
+
+before:
+  hooks:
+    - go test ./...
+
+builds:
+  - id: atlas
+    main: ./cmd/atlas
+    binary: atlas
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+      - -X noa-atlas/cli/internal/cli.Version={{ .Version }}
+      - -X noa-atlas/cli/internal/cli.Commit={{ .ShortCommit }}
+      - -X noa-atlas/cli/internal/cli.Date={{ .Date }}
+
+archives:
+  - id: atlas
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+
+checksum:
+  name_template: SHA256SUMS
+  algorithm: sha256
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
