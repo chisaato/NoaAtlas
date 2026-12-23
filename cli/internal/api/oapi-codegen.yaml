@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/HEAD/configuration-schema.json
+package: api
+output: client.gen.go
+generate:
+  models: true
+  client: true
+output-options:
+  include-operation-ids:
+    - getMe
+    - listProjects
+    - createProject
+    - updateProject
+    - listWorkflows
+  prefer-skip-optional-pointer-with-omitzero: true
+  skip-prune: false

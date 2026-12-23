@@ -1,9 +1,12 @@
 using System.Security.Cryptography;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
+using Noa.Atlas.Modules.Issues.Features.Common;
 
 namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 
@@ -17,7 +20,10 @@ public sealed class AuthController(
     public sealed record CreateTokenRequest(Guid? PrincipalId, string Name, int? ExpiresInDays);
 
     [HttpGet("me")]
-    public async Task<IActionResult> Me(CancellationToken ct)
+    [EndpointName("getMe")]
+    [ProducesResponseType(typeof(PrincipalContext), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<PrincipalContext>> Me(CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         return Ok(current);

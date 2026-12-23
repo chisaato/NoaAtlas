@@ -1,9 +1,12 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Workflows;
 
 namespace Noa.Atlas.Modules.Issues.Features.Projects;
@@ -37,8 +40,44 @@ public sealed class ProjectsController(
 
     public sealed record UpsertAclRequest(Guid PrincipalId, AclRole Role);
 
+    public sealed record ProjectWorkflowStateResponse(
+        Guid Id,
+        string Name,
+        StateCategory Category,
+        string Color,
+        int SortOrder,
+        bool IsDefault);
+
+    public sealed record ProjectWorkflowSummaryResponse(
+        Guid Id,
+        string Key,
+        string Name,
+        bool StrictTransitions,
+        IReadOnlyList<ProjectWorkflowStateResponse> States);
+
+    public sealed record ProjectResponse(
+        Guid Id,
+        Guid? ParentId,
+        string Path,
+        string Name,
+        string? Description,
+        string? KeyPrefix,
+        string? EffectivePrefix,
+        Guid? NamespaceProjectId,
+        int SeqCounter,
+        Guid? WorkflowId,
+        ProjectWorkflowSummaryResponse EffectiveWorkflow,
+        bool IsImplicit,
+        ProjectVisibility Visibility,
+        Guid OwnerPrincipalId,
+        int TaskCount,
+        DateTimeOffset CreatedAt);
+
     [HttpGet]
-    public async Task<IActionResult> List(CancellationToken ct)
+    [EndpointName("listProjects")]
+    [ProducesResponseType(typeof(IReadOnlyList<ProjectResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<IReadOnlyList<ProjectResponse>>> List(CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var accessibleIds = await accessService.GetAccessibleProjectIdsAsync(current.PrincipalId, AclRole.Viewer, ct);
@@ -68,56 +107,59 @@ public sealed class ProjectsController(
             })
             .ToListAsync(ct);
 
-        var result = new List<object>(projects.Count);
+        var result = new List<ProjectResponse>(projects.Count);
         foreach (var p in projects)
         {
             var effectiveNs = await projectsService.ResolveNamespaceAsync(p.Id, ct);
             var wf = await workflowService.ResolveProjectWorkflowAsync(p.Id, ct);
-            result.Add(new
-            {
+            result.Add(new ProjectResponse(
                 p.Id,
                 p.ParentId,
                 p.Path,
                 p.Name,
                 p.Description,
                 p.KeyPrefix,
-                EffectivePrefix = effectiveNs.KeyPrefix,
-                NamespaceProjectId = effectiveNs.NamespaceProjectId,
+                effectiveNs.KeyPrefix,
+                effectiveNs.NamespaceProjectId,
                 p.SeqCounter,
                 p.WorkflowId,
-                EffectiveWorkflow = new
-                {
+                new ProjectWorkflowSummaryResponse(
                     wf.Id,
                     wf.Key,
                     wf.Name,
                     wf.StrictTransitions,
-                    States = wf.States.OrderBy(s => s.SortOrder).Select(s => new
-                    {
-                        s.Id,
-                        s.Name,
-                        s.Category,
-                        s.Color,
-                        s.SortOrder,
-                        s.IsDefault
-                    })
-                },
+                    wf.States.OrderBy(s => s.SortOrder)
+                        .Select(s => new ProjectWorkflowStateResponse(
+                            s.Id,
+                            s.Name,
+                            s.Category,
+                            s.Color,
+                            s.SortOrder,
+                            s.IsDefault))
+                        .ToList()),
                 p.IsImplicit,
                 p.Visibility,
                 p.OwnerPrincipalId,
-                TaskCount = p.OwnedTaskCount + p.MountedTaskCount,
-                p.CreatedAt
-            });
+                p.OwnedTaskCount + p.MountedTaskCount,
+                p.CreatedAt));
         }
 
         return Ok(result);
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] CreateProjectRequest req, CancellationToken ct)
+    [EndpointName("createProject")]
+    [ProducesResponseType(typeof(ProjectResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ProjectResponse>> Create([FromBody] CreateProjectRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Name))
         {
-            return BadRequest(new { error = "项目名称不能为空。" });
+            return BadRequest(new ApiErrorResponse("invalid_request", "项目名称不能为空。"));
         }
 
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -140,7 +182,7 @@ public sealed class ProjectsController(
 
             if (parent is null)
             {
-                return NotFound(new { error = "未找到指定的父级项目。" });
+                return NotFound(new ApiErrorResponse("parent_project_not_found", "未找到指定的父级项目。"));
             }
 
             parentPath = parent.Path;
@@ -152,7 +194,7 @@ public sealed class ProjectsController(
             normalizedPrefix = req.KeyPrefix.Trim().ToUpperInvariant();
             if (await db.Projects.AnyAsync(p => p.KeyPrefix == normalizedPrefix, ct))
             {
-                return Conflict(new { error = $"项目前缀 '{normalizedPrefix}' 已被占用。" });
+                return Conflict(new ApiErrorResponse("key_prefix_conflict", $"项目前缀 '{normalizedPrefix}' 已被占用。"));
             }
         }
 
@@ -187,7 +229,14 @@ public sealed class ProjectsController(
     }
 
     [HttpPatch("{id:guid}")]
-    public async Task<IActionResult> Update(Guid id, [FromBody] UpdateProjectRequest req, CancellationToken ct)
+    [EndpointName("updateProject")]
+    [ProducesResponseType(typeof(ProjectResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ProjectResponse>> Update(Guid id, [FromBody] UpdateProjectRequest req, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
@@ -225,7 +274,7 @@ public sealed class ProjectsController(
         {
             if (!await db.Workflows.AnyAsync(w => w.Id == req.WorkflowId.Value, ct))
             {
-                return BadRequest(new { error = "指定的工作流方案不存在。" });
+                return BadRequest(new ApiErrorResponse("workflow_not_found", "指定的工作流方案不存在。"));
             }
             project.WorkflowId = req.WorkflowId.Value;
         }
@@ -260,7 +309,7 @@ public sealed class ProjectsController(
             {
                 if (await db.Projects.AnyAsync(p => p.KeyPrefix == newPrefix && p.Id != id, ct))
                 {
-                    return Conflict(new { error = $"项目前缀 '{newPrefix}' 已被占用。" });
+                    return Conflict(new ApiErrorResponse("key_prefix_conflict", $"项目前缀 '{newPrefix}' 已被占用。"));
                 }
 
                 // 前缀变更时，将本命名空间下既有任务的旧短 ID 写入历史别名表，保证原链接不 404
@@ -383,7 +432,7 @@ public sealed class ProjectsController(
     }
 
     // 构造与 List 返回结构一致的完整项目对象，供 Create / Update 复用
-    private async Task<object> BuildProjectItemAsync(Guid projectId, CancellationToken ct)
+    private async Task<ProjectResponse> BuildProjectItemAsync(Guid projectId, CancellationToken ct)
     {
         var p = await db.Projects
             .AsNoTracking()
@@ -410,39 +459,35 @@ public sealed class ProjectsController(
         var effectiveNs = await projectsService.ResolveNamespaceAsync(p.Id, ct);
         var wf = await workflowService.ResolveProjectWorkflowAsync(p.Id, ct);
 
-        return new
-        {
+        return new ProjectResponse(
             p.Id,
             p.ParentId,
             p.Path,
             p.Name,
             p.Description,
             p.KeyPrefix,
-            EffectivePrefix = effectiveNs.KeyPrefix,
-            NamespaceProjectId = effectiveNs.NamespaceProjectId,
+            effectiveNs.KeyPrefix,
+            effectiveNs.NamespaceProjectId,
             p.SeqCounter,
             p.WorkflowId,
-            EffectiveWorkflow = new
-            {
+            new ProjectWorkflowSummaryResponse(
                 wf.Id,
                 wf.Key,
                 wf.Name,
                 wf.StrictTransitions,
-                States = wf.States.OrderBy(s => s.SortOrder).Select(s => new
-                {
-                    s.Id,
-                    s.Name,
-                    s.Category,
-                    s.Color,
-                    s.SortOrder,
-                    s.IsDefault
-                })
-            },
+                wf.States.OrderBy(s => s.SortOrder)
+                    .Select(s => new ProjectWorkflowStateResponse(
+                        s.Id,
+                        s.Name,
+                        s.Category,
+                        s.Color,
+                        s.SortOrder,
+                        s.IsDefault))
+                    .ToList()),
             p.IsImplicit,
             p.Visibility,
             p.OwnerPrincipalId,
-            TaskCount = p.OwnedTaskCount + p.MountedTaskCount,
-            p.CreatedAt
-        };
+            p.OwnedTaskCount + p.MountedTaskCount,
+            p.CreatedAt);
     }
 }
