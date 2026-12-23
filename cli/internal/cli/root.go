@@ -3,14 +3,12 @@ package cli
 import (
 	"fmt"
 	"net/http"
-	"strconv"
 
 	"github.com/spf13/cobra"
 
 	"noa-atlas/cli/internal/api"
 	"noa-atlas/cli/internal/auth"
 	"noa-atlas/cli/internal/config"
-	"noa-atlas/cli/internal/output"
 )
 
 // 构建时可通过 -ldflags 注入版本信息。
@@ -18,6 +16,23 @@ var (
 	Version = "dev"
 	Commit  = "unknown"
 )
+
+// WriteHook 在任务写操作（create/edit/mv/assign/comment/patch）成功后调用，
+// 预留给后续 Ticket 05 注册动态补全缓存失效回调。
+type WriteHook func(profile string, resource string)
+
+var writeHook WriteHook
+
+// SetWriteHook 注册写操作成功后的回调钩子。
+func SetWriteHook(h WriteHook) {
+	writeHook = h
+}
+
+func notifyWrite(profile, resource string) {
+	if writeHook != nil {
+		writeHook(profile, resource)
+	}
+}
 
 // NewRootCmd 构造 atlas CLI 根命令树。
 func NewRootCmd() *cobra.Command {
@@ -33,6 +48,14 @@ func NewRootCmd() *cobra.Command {
 	rootCmd.AddCommand(newAuthCmd(&profileFlag))
 	rootCmd.AddCommand(newProfileCmd(&profileFlag))
 	rootCmd.AddCommand(newGetCmd(&profileFlag))
+	rootCmd.AddCommand(newDescribeCmd(&profileFlag))
+	rootCmd.AddCommand(newViewCmd(&profileFlag))
+	rootCmd.AddCommand(newEditCmd(&profileFlag))
+	rootCmd.AddCommand(newCreateCmd(&profileFlag))
+	rootCmd.AddCommand(newMvCmd(&profileFlag))
+	rootCmd.AddCommand(newAssignCmd(&profileFlag))
+	rootCmd.AddCommand(newCommentCmd(&profileFlag))
+	rootCmd.AddCommand(newPatchCmd(&profileFlag))
 
 	return rootCmd
 }
@@ -72,86 +95,4 @@ func newVersionCmd() *cobra.Command {
 			return err
 		},
 	}
-}
-
-func newGetCmd(profileFlag *string) *cobra.Command {
-	getCmd := &cobra.Command{
-		Use:   "get",
-		Short: "Display one or many resources",
-	}
-
-	var outputFormat string
-	projectsCmd := &cobra.Command{
-		Use:     "projects",
-		Aliases: []string{"p", "project"},
-		Short:   "List accessible projects",
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			format, err := output.ParseFormat(outputFormat)
-			if err != nil {
-				return err
-			}
-
-			client, err := resolveClient(*profileFlag)
-			if err != nil {
-				return err
-			}
-
-			projects, err := client.ListProjects(cmd.Context())
-			if err != nil {
-				return err
-			}
-
-			return renderProjects(cmd, format, projects)
-		},
-	}
-	projectsCmd.Flags().StringVarP(&outputFormat, "output", "o", string(output.FormatTable), "Output format: table|wide|json|yaml")
-
-	getCmd.AddCommand(projectsCmd)
-	return getCmd
-}
-
-func renderProjects(cmd *cobra.Command, format output.Format, projects []api.ProjectResponse) error {
-	out := cmd.OutOrStdout()
-	switch format {
-	case output.FormatJSON:
-		return output.WriteJSON(out, projects)
-	case output.FormatYAML:
-		return output.WriteYAML(out, projects)
-	case output.FormatWide:
-		headers := []string{"PREFIX", "NAME", "VISIBILITY", "TASKS", "WORKFLOW", "ID"}
-		rows := make([][]string, 0, len(projects))
-		for _, p := range projects {
-			rows = append(rows, []string{
-				projectPrefix(p),
-				p.Name,
-				string(p.Visibility),
-				strconv.Itoa(int(p.TaskCount)),
-				p.EffectiveWorkflow.Key,
-				p.Id.String(),
-			})
-		}
-		return output.WriteTable(out, headers, rows)
-	default:
-		headers := []string{"PREFIX", "NAME", "VISIBILITY", "TASKS"}
-		rows := make([][]string, 0, len(projects))
-		for _, p := range projects {
-			rows = append(rows, []string{
-				projectPrefix(p),
-				p.Name,
-				string(p.Visibility),
-				strconv.Itoa(int(p.TaskCount)),
-			})
-		}
-		return output.WriteTable(out, headers, rows)
-	}
-}
-
-func projectPrefix(p api.ProjectResponse) string {
-	if p.EffectivePrefix != nil && *p.EffectivePrefix != "" {
-		return *p.EffectivePrefix
-	}
-	if p.KeyPrefix != nil && *p.KeyPrefix != "" {
-		return *p.KeyPrefix
-	}
-	return "-"
 }
