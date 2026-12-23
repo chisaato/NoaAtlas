@@ -4,10 +4,12 @@
 
 **Blocked by:** 02: 核心业务面强类型 DTO 与 API 契约补全
 
-**Status:** ready-for-agent
+**Status:** done
 
-> **挂起说明**：本 Ticket 不属于当前轮 01–08 必做范围；**当前执行轮结束后需第一时间提醒用户推进**。
+> **完成说明**：已补齐 `AuthSession`、`OIDC`、`Admin`、`StarMap`、`MCP` 以及遗漏的 3 个 `Projects/{id}/acl` 端点，实现全站 `/api/` 100% 强类型契约覆盖。
 
-- [ ] 为 `AuthSession`、`OIDC`、`Admin`、`StarMap`、`MCP` 等剩余 Controller 的全部接口补齐强类型 Request/Response DTO、清晰 `operationId` 与成功/错误响应标注。
-- [ ] 确认无匿名对象返回导致的空 schema 或 `any` 退化，错误响应统一使用 `ApiErrorResponse`。
-- [ ] 重新导出 **API Contract** 快照并通过防漂移检测，全站后端与前端既有测试 100% 通过。
+- [x] 为 `AuthSession`、`OIDC`、`Admin`、`StarMap`、`MCP` 等剩余 Controller 的全部接口补齐强类型 Request/Response DTO、清晰 `operationId` 与成功/错误响应标注。
+- [x] 确认无匿名对象返回导致的空 schema 或 `any` 退化，错误响应统一使用 `ApiErrorResponse`。
+- [x] 重新导出 **API Contract** 快照并通过防漂移检测，全站后端与前端既有测试 100% 通过。
+
+> **验证结果**：`just sync-contract` 成功；`just test-backend` 18/18 通过（含全站 `/api/` 扫描断言）；`just test-cli` 全部通过。
