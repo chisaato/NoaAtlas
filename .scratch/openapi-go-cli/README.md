@@ -1,6 +1,6 @@
 # openapi-go-cli 特性进度
 
-- **状态标签**：`in-progress`（Tickets 01–10 已完成；仅剩 Ticket 11 待 `/grill-with-docs` 后实施）
+- **状态标签**：`done`（Tickets 01–11 已全部完成并合并至 `feat/openapi-go-cli`）
 - **完整规格**：[spec.md](./spec.md)
 - **关联 ADR**：[0001-dual-token-bearer-auth-and-explicit-oidc-linking.md](../../docs/adr/0001-dual-token-bearer-auth-and-explicit-oidc-linking.md)、[0002-openapi-contract-and-go-cli.md](../../docs/adr/0002-openapi-contract-and-go-cli.md)
 - **相关术语**：[GLOSSARY.md](../../GLOSSARY.md)
@@ -39,7 +39,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | 09 | [剩余后端 Controller 强类型 DTO 补全](./issues/09-remaining-controllers-openapi-dto-typing.md) | 02 | `done` | 全站 `/api/` 100% 契约覆盖 |
 | 10 | [前端 OpenAPI TypeScript 客户端生成](./issues/10-frontend-openapi-typescript-client-generation.md) | 09 | `done` | `openapi-typescript` + `api:check` 已入 `just check` |
-| 11 | [后端 S3 兼容图片与附件对象存储](./issues/11-backend-s3-attachment-and-image-storage.md) | None | `needs-info` | 待简短 `/grill-with-docs` 后开工 |
+| 11 | [后端 S3 兼容图片与附件对象存储](./issues/11-backend-s3-attachment-and-image-storage.md) | None | `done` | `AWSSDK.S3` + `atlas upload` + Kitty 同源鉴权 + Web 粘贴上传 |
 
 ## 依赖关系图
 
@@ -50,13 +50,13 @@
  ├── 03 ────────┴── 04 ──┬── 05 ──────────┐
                          ├── 06 ── 07 ────┴── 08 (本轮收敛层)
 
-11 (独立挂起 · S3 图片/附件存储 · needs-info)
+11 (done · S3 图片/附件存储)
 ```
 
 ## 验证汇总
 
-- **后端集成与契约测试**：`dotnet test Noa.Atlas.slnx --logger "console;verbosity=minimal"` → **17/17 通过**（含 OpenAPI 3.0 防漂移、轻量 PKCE S256 授权码流与非 ASCII `code_verifier` 校验、真实 Kestrel + PG18 + 编译后 `atlas` 二进制端到端烟雾测试）。
+- **后端集成与契约测试**：`dotnet test Noa.Atlas.slnx --logger "console;verbosity=minimal"` → **20/20 通过**（0 编译警告、零 `NU1903`；含 OpenAPI 3.0 全站防漂移、轻量 PKCE S256 授权码流、真实 Kestrel + PG18 + 编译后 `atlas` 二进制端到端烟雾测试、进程内 S3 替身附件存储与鉴权测试）。
 - **Go CLI 测试与构建**：`cd cli && go test -race ./... && go build ./...` → 全部包通过（含 `api`、`auth`、`cli`、`completion`、`config`、`fsutil`、`media`、`taskdoc`、`tui`）。
-- **前端测试与类型检查**：`cd frontend && bun run test && bun run typecheck` → Vitest **4/4 通过**、`nuxt typecheck` **0 错误**。
+- **前端测试与类型检查**：`cd frontend && bun run api:check && bun run test && bun run typecheck` → OpenAPI `api:check` 0 差异、Vitest **2 文件 11/11 通过**、`nuxt typecheck` **0 错误**；`bun run build` 构建成功。
 - **跨平台发布构建**：`cli/scripts/release.sh` → 6 平台静态二进制（`linux`/`darwin`/`windows` × `amd64`/`arm64`，9.2M–11M）及 `SHA256SUMS` 校验通过。
-- **双轴 Code Review 修复**：commit `440116e` 修复全部 8 项发现（交互取消/清空混淆、Markdown 导出评论区往返污染、`extractComments` 过滤、`create` 非法 `--state`、固定 `.tmp` 并发原子写、`isBypassPath` 收紧、PKCE 字符集校验、`export` 补全与缓存 TTL/清空）。
+- **双轴 Code Review 修复**：commit `440116e`（CLI/PKCE 8 项）与 `5508f1c`（`auth-oidc` 安全/并发/Spec 项）。

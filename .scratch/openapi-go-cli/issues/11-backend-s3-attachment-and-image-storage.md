@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** in-progress
+**Status:** done
 
 > **已确认设计（遵循行业最佳实践）**：
 > - 配置节 `Storage:S3`（`Endpoint`、`Region`、`Bucket`、`AccessKeyId`、`SecretAccessKey`、`ForcePathStyle = true`）与 `Storage:MaxFileSizeBytes`（默认 10 MiB）；未配置 `Bucket`/凭据时标记 `IsConfigured = false`，不阻塞启动与 `--export-openapi`，上传接口返回 `503 storage_not_configured`。
@@ -13,7 +13,9 @@
 > - 下载响应强加 `X-Content-Type-Options: nosniff`、`Cache-Control: private, max-age=300`、`ETag`（支持 `If-None-Match` 304）；图片 `inline`，非图片 `attachment`。
 > - Go CLI Kitty 拉图仅在目标 URL 与当前 Profile `apiBaseURL` 同源（scheme + host + port）时携带 Bearer Token，外链绝不发送凭据。
 
-- [ ] 明确 S3 兼容存储配置项、Bucket 布局、上传模式（后端代理）与访问鉴权策略。
-- [ ] 实现附件元信息持久化与上传/查询/下载/删除 API，并同步更新 **API Contract**。
-- [ ] 补齐 MIME/大小校验、项目级权限校验与防未授权读取，确保 Web 与 CLI（含 Kitty 图片渲染）可无缝读取受保护图片。
-- [ ] 补充针对 S3 替身/兼容服务的后端集成测试、CLI 测试与契约测试。
+- [x] 明确 S3 兼容存储配置项、Bucket 布局、上传模式（后端代理）与访问鉴权策略。
+- [x] 实现附件元信息持久化与上传/查询/下载/删除 API，并同步更新 **API Contract**。
+- [x] 补齐 MIME/大小校验、项目级权限校验与防未授权读取，确保 Web 与 CLI（含 Kitty 图片渲染）可无缝读取受保护图片。
+- [x] 补充针对 S3 替身/兼容服务的后端集成测试、CLI 测试与契约测试。
+
+> **完成记录**：commit `40fd4be`（合并 `eee0e0c`）。`AWSSDK.S3` `4.1.100.2`（零 `NU1903`）、`issues.attachments` 迁移 `20261223235225_AddAttachments.cs`、`AttachmentContentValidator` Magic Bytes 嗅探、`AttachmentsController`、`atlas upload`、Kitty `IsSameOrigin` 同源 Bearer 保护、`useAtlasApi.uploadAttachment` 与 `LiveMarkdownEditor.vue` 粘贴/按钮上传及受保护图片 `blob:` 预览、`InProcessS3Server` + `AttachmentsStorageTests` + CLI/前端测试全部通过。
