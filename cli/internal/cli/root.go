@@ -15,6 +15,7 @@ import (
 var (
 	Version = "dev"
 	Commit  = "unknown"
+	Date    = "unknown"
 )
 
 // WriteHook 在任务写操作（create/edit/mv/assign/comment/patch）成功后调用，
@@ -109,7 +110,7 @@ func newVersionCmd() *cobra.Command {
 		Use:   "version",
 		Short: "Print atlas CLI version information",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			_, err := fmt.Fprintf(cmd.OutOrStdout(), "atlas %s (%s)\n", Version, Commit)
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "atlas %s (%s, %s)\n", Version, Commit, Date)
 			return err
 		},
 	}
