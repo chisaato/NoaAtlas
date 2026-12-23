@@ -36,13 +36,17 @@ func notifyWrite(profile, resource string) {
 
 // NewRootCmd 构造 atlas CLI 根命令树。
 func NewRootCmd() *cobra.Command {
-	var profileFlag string
+	var (
+		profileFlag string
+		noImages    bool
+	)
 
 	rootCmd := &cobra.Command{
 		Use:   "atlas",
 		Short: "NoaAtlas command-line interface",
 	}
 	rootCmd.PersistentFlags().StringVar(&profileFlag, "profile", "", "CLI profile name (overrides ATLAS_PROFILE and current_profile)")
+	rootCmd.PersistentFlags().BoolVar(&noImages, "no-images", false, "Disable inline Kitty terminal image rendering")
 
 	rootCmd.AddCommand(newVersionCmd())
 	rootCmd.AddCommand(newAuthCmd(&profileFlag))
@@ -50,6 +54,7 @@ func NewRootCmd() *cobra.Command {
 	rootCmd.AddCommand(newGetCmd(&profileFlag))
 	rootCmd.AddCommand(newDescribeCmd(&profileFlag))
 	rootCmd.AddCommand(newViewCmd(&profileFlag))
+	rootCmd.AddCommand(newExportCmd(&profileFlag))
 	rootCmd.AddCommand(newEditCmd(&profileFlag))
 	rootCmd.AddCommand(newCreateCmd(&profileFlag))
 	rootCmd.AddCommand(newMvCmd(&profileFlag))

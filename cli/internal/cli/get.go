@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"noa-atlas/cli/internal/api"
+	"noa-atlas/cli/internal/media"
 	"noa-atlas/cli/internal/output"
 )
 
@@ -58,7 +59,7 @@ func newGetTasksCmd(profileFlag *string) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return renderTaskDetail(cmd, format, task)
+				return renderTaskDetail(cmd, client, format, task)
 			}
 
 			params := &api.ListTasksParams{}
@@ -104,7 +105,7 @@ func newGetTasksCmd(profileFlag *string) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVarP(&outputFormat, "output", "o", string(output.FormatTable), "Output format: table|wide|json|yaml")
+	cmd.Flags().StringVarP(&outputFormat, "output", "o", string(output.FormatTable), "Output format: table|wide|json|yaml|md")
 	cmd.Flags().StringVarP(&project, "project", "p", "", "Filter by project key prefix or ID")
 	cmd.Flags().StringVar(&jql, "jql", "", "Filter using JQL query")
 	cmd.Flags().StringVar(&category, "category", "", "Filter by state category: Open|Active|Closed")
@@ -243,10 +244,10 @@ func newDescribeCmd(profileFlag *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return renderTaskDetail(cmd, format, task)
+			return renderTaskDetail(cmd, client, format, task)
 		},
 	}
-	taskCmd.Flags().StringVarP(&outputFormat, "output", "o", string(output.FormatTable), "Output format: table|wide|json|yaml")
+	taskCmd.Flags().StringVarP(&outputFormat, "output", "o", string(output.FormatTable), "Output format: table|wide|json|yaml|md")
 	describeCmd.AddCommand(taskCmd)
 	return describeCmd
 }
@@ -270,10 +271,10 @@ func newViewCmd(profileFlag *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return renderTaskDetail(cmd, format, task)
+			return renderTaskDetail(cmd, client, format, task)
 		},
 	}
-	cmd.Flags().StringVarP(&outputFormat, "output", "o", string(output.FormatTable), "Output format: table|wide|json|yaml")
+	cmd.Flags().StringVarP(&outputFormat, "output", "o", string(output.FormatTable), "Output format: table|wide|json|yaml|md")
 	return cmd
 }
 
@@ -284,6 +285,13 @@ func renderTasks(cmd *cobra.Command, format output.Format, tasks []api.TaskListI
 		return output.WriteJSON(out, tasks)
 	case output.FormatYAML:
 		return output.WriteYAML(out, tasks)
+	case output.FormatMD:
+		data, err := renderTaskListMarkdown(tasks)
+		if err != nil {
+			return err
+		}
+		_, err = out.Write(data)
+		return err
 	case output.FormatWide:
 		headers := []string{"KEY", "STATE", "CATEGORY", "PRIORITY", "ASSIGNEE", "PROJECT", "READY", "TITLE"}
 		rows := make([][]string, 0, len(tasks))
@@ -325,21 +333,46 @@ func renderTasks(cmd *cobra.Command, format output.Format, tasks []api.TaskListI
 	}
 }
 
-func renderTaskDetail(cmd *cobra.Command, format output.Format, task *api.TaskDetailResponse) error {
+func renderTaskDetail(cmd *cobra.Command, client *api.AtlasClient, format output.Format, task *api.TaskDetailResponse) error {
 	out := cmd.OutOrStdout()
 	switch format {
 	case output.FormatJSON:
 		return output.WriteJSON(out, task)
 	case output.FormatYAML:
 		return output.WriteYAML(out, task)
+	case output.FormatMD:
+		data, err := renderTaskDetailMarkdown(cmd.Context(), client, task)
+		if err != nil {
+			return err
+		}
+		_, err = out.Write(data)
+		return err
 	default:
+		noImages, _ := cmd.Flags().GetBool("no-images")
+		renderer := media.NewDefaultRenderer(out, noImages)
+		ctx := cmd.Context()
+
 		var b strings.Builder
 		fmt.Fprintf(&b, "Key:      %s\n", task.DisplayKey)
 		fmt.Fprintf(&b, "Title:    %s\n", task.Title)
 		fmt.Fprintf(&b, "State:    %s (%s)\n", derefOr(task.StateName, "-"), orDash(api.UnionString(task.StateCategory)))
 		fmt.Fprintf(&b, "Priority: %s\n", string(task.Priority))
 		fmt.Fprintf(&b, "Project:  %s\n", taskProjectLabel(task))
-		fmt.Fprintf(&b, "Assignee: %s\n", derefOr(task.AssigneeName, "-"))
+		assigneeLabel := derefOr(task.AssigneeName, "-")
+		if renderer.Enabled() && task.AssigneePrincipalId != nil {
+			if principals, err := client.ListPrincipals(ctx); err == nil {
+				for _, p := range principals {
+					if p.Id == *task.AssigneePrincipalId && p.AvatarUrl != nil && strings.TrimSpace(*p.AvatarUrl) != "" {
+						avatar := renderer.RenderAvatar(ctx, *p.AvatarUrl, assigneeLabel)
+						if avatar != "" {
+							assigneeLabel = avatar + " " + assigneeLabel
+						}
+						break
+					}
+				}
+			}
+		}
+		fmt.Fprintf(&b, "Assignee: %s\n", assigneeLabel)
 		if format == output.FormatWide {
 			fmt.Fprintf(&b, "ID:       %s\n", task.Id.String())
 			fmt.Fprintf(&b, "Ready:    %t (blockers: %d)\n", task.IsReady, task.UnresolvedBlockerCount)
@@ -351,7 +384,8 @@ func renderTaskDetail(cmd *cobra.Command, format output.Format, task *api.TaskDe
 		}
 
 		if task.DescriptionMd != nil && strings.TrimSpace(*task.DescriptionMd) != "" {
-			fmt.Fprintf(&b, "\nDescription:\n%s\n", strings.TrimSpace(*task.DescriptionMd))
+			desc := renderer.RenderMarkdown(ctx, strings.TrimSpace(*task.DescriptionMd))
+			fmt.Fprintf(&b, "\nDescription:\n%s\n", desc)
 		}
 
 		if len(task.Links) > 0 {
@@ -369,19 +403,14 @@ func renderTaskDetail(cmd *cobra.Command, format output.Format, task *api.TaskDe
 		}
 
 		if len(task.Activities) > 0 {
-			var comments []api.TaskActivityResponse
-			for _, a := range task.Activities {
-				if a.Action == "comment" || a.Action == "commented" || (a.DetailMd != nil && strings.TrimSpace(*a.DetailMd) != "") {
-					comments = append(comments, a)
-				}
-			}
+			comments := extractComments(task.Activities)
 			if len(comments) > 0 {
 				fmt.Fprintf(&b, "\nComments:\n")
 				for _, c := range comments {
 					ts := c.CreatedAt.Format("2006-01-02 15:04")
 					body := ""
 					if c.DetailMd != nil {
-						body = strings.TrimSpace(*c.DetailMd)
+						body = renderer.RenderMarkdown(ctx, strings.TrimSpace(*c.DetailMd))
 					}
 					fmt.Fprintf(&b, "  [%s] %s: %s\n", ts, c.ActorName, body)
 				}
