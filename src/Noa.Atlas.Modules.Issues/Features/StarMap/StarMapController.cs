@@ -1,8 +1,11 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Tasks;
 
 namespace Noa.Atlas.Modules.Issues.Features.StarMap;
@@ -17,6 +20,7 @@ public sealed class StarMapController(
     StarMapService starMapService) : ControllerBase
 {
     public sealed record CreateLinkRequest(string TargetIdOrKey, TaskLinkType LinkType = TaskLinkType.Blocks);
+    public sealed record TaskLinkResponse(Guid SourceTaskId, Guid TargetTaskId, TaskLinkType LinkType);
 
     [HttpGet("starmap")]
     public async Task<IActionResult> GetConstellation(
@@ -60,14 +64,20 @@ public sealed class StarMapController(
     }
 
     [HttpPost("tasks/{idOrKey}/links")]
-    public async Task<IActionResult> AddLink(string idOrKey, [FromBody] CreateLinkRequest req, CancellationToken ct)
+    [EndpointName("addTaskLink")]
+    [ProducesResponseType(typeof(TaskLinkResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TaskLinkResponse>> AddLink(string idOrKey, [FromBody] CreateLinkRequest req, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var source = await resolver.ResolveAsync(idOrKey, ct);
         var target = await resolver.ResolveAsync(req.TargetIdOrKey, ct);
         if (source is null || target is null)
         {
-            return NotFound(new { error = "未找到源任务或目标任务。" });
+            return NotFound(new ApiErrorResponse("task_not_found", "未找到源任务或目标任务。"));
         }
 
         if (!await accessService.HasTaskAccessAsync(current.PrincipalId, source, AclRole.Member, ct) ||
@@ -79,18 +89,18 @@ public sealed class StarMapController(
         var (ok, error) = await starMapService.AddLinkAsync(source.Id, target.Id, req.LinkType, current.PrincipalId, ct);
         if (!ok)
         {
-            return BadRequest(new { error });
+            return BadRequest(new ApiErrorResponse("invalid_link", error ?? "无法创建任务关联。"));
         }
 
-        return Ok(new
-        {
-            SourceTaskId = source.Id,
-            TargetTaskId = target.Id,
-            req.LinkType
-        });
+        return Ok(new TaskLinkResponse(source.Id, target.Id, req.LinkType));
     }
 
     [HttpDelete("tasks/{idOrKey}/links")]
+    [EndpointName("removeTaskLink")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RemoveLink(
         string idOrKey,
         [FromQuery] string targetIdOrKey,

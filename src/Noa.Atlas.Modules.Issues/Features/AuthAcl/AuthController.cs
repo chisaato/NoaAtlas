@@ -19,6 +19,40 @@ public sealed class AuthController(
     public sealed record CreateAgentRequest(string Username, string DisplayName, string? Email);
     public sealed record CreateTokenRequest(Guid? PrincipalId, string Name, int? ExpiresInDays);
 
+    public sealed record PrincipalItemResponse(
+        Guid Id,
+        PrincipalType Type,
+        string DisplayName,
+        PrincipalKind? Kind,
+        string? Username,
+        string? AvatarUrl,
+        DateTimeOffset CreatedAt);
+
+    public sealed record AgentPrincipalResponse(
+        Guid Id,
+        PrincipalType Type,
+        string DisplayName,
+        PrincipalKind Kind,
+        string Username);
+
+    public sealed record ApiTokenItemResponse(
+        Guid Id,
+        Guid PrincipalId,
+        string Name,
+        string TokenPrefix,
+        DateTimeOffset? ExpiresAt,
+        DateTimeOffset? LastUsedAt,
+        DateTimeOffset CreatedAt);
+
+    public sealed record CreatedApiTokenResponse(
+        Guid Id,
+        Guid PrincipalId,
+        string Name,
+        string TokenPrefix,
+        DateTimeOffset? ExpiresAt,
+        DateTimeOffset CreatedAt,
+        string PlainTextToken);
+
     [HttpGet("me")]
     [EndpointName("getMe")]
     [ProducesResponseType(typeof(PrincipalContext), StatusCodes.Status200OK)]
@@ -30,7 +64,10 @@ public sealed class AuthController(
     }
 
     [HttpGet("principals")]
-    public async Task<IActionResult> ListPrincipals(CancellationToken ct)
+    [EndpointName("listPrincipals")]
+    [ProducesResponseType(typeof(IReadOnlyList<PrincipalItemResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<IReadOnlyList<PrincipalItemResponse>>> ListPrincipals(CancellationToken ct)
     {
         var items = await db.Principals
             .AsNoTracking()
@@ -38,33 +75,36 @@ public sealed class AuthController(
             .Include(p => p.GroupProfile)
             .OrderBy(p => p.Type)
             .ThenBy(p => p.DisplayName)
-            .Select(p => new
-            {
+            .Select(p => new PrincipalItemResponse(
                 p.Id,
                 p.Type,
                 p.DisplayName,
-                Kind = p.UserProfile != null ? p.UserProfile.Kind : (PrincipalKind?)null,
-                Username = p.UserProfile != null ? p.UserProfile.Username : null,
-                AvatarUrl = p.UserProfile != null ? p.UserProfile.AvatarUrl : null,
-                p.CreatedAt
-            })
+                p.UserProfile != null ? p.UserProfile.Kind : (PrincipalKind?)null,
+                p.UserProfile != null ? p.UserProfile.Username : null,
+                p.UserProfile != null ? p.UserProfile.AvatarUrl : null,
+                p.CreatedAt))
             .ToListAsync(ct);
 
         return Ok(items);
     }
 
     [HttpPost("principals/agents")]
-    public async Task<IActionResult> CreateAgent([FromBody] CreateAgentRequest req, CancellationToken ct)
+    [EndpointName("createAgent")]
+    [ProducesResponseType(typeof(AgentPrincipalResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AgentPrincipalResponse>> CreateAgent([FromBody] CreateAgentRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Username) || string.IsNullOrWhiteSpace(req.DisplayName))
         {
-            return BadRequest(new { error = "Username 和 DisplayName 不能为空。" });
+            return BadRequest(new ApiErrorResponse("invalid_request", "Username 和 DisplayName 不能为空。"));
         }
 
         var username = req.Username.Trim().ToLowerInvariant();
         if (await db.Users.AnyAsync(u => u.Username == username, ct))
         {
-            return Conflict(new { error = $"用户名 '{username}' 已存在。" });
+            return Conflict(new ApiErrorResponse("username_conflict", $"用户名 '{username}' 已存在。"));
         }
 
         var email = string.IsNullOrWhiteSpace(req.Email) ? $"{username}@agent.local" : req.Email.Trim();
@@ -83,18 +123,20 @@ public sealed class AuthController(
         db.Principals.Add(principal);
         await db.SaveChangesAsync(ct);
 
-        return Created($"/api/principals/{principal.Id}", new
-        {
+        return Created($"/api/principals/{principal.Id}", new AgentPrincipalResponse(
             principal.Id,
             principal.Type,
             principal.DisplayName,
-            Kind = PrincipalKind.Agent,
-            Username = username
-        });
+            PrincipalKind.Agent,
+            username));
     }
 
     [HttpGet("tokens")]
-    public async Task<IActionResult> ListTokens([FromQuery] Guid? principalId, CancellationToken ct)
+    [EndpointName("listTokens")]
+    [ProducesResponseType(typeof(IReadOnlyList<ApiTokenItemResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<ApiTokenItemResponse>>> ListTokens([FromQuery] Guid? principalId, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var targetId = principalId ?? current.PrincipalId;
@@ -107,27 +149,31 @@ public sealed class AuthController(
             .AsNoTracking()
             .Where(t => t.PrincipalId == targetId)
             .OrderByDescending(t => t.CreatedAt)
-            .Select(t => new
-            {
+            .Select(t => new ApiTokenItemResponse(
                 t.Id,
                 t.PrincipalId,
                 t.Name,
                 t.TokenPrefix,
                 t.ExpiresAt,
                 t.LastUsedAt,
-                t.CreatedAt
-            })
+                t.CreatedAt))
             .ToListAsync(ct);
 
         return Ok(tokens);
     }
 
     [HttpPost("tokens")]
-    public async Task<IActionResult> CreateToken([FromBody] CreateTokenRequest req, CancellationToken ct)
+    [EndpointName("createToken")]
+    [ProducesResponseType(typeof(CreatedApiTokenResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CreatedApiTokenResponse>> CreateToken([FromBody] CreateTokenRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Name))
         {
-            return BadRequest(new { error = "Token 名称不能为空。" });
+            return BadRequest(new ApiErrorResponse("invalid_request", "Token 名称不能为空。"));
         }
 
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -139,7 +185,7 @@ public sealed class AuthController(
 
         if (!await db.Principals.AnyAsync(p => p.Id == targetId, ct))
         {
-            return NotFound(new { error = "未找到目标主体。" });
+            return NotFound(new ApiErrorResponse("principal_not_found", "未找到目标主体。"));
         }
 
         var secretBytes = RandomNumberGenerator.GetBytes(24);
@@ -158,19 +204,22 @@ public sealed class AuthController(
         db.ApiTokens.Add(token);
         await db.SaveChangesAsync(ct);
 
-        return Created($"/api/tokens/{token.Id}", new
-        {
+        return Created($"/api/tokens/{token.Id}", new CreatedApiTokenResponse(
             token.Id,
             token.PrincipalId,
             token.Name,
             token.TokenPrefix,
             token.ExpiresAt,
             token.CreatedAt,
-            PlainTextToken = plainToken
-        });
+            plainToken));
     }
 
     [HttpDelete("tokens/{id:guid}")]
+    [EndpointName("revokeToken")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RevokeToken(Guid id, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);

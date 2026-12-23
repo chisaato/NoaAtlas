@@ -35,6 +35,24 @@ func (e PrincipalKind) Valid() bool {
 	}
 }
 
+// Defines values for PrincipalType.
+const (
+	Group PrincipalType = "Group"
+	User  PrincipalType = "User"
+)
+
+// Valid indicates whether the value is a known member of the PrincipalType enum.
+func (e PrincipalType) Valid() bool {
+	switch e {
+	case Group:
+		return true
+	case User:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProjectVisibility.
 const (
 	Private   ProjectVisibility = "Private"
@@ -77,10 +95,162 @@ func (e StateCategory) Valid() bool {
 	}
 }
 
+// Defines values for TaskLinkType.
+const (
+	Blocks     TaskLinkType = "Blocks"
+	Duplicates TaskLinkType = "Duplicates"
+	RelatesTo  TaskLinkType = "RelatesTo"
+)
+
+// Valid indicates whether the value is a known member of the TaskLinkType enum.
+func (e TaskLinkType) Valid() bool {
+	switch e {
+	case Blocks:
+		return true
+	case Duplicates:
+		return true
+	case RelatesTo:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TaskPriority.
+const (
+	TaskPriorityHigh   TaskPriority = "High"
+	TaskPriorityLow    TaskPriority = "Low"
+	TaskPriorityMedium TaskPriority = "Medium"
+	TaskPriorityNone   TaskPriority = "None"
+	TaskPriorityUrgent TaskPriority = "Urgent"
+)
+
+// Valid indicates whether the value is a known member of the TaskPriority enum.
+func (e TaskPriority) Valid() bool {
+	switch e {
+	case TaskPriorityHigh:
+		return true
+	case TaskPriorityLow:
+		return true
+	case TaskPriorityMedium:
+		return true
+	case TaskPriorityNone:
+		return true
+	case TaskPriorityUrgent:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TaskResolution.
+const (
+	TaskResolutionCanceled   TaskResolution = "Canceled"
+	TaskResolutionCompleted  TaskResolution = "Completed"
+	TaskResolutionDuplicate  TaskResolution = "Duplicate"
+	TaskResolutionNone       TaskResolution = "None"
+	TaskResolutionNotPlanned TaskResolution = "NotPlanned"
+)
+
+// Valid indicates whether the value is a known member of the TaskResolution enum.
+func (e TaskResolution) Valid() bool {
+	switch e {
+	case TaskResolutionCanceled:
+		return true
+	case TaskResolutionCompleted:
+		return true
+	case TaskResolutionDuplicate:
+		return true
+	case TaskResolutionNone:
+		return true
+	case TaskResolutionNotPlanned:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ViewDisplayType.
+const (
+	Board         ViewDisplayType = "Board"
+	Constellation ViewDisplayType = "Constellation"
+	List          ViewDisplayType = "List"
+	Swimlane      ViewDisplayType = "Swimlane"
+)
+
+// Valid indicates whether the value is a known member of the ViewDisplayType enum.
+func (e ViewDisplayType) Valid() bool {
+	switch e {
+	case Board:
+		return true
+	case Constellation:
+		return true
+	case List:
+		return true
+	case Swimlane:
+		return true
+	default:
+		return false
+	}
+}
+
+// AddCommentRequest defines model for AddCommentRequest.
+type AddCommentRequest struct {
+	ContentMd      string `json:"contentMd"`
+	IsAgentSummary *bool  `json:"isAgentSummary,omitempty"`
+}
+
+// AddTaskToCycleRequest defines model for AddTaskToCycleRequest.
+type AddTaskToCycleRequest struct {
+	TaskIdOrKey string `json:"taskIdOrKey"`
+}
+
+// AgentPrincipalResponse defines model for AgentPrincipalResponse.
+type AgentPrincipalResponse struct {
+	DisplayName string             `json:"displayName"`
+	Id          openapi_types.UUID `json:"id"`
+	Kind        PrincipalKind      `json:"kind"`
+	Type        PrincipalType      `json:"type"`
+	Username    string             `json:"username"`
+}
+
 // ApiErrorResponse defines model for ApiErrorResponse.
 type ApiErrorResponse struct {
 	Code  string `json:"code"`
 	Error string `json:"error"`
+}
+
+// ApiTokenItemResponse defines model for ApiTokenItemResponse.
+type ApiTokenItemResponse struct {
+	CreatedAt   time.Time          `json:"createdAt"`
+	ExpiresAt   *time.Time         `json:"expiresAt"`
+	Id          openapi_types.UUID `json:"id"`
+	LastUsedAt  *time.Time         `json:"lastUsedAt"`
+	Name        string             `json:"name"`
+	PrincipalId openapi_types.UUID `json:"principalId"`
+	TokenPrefix string             `json:"tokenPrefix"`
+}
+
+// CreateAgentRequest defines model for CreateAgentRequest.
+type CreateAgentRequest struct {
+	DisplayName string  `json:"displayName"`
+	Email       *string `json:"email"`
+	Username    string  `json:"username"`
+}
+
+// CreateCycleRequest defines model for CreateCycleRequest.
+type CreateCycleRequest struct {
+	EndsAt   *time.Time `json:"endsAt"`
+	Goal     *string    `json:"goal"`
+	IsActive *bool      `json:"isActive,omitempty"`
+	Name     string     `json:"name"`
+	StartsAt *time.Time `json:"startsAt"`
+}
+
+// CreateLinkRequest defines model for CreateLinkRequest.
+type CreateLinkRequest struct {
+	LinkType      *TaskLinkType `json:"linkType,omitempty"`
+	TargetIdOrKey string        `json:"targetIdOrKey"`
 }
 
 // CreateProjectRequest defines model for CreateProjectRequest.
@@ -92,6 +262,86 @@ type CreateProjectRequest struct {
 	ParentId    *openapi_types.UUID `json:"parentId"`
 	Visibility  *ProjectVisibility  `json:"visibility,omitempty"`
 	WorkflowId  *openapi_types.UUID `json:"workflowId"`
+}
+
+// CreateTaskRequest defines model for CreateTaskRequest.
+type CreateTaskRequest struct {
+	AssigneePrincipalId *openapi_types.UUID               `json:"assigneePrincipalId"`
+	CycleId             *openapi_types.UUID               `json:"cycleId"`
+	DescriptionMd       *string                           `json:"descriptionMd"`
+	Emoji               *string                           `json:"emoji"`
+	InitialCategory     CreateTaskRequest_InitialCategory `json:"initialCategory"`
+	ParentTaskId        *openapi_types.UUID               `json:"parentTaskId"`
+	Priority            *TaskPriority                     `json:"priority,omitempty"`
+	ProjectId           *openapi_types.UUID               `json:"projectId"`
+	ProjectKey          *string                           `json:"projectKey"`
+	StateId             *openapi_types.UUID               `json:"stateId"`
+	Title               string                            `json:"title"`
+}
+
+// CreateTaskRequestInitialCategory0 defines model for CreateTaskRequest.InitialCategory.0.
+type CreateTaskRequestInitialCategory0 = any
+
+// CreateTaskRequest_InitialCategory defines model for CreateTaskRequest.InitialCategory.
+type CreateTaskRequest_InitialCategory struct {
+	union json.RawMessage
+}
+
+// CreateTokenRequest defines model for CreateTokenRequest.
+type CreateTokenRequest struct {
+	ExpiresInDays int32               `json:"expiresInDays"`
+	Name          string              `json:"name"`
+	PrincipalId   *openapi_types.UUID `json:"principalId"`
+}
+
+// CreatedApiTokenResponse defines model for CreatedApiTokenResponse.
+type CreatedApiTokenResponse struct {
+	CreatedAt      time.Time          `json:"createdAt"`
+	ExpiresAt      *time.Time         `json:"expiresAt"`
+	Id             openapi_types.UUID `json:"id"`
+	Name           string             `json:"name"`
+	PlainTextToken string             `json:"plainTextToken"`
+	PrincipalId    openapi_types.UUID `json:"principalId"`
+	TokenPrefix    string             `json:"tokenPrefix"`
+}
+
+// CycleResponse defines model for CycleResponse.
+type CycleResponse struct {
+	ClosedCount      int32              `json:"closedCount"`
+	CreatedAt        time.Time          `json:"createdAt"`
+	EndsAt           *time.Time         `json:"endsAt"`
+	Goal             *string            `json:"goal"`
+	Id               openapi_types.UUID `json:"id"`
+	IsActive         bool               `json:"isActive"`
+	Name             string             `json:"name"`
+	OwnerPrincipalId openapi_types.UUID `json:"ownerPrincipalId"`
+	StartsAt         *time.Time         `json:"startsAt"`
+	TaskCount        int32              `json:"taskCount"`
+}
+
+// JqlErrorResponse defines model for JqlErrorResponse.
+type JqlErrorResponse struct {
+	Code            string   `json:"code"`
+	Column          int32    `json:"column"`
+	Error           string   `json:"error"`
+	Line            int32    `json:"line"`
+	SupportedFields []string `json:"supportedFields"`
+}
+
+// JqlValidationErrorResponse defines model for JqlValidationErrorResponse.
+type JqlValidationErrorResponse struct {
+	Code   string   `json:"code"`
+	Column int32    `json:"column"`
+	Error  string   `json:"error"`
+	Fields []string `json:"fields"`
+	Line   int32    `json:"line"`
+	Valid  bool     `json:"valid"`
+}
+
+// JqlValidationResponse defines model for JqlValidationResponse.
+type JqlValidationResponse struct {
+	Fields []string `json:"fields"`
+	Valid  bool     `json:"valid"`
 }
 
 // PrincipalContext defines model for PrincipalContext.
@@ -107,8 +357,30 @@ type PrincipalContext struct {
 	Username                *string            `json:"username"`
 }
 
+// PrincipalItemResponse defines model for PrincipalItemResponse.
+type PrincipalItemResponse struct {
+	AvatarUrl   *string                    `json:"avatarUrl"`
+	CreatedAt   time.Time                  `json:"createdAt"`
+	DisplayName string                     `json:"displayName"`
+	Id          openapi_types.UUID         `json:"id"`
+	Kind        PrincipalItemResponse_Kind `json:"kind"`
+	Type        PrincipalType              `json:"type"`
+	Username    *string                    `json:"username"`
+}
+
+// PrincipalItemResponseKind0 defines model for PrincipalItemResponse.Kind.0.
+type PrincipalItemResponseKind0 = any
+
+// PrincipalItemResponse_Kind defines model for PrincipalItemResponse.Kind.
+type PrincipalItemResponse_Kind struct {
+	union json.RawMessage
+}
+
 // PrincipalKind defines model for PrincipalKind.
 type PrincipalKind string
+
+// PrincipalType defines model for PrincipalType.
+type PrincipalType string
 
 // ProjectResponse defines model for ProjectResponse.
 type ProjectResponse struct {
@@ -152,8 +424,211 @@ type ProjectWorkflowSummaryResponse struct {
 	StrictTransitions bool                           `json:"strictTransitions"`
 }
 
+// SavedViewJqlErrorResponse defines model for SavedViewJqlErrorResponse.
+type SavedViewJqlErrorResponse struct {
+	Code   string `json:"code"`
+	Column int32  `json:"column"`
+	Error  string `json:"error"`
+	Line   int32  `json:"line"`
+}
+
+// SavedViewResponse defines model for SavedViewResponse.
+type SavedViewResponse struct {
+	ColumnAxis   string             `json:"columnAxis"`
+	CreatedAt    time.Time          `json:"createdAt"`
+	Density      string             `json:"density"`
+	DisplayType  ViewDisplayType    `json:"displayType"`
+	Id           openapi_types.UUID `json:"id"`
+	IsPinned     bool               `json:"isPinned"`
+	Jql          string             `json:"jql"`
+	Name         string             `json:"name"`
+	SortOrder    int32              `json:"sortOrder"`
+	SwimlaneAxis string             `json:"swimlaneAxis"`
+}
+
 // StateCategory defines model for StateCategory.
 type StateCategory string
+
+// TaskActivityResponse defines model for TaskActivityResponse.
+type TaskActivityResponse struct {
+	Action           string                         `json:"action"`
+	ActorKind        TaskActivityResponse_ActorKind `json:"actorKind"`
+	ActorName        string                         `json:"actorName"`
+	ActorPrincipalId openapi_types.UUID             `json:"actorPrincipalId"`
+	CreatedAt        time.Time                      `json:"createdAt"`
+	DetailMd         *string                        `json:"detailMd"`
+	Field            *string                        `json:"field"`
+	Id               openapi_types.UUID             `json:"id"`
+	IsAgentSummary   bool                           `json:"isAgentSummary"`
+	NewValue         *string                        `json:"newValue"`
+	OldValue         *string                        `json:"oldValue"`
+}
+
+// TaskActivityResponseActorKind0 defines model for TaskActivityResponse.ActorKind.0.
+type TaskActivityResponseActorKind0 = any
+
+// TaskActivityResponse_ActorKind defines model for TaskActivityResponse.ActorKind.
+type TaskActivityResponse_ActorKind struct {
+	union json.RawMessage
+}
+
+// TaskChildSummaryResponse defines model for TaskChildSummaryResponse.
+type TaskChildSummaryResponse struct {
+	DisplayKey    string             `json:"displayKey"`
+	Id            openapi_types.UUID `json:"id"`
+	Number        int64              `json:"number"`
+	Priority      TaskPriority       `json:"priority"`
+	ShortKey      *string            `json:"shortKey"`
+	StateCategory StateCategory      `json:"stateCategory"`
+	StateColor    string             `json:"stateColor"`
+	StateName     string             `json:"stateName"`
+	Title         string             `json:"title"`
+}
+
+// TaskCommentResponse defines model for TaskCommentResponse.
+type TaskCommentResponse struct {
+	Action           string             `json:"action"`
+	ActorName        string             `json:"actorName"`
+	ActorPrincipalId openapi_types.UUID `json:"actorPrincipalId"`
+	CreatedAt        time.Time          `json:"createdAt"`
+	DetailMd         *string            `json:"detailMd"`
+	Id               openapi_types.UUID `json:"id"`
+	IsAgentSummary   bool               `json:"isAgentSummary"`
+	TaskId           openapi_types.UUID `json:"taskId"`
+}
+
+// TaskDetailResponse defines model for TaskDetailResponse.
+type TaskDetailResponse struct {
+	Activities             []TaskActivityResponse           `json:"activities"`
+	Aliases                []string                         `json:"aliases"`
+	AssigneeKind           TaskDetailResponse_AssigneeKind  `json:"assigneeKind"`
+	AssigneeName           *string                          `json:"assigneeName"`
+	AssigneePrincipalId    *openapi_types.UUID              `json:"assigneePrincipalId"`
+	ChildDone              int32                            `json:"childDone"`
+	ChildTotal             int32                            `json:"childTotal"`
+	Children               []TaskChildSummaryResponse       `json:"children"`
+	ClosedAt               *time.Time                       `json:"closedAt"`
+	CreatedAt              time.Time                        `json:"createdAt"`
+	CreatorPrincipalId     openapi_types.UUID               `json:"creatorPrincipalId"`
+	CycleIds               []openapi_types.UUID             `json:"cycleIds"`
+	DescriptionMd          *string                          `json:"descriptionMd"`
+	DisplayKey             string                           `json:"displayKey"`
+	Emoji                  *string                          `json:"emoji"`
+	Id                     openapi_types.UUID               `json:"id"`
+	IsImplicitProject      bool                             `json:"isImplicitProject"`
+	IsReady                bool                             `json:"isReady"`
+	Links                  []TaskLinkDetailResponse         `json:"links"`
+	MountedProjectIds      []openapi_types.UUID             `json:"mountedProjectIds"`
+	NamespaceProjectId     openapi_types.UUID               `json:"namespaceProjectId"`
+	Number                 int64                            `json:"number"`
+	ParentTaskId           *openapi_types.UUID              `json:"parentTaskId"`
+	Priority               TaskPriority                     `json:"priority"`
+	ProjectId              openapi_types.UUID               `json:"projectId"`
+	ProjectName            *string                          `json:"projectName"`
+	ProjectPrefix          *string                          `json:"projectPrefix"`
+	Resolution             TaskResolution                   `json:"resolution"`
+	SeqNum                 int32                            `json:"seqNum"`
+	ShortKey               *string                          `json:"shortKey"`
+	SortOrder              float64                          `json:"sortOrder"`
+	StateCategory          TaskDetailResponse_StateCategory `json:"stateCategory"`
+	StateColor             *string                          `json:"stateColor"`
+	StateId                openapi_types.UUID               `json:"stateId"`
+	StateName              *string                          `json:"stateName"`
+	Title                  string                           `json:"title"`
+	UnresolvedBlockerCount int32                            `json:"unresolvedBlockerCount"`
+	UpdatedAt              time.Time                        `json:"updatedAt"`
+}
+
+// TaskDetailResponseAssigneeKind0 defines model for TaskDetailResponse.AssigneeKind.0.
+type TaskDetailResponseAssigneeKind0 = any
+
+// TaskDetailResponse_AssigneeKind defines model for TaskDetailResponse.AssigneeKind.
+type TaskDetailResponse_AssigneeKind struct {
+	union json.RawMessage
+}
+
+// TaskDetailResponseStateCategory0 defines model for TaskDetailResponse.StateCategory.0.
+type TaskDetailResponseStateCategory0 = any
+
+// TaskDetailResponse_StateCategory defines model for TaskDetailResponse.StateCategory.
+type TaskDetailResponse_StateCategory struct {
+	union json.RawMessage
+}
+
+// TaskLinkDetailResponse defines model for TaskLinkDetailResponse.
+type TaskLinkDetailResponse struct {
+	LinkType       TaskLinkType       `json:"linkType"`
+	SourceCategory StateCategory      `json:"sourceCategory"`
+	SourceKey      string             `json:"sourceKey"`
+	SourceTaskId   openapi_types.UUID `json:"sourceTaskId"`
+	SourceTitle    string             `json:"sourceTitle"`
+	TargetCategory StateCategory      `json:"targetCategory"`
+	TargetKey      string             `json:"targetKey"`
+	TargetTaskId   openapi_types.UUID `json:"targetTaskId"`
+	TargetTitle    string             `json:"targetTitle"`
+}
+
+// TaskLinkResponse defines model for TaskLinkResponse.
+type TaskLinkResponse struct {
+	LinkType     TaskLinkType       `json:"linkType"`
+	SourceTaskId openapi_types.UUID `json:"sourceTaskId"`
+	TargetTaskId openapi_types.UUID `json:"targetTaskId"`
+}
+
+// TaskLinkType defines model for TaskLinkType.
+type TaskLinkType string
+
+// TaskListItemResponse defines model for TaskListItemResponse.
+type TaskListItemResponse struct {
+	AssigneeKind           TaskListItemResponse_AssigneeKind `json:"assigneeKind"`
+	AssigneeName           *string                           `json:"assigneeName"`
+	AssigneePrincipalId    *openapi_types.UUID               `json:"assigneePrincipalId"`
+	ChildDone              int32                             `json:"childDone"`
+	ChildTotal             int32                             `json:"childTotal"`
+	ClosedAt               *time.Time                        `json:"closedAt"`
+	CreatedAt              time.Time                         `json:"createdAt"`
+	CreatorPrincipalId     openapi_types.UUID                `json:"creatorPrincipalId"`
+	CycleIds               []openapi_types.UUID              `json:"cycleIds"`
+	DescriptionMd          *string                           `json:"descriptionMd"`
+	DisplayKey             string                            `json:"displayKey"`
+	Emoji                  *string                           `json:"emoji"`
+	Id                     openapi_types.UUID                `json:"id"`
+	IsImplicitProject      bool                              `json:"isImplicitProject"`
+	IsReady                bool                              `json:"isReady"`
+	MountedProjectIds      []openapi_types.UUID              `json:"mountedProjectIds"`
+	NamespaceProjectId     openapi_types.UUID                `json:"namespaceProjectId"`
+	Number                 int64                             `json:"number"`
+	ParentTaskId           *openapi_types.UUID               `json:"parentTaskId"`
+	Priority               TaskPriority                      `json:"priority"`
+	ProjectId              openapi_types.UUID                `json:"projectId"`
+	ProjectName            string                            `json:"projectName"`
+	ProjectPrefix          *string                           `json:"projectPrefix"`
+	Resolution             TaskResolution                    `json:"resolution"`
+	SeqNum                 int32                             `json:"seqNum"`
+	ShortKey               *string                           `json:"shortKey"`
+	SortOrder              float64                           `json:"sortOrder"`
+	StateCategory          StateCategory                     `json:"stateCategory"`
+	StateColor             string                            `json:"stateColor"`
+	StateId                openapi_types.UUID                `json:"stateId"`
+	StateName              string                            `json:"stateName"`
+	Title                  string                            `json:"title"`
+	UnresolvedBlockerCount int32                             `json:"unresolvedBlockerCount"`
+	UpdatedAt              time.Time                         `json:"updatedAt"`
+}
+
+// TaskListItemResponseAssigneeKind0 defines model for TaskListItemResponse.AssigneeKind.0.
+type TaskListItemResponseAssigneeKind0 = any
+
+// TaskListItemResponse_AssigneeKind defines model for TaskListItemResponse.AssigneeKind.
+type TaskListItemResponse_AssigneeKind struct {
+	union json.RawMessage
+}
+
+// TaskPriority defines model for TaskPriority.
+type TaskPriority string
+
+// TaskResolution defines model for TaskResolution.
+type TaskResolution string
 
 // UpdateProjectRequest defines model for UpdateProjectRequest.
 type UpdateProjectRequest struct {
@@ -173,6 +648,69 @@ type UpdateProjectRequestVisibility0 = any
 type UpdateProjectRequest_Visibility struct {
 	union json.RawMessage
 }
+
+// UpdateTaskRequest defines model for UpdateTaskRequest.
+type UpdateTaskRequest struct {
+	AssigneePrincipalId *openapi_types.UUID              `json:"assigneePrincipalId"`
+	ClearAssignee       *bool                            `json:"clearAssignee,omitempty"`
+	ClearParent         *bool                            `json:"clearParent,omitempty"`
+	DescriptionMd       *string                          `json:"descriptionMd"`
+	Emoji               *string                          `json:"emoji"`
+	IsAgentSummary      *bool                            `json:"isAgentSummary,omitempty"`
+	MoveToProjectId     *openapi_types.UUID              `json:"moveToProjectId"`
+	NewShortKey         *string                          `json:"newShortKey"`
+	ParentTaskId        *openapi_types.UUID              `json:"parentTaskId"`
+	Priority            UpdateTaskRequest_Priority       `json:"priority"`
+	Resolution          UpdateTaskRequest_Resolution     `json:"resolution"`
+	SortOrder           float64                          `json:"sortOrder"`
+	StateId             *openapi_types.UUID              `json:"stateId"`
+	SummaryComment      *string                          `json:"summaryComment"`
+	TargetCategory      UpdateTaskRequest_TargetCategory `json:"targetCategory"`
+	Title               *string                          `json:"title"`
+}
+
+// UpdateTaskRequestPriority0 defines model for UpdateTaskRequest.Priority.0.
+type UpdateTaskRequestPriority0 = any
+
+// UpdateTaskRequest_Priority defines model for UpdateTaskRequest.Priority.
+type UpdateTaskRequest_Priority struct {
+	union json.RawMessage
+}
+
+// UpdateTaskRequestResolution0 defines model for UpdateTaskRequest.Resolution.0.
+type UpdateTaskRequestResolution0 = any
+
+// UpdateTaskRequest_Resolution defines model for UpdateTaskRequest.Resolution.
+type UpdateTaskRequest_Resolution struct {
+	union json.RawMessage
+}
+
+// UpdateTaskRequestTargetCategory0 defines model for UpdateTaskRequest.TargetCategory.0.
+type UpdateTaskRequestTargetCategory0 = any
+
+// UpdateTaskRequest_TargetCategory defines model for UpdateTaskRequest.TargetCategory.
+type UpdateTaskRequest_TargetCategory struct {
+	union json.RawMessage
+}
+
+// UpsertViewRequest defines model for UpsertViewRequest.
+type UpsertViewRequest struct {
+	ColumnAxis   *string          `json:"columnAxis,omitempty"`
+	Density      *string          `json:"density,omitempty"`
+	DisplayType  *ViewDisplayType `json:"displayType,omitempty"`
+	IsPinned     *bool            `json:"isPinned,omitempty"`
+	Jql          *string          `json:"jql"`
+	Name         string           `json:"name"`
+	SwimlaneAxis *string          `json:"swimlaneAxis,omitempty"`
+}
+
+// ValidateJqlRequest defines model for ValidateJqlRequest.
+type ValidateJqlRequest struct {
+	Jql *string `json:"jql"`
+}
+
+// ViewDisplayType defines model for ViewDisplayType.
+type ViewDisplayType string
 
 // WorkflowResponse defines model for WorkflowResponse.
 type WorkflowResponse struct {
@@ -195,6 +733,54 @@ type WorkflowStateResponse struct {
 	SortOrder int32              `json:"sortOrder"`
 }
 
+// ListTasksParams defines parameters for ListTasks.
+type ListTasksParams struct {
+	Jql             *string             `form:"jql,omitempty" json:"jql,omitempty"`
+	ProjectId       *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
+	ProjectKey      *string             `form:"projectKey,omitempty" json:"projectKey,omitempty"`
+	IncludeSubtree  *bool               `form:"includeSubtree,omitempty" json:"includeSubtree,omitempty"`
+	CycleId         *openapi_types.UUID `form:"cycleId,omitempty" json:"cycleId,omitempty"`
+	Category        *StateCategory      `form:"category,omitempty" json:"category,omitempty"`
+	ReadyOnly       *bool               `form:"readyOnly,omitempty" json:"readyOnly,omitempty"`
+	IncludeImplicit *bool               `form:"includeImplicit,omitempty" json:"includeImplicit,omitempty"`
+	Q               *string             `form:"q,omitempty" json:"q,omitempty"`
+}
+
+// RemoveTaskLinkParams defines parameters for RemoveTaskLink.
+type RemoveTaskLinkParams struct {
+	TargetIdOrKey *string       `form:"targetIdOrKey,omitempty" json:"targetIdOrKey,omitempty"`
+	LinkType      *TaskLinkType `form:"linkType,omitempty" json:"linkType,omitempty"`
+}
+
+// ListTokensParams defines parameters for ListTokens.
+type ListTokensParams struct {
+	PrincipalId *openapi_types.UUID `form:"principalId,omitempty" json:"principalId,omitempty"`
+}
+
+// CreateCycleApplicationWildcardPlusJSONRequestBody defines body for CreateCycle for application/*+json ContentType.
+type CreateCycleApplicationWildcardPlusJSONRequestBody = CreateCycleRequest
+
+// CreateCycleJSONRequestBody defines body for CreateCycle for application/json ContentType.
+type CreateCycleJSONRequestBody = CreateCycleRequest
+
+// AddTaskToCycleApplicationWildcardPlusJSONRequestBody defines body for AddTaskToCycle for application/*+json ContentType.
+type AddTaskToCycleApplicationWildcardPlusJSONRequestBody = AddTaskToCycleRequest
+
+// AddTaskToCycleJSONRequestBody defines body for AddTaskToCycle for application/json ContentType.
+type AddTaskToCycleJSONRequestBody = AddTaskToCycleRequest
+
+// ValidateJqlApplicationWildcardPlusJSONRequestBody defines body for ValidateJql for application/*+json ContentType.
+type ValidateJqlApplicationWildcardPlusJSONRequestBody = ValidateJqlRequest
+
+// ValidateJqlJSONRequestBody defines body for ValidateJql for application/json ContentType.
+type ValidateJqlJSONRequestBody = ValidateJqlRequest
+
+// CreateAgentApplicationWildcardPlusJSONRequestBody defines body for CreateAgent for application/*+json ContentType.
+type CreateAgentApplicationWildcardPlusJSONRequestBody = CreateAgentRequest
+
+// CreateAgentJSONRequestBody defines body for CreateAgent for application/json ContentType.
+type CreateAgentJSONRequestBody = CreateAgentRequest
+
 // CreateProjectApplicationWildcardPlusJSONRequestBody defines body for CreateProject for application/*+json ContentType.
 type CreateProjectApplicationWildcardPlusJSONRequestBody = CreateProjectRequest
 
@@ -206,6 +792,414 @@ type UpdateProjectApplicationWildcardPlusJSONRequestBody = UpdateProjectRequest
 
 // UpdateProjectJSONRequestBody defines body for UpdateProject for application/json ContentType.
 type UpdateProjectJSONRequestBody = UpdateProjectRequest
+
+// CreateTaskApplicationWildcardPlusJSONRequestBody defines body for CreateTask for application/*+json ContentType.
+type CreateTaskApplicationWildcardPlusJSONRequestBody = CreateTaskRequest
+
+// CreateTaskJSONRequestBody defines body for CreateTask for application/json ContentType.
+type CreateTaskJSONRequestBody = CreateTaskRequest
+
+// UpdateTaskApplicationWildcardPlusJSONRequestBody defines body for UpdateTask for application/*+json ContentType.
+type UpdateTaskApplicationWildcardPlusJSONRequestBody = UpdateTaskRequest
+
+// UpdateTaskJSONRequestBody defines body for UpdateTask for application/json ContentType.
+type UpdateTaskJSONRequestBody = UpdateTaskRequest
+
+// AddTaskCommentApplicationWildcardPlusJSONRequestBody defines body for AddTaskComment for application/*+json ContentType.
+type AddTaskCommentApplicationWildcardPlusJSONRequestBody = AddCommentRequest
+
+// AddTaskCommentJSONRequestBody defines body for AddTaskComment for application/json ContentType.
+type AddTaskCommentJSONRequestBody = AddCommentRequest
+
+// AddTaskLinkApplicationWildcardPlusJSONRequestBody defines body for AddTaskLink for application/*+json ContentType.
+type AddTaskLinkApplicationWildcardPlusJSONRequestBody = CreateLinkRequest
+
+// AddTaskLinkJSONRequestBody defines body for AddTaskLink for application/json ContentType.
+type AddTaskLinkJSONRequestBody = CreateLinkRequest
+
+// CreateTokenApplicationWildcardPlusJSONRequestBody defines body for CreateToken for application/*+json ContentType.
+type CreateTokenApplicationWildcardPlusJSONRequestBody = CreateTokenRequest
+
+// CreateTokenJSONRequestBody defines body for CreateToken for application/json ContentType.
+type CreateTokenJSONRequestBody = CreateTokenRequest
+
+// CreateViewApplicationWildcardPlusJSONRequestBody defines body for CreateView for application/*+json ContentType.
+type CreateViewApplicationWildcardPlusJSONRequestBody = UpsertViewRequest
+
+// CreateViewJSONRequestBody defines body for CreateView for application/json ContentType.
+type CreateViewJSONRequestBody = UpsertViewRequest
+
+// AsCreateTaskRequestInitialCategory0 returns the union data inside the CreateTaskRequest_InitialCategory as a CreateTaskRequestInitialCategory0
+func (t CreateTaskRequest_InitialCategory) AsCreateTaskRequestInitialCategory0() (CreateTaskRequestInitialCategory0, error) {
+	var body CreateTaskRequestInitialCategory0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateTaskRequestInitialCategory0 overwrites any union data inside the CreateTaskRequest_InitialCategory as the provided CreateTaskRequestInitialCategory0
+func (t *CreateTaskRequest_InitialCategory) FromCreateTaskRequestInitialCategory0(v CreateTaskRequestInitialCategory0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateTaskRequestInitialCategory0 performs a merge with any union data inside the CreateTaskRequest_InitialCategory, using the provided CreateTaskRequestInitialCategory0
+func (t *CreateTaskRequest_InitialCategory) MergeCreateTaskRequestInitialCategory0(v CreateTaskRequestInitialCategory0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStateCategory returns the union data inside the CreateTaskRequest_InitialCategory as a StateCategory
+func (t CreateTaskRequest_InitialCategory) AsStateCategory() (StateCategory, error) {
+	var body StateCategory
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStateCategory overwrites any union data inside the CreateTaskRequest_InitialCategory as the provided StateCategory
+func (t *CreateTaskRequest_InitialCategory) FromStateCategory(v StateCategory) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeStateCategory performs a merge with any union data inside the CreateTaskRequest_InitialCategory, using the provided StateCategory
+func (t *CreateTaskRequest_InitialCategory) MergeStateCategory(v StateCategory) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateTaskRequest_InitialCategory) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateTaskRequest_InitialCategory) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsPrincipalItemResponseKind0 returns the union data inside the PrincipalItemResponse_Kind as a PrincipalItemResponseKind0
+func (t PrincipalItemResponse_Kind) AsPrincipalItemResponseKind0() (PrincipalItemResponseKind0, error) {
+	var body PrincipalItemResponseKind0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPrincipalItemResponseKind0 overwrites any union data inside the PrincipalItemResponse_Kind as the provided PrincipalItemResponseKind0
+func (t *PrincipalItemResponse_Kind) FromPrincipalItemResponseKind0(v PrincipalItemResponseKind0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePrincipalItemResponseKind0 performs a merge with any union data inside the PrincipalItemResponse_Kind, using the provided PrincipalItemResponseKind0
+func (t *PrincipalItemResponse_Kind) MergePrincipalItemResponseKind0(v PrincipalItemResponseKind0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPrincipalKind returns the union data inside the PrincipalItemResponse_Kind as a PrincipalKind
+func (t PrincipalItemResponse_Kind) AsPrincipalKind() (PrincipalKind, error) {
+	var body PrincipalKind
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPrincipalKind overwrites any union data inside the PrincipalItemResponse_Kind as the provided PrincipalKind
+func (t *PrincipalItemResponse_Kind) FromPrincipalKind(v PrincipalKind) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePrincipalKind performs a merge with any union data inside the PrincipalItemResponse_Kind, using the provided PrincipalKind
+func (t *PrincipalItemResponse_Kind) MergePrincipalKind(v PrincipalKind) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t PrincipalItemResponse_Kind) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PrincipalItemResponse_Kind) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsTaskActivityResponseActorKind0 returns the union data inside the TaskActivityResponse_ActorKind as a TaskActivityResponseActorKind0
+func (t TaskActivityResponse_ActorKind) AsTaskActivityResponseActorKind0() (TaskActivityResponseActorKind0, error) {
+	var body TaskActivityResponseActorKind0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTaskActivityResponseActorKind0 overwrites any union data inside the TaskActivityResponse_ActorKind as the provided TaskActivityResponseActorKind0
+func (t *TaskActivityResponse_ActorKind) FromTaskActivityResponseActorKind0(v TaskActivityResponseActorKind0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTaskActivityResponseActorKind0 performs a merge with any union data inside the TaskActivityResponse_ActorKind, using the provided TaskActivityResponseActorKind0
+func (t *TaskActivityResponse_ActorKind) MergeTaskActivityResponseActorKind0(v TaskActivityResponseActorKind0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPrincipalKind returns the union data inside the TaskActivityResponse_ActorKind as a PrincipalKind
+func (t TaskActivityResponse_ActorKind) AsPrincipalKind() (PrincipalKind, error) {
+	var body PrincipalKind
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPrincipalKind overwrites any union data inside the TaskActivityResponse_ActorKind as the provided PrincipalKind
+func (t *TaskActivityResponse_ActorKind) FromPrincipalKind(v PrincipalKind) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePrincipalKind performs a merge with any union data inside the TaskActivityResponse_ActorKind, using the provided PrincipalKind
+func (t *TaskActivityResponse_ActorKind) MergePrincipalKind(v PrincipalKind) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t TaskActivityResponse_ActorKind) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *TaskActivityResponse_ActorKind) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsTaskDetailResponseAssigneeKind0 returns the union data inside the TaskDetailResponse_AssigneeKind as a TaskDetailResponseAssigneeKind0
+func (t TaskDetailResponse_AssigneeKind) AsTaskDetailResponseAssigneeKind0() (TaskDetailResponseAssigneeKind0, error) {
+	var body TaskDetailResponseAssigneeKind0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTaskDetailResponseAssigneeKind0 overwrites any union data inside the TaskDetailResponse_AssigneeKind as the provided TaskDetailResponseAssigneeKind0
+func (t *TaskDetailResponse_AssigneeKind) FromTaskDetailResponseAssigneeKind0(v TaskDetailResponseAssigneeKind0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTaskDetailResponseAssigneeKind0 performs a merge with any union data inside the TaskDetailResponse_AssigneeKind, using the provided TaskDetailResponseAssigneeKind0
+func (t *TaskDetailResponse_AssigneeKind) MergeTaskDetailResponseAssigneeKind0(v TaskDetailResponseAssigneeKind0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPrincipalKind returns the union data inside the TaskDetailResponse_AssigneeKind as a PrincipalKind
+func (t TaskDetailResponse_AssigneeKind) AsPrincipalKind() (PrincipalKind, error) {
+	var body PrincipalKind
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPrincipalKind overwrites any union data inside the TaskDetailResponse_AssigneeKind as the provided PrincipalKind
+func (t *TaskDetailResponse_AssigneeKind) FromPrincipalKind(v PrincipalKind) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePrincipalKind performs a merge with any union data inside the TaskDetailResponse_AssigneeKind, using the provided PrincipalKind
+func (t *TaskDetailResponse_AssigneeKind) MergePrincipalKind(v PrincipalKind) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t TaskDetailResponse_AssigneeKind) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *TaskDetailResponse_AssigneeKind) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsTaskDetailResponseStateCategory0 returns the union data inside the TaskDetailResponse_StateCategory as a TaskDetailResponseStateCategory0
+func (t TaskDetailResponse_StateCategory) AsTaskDetailResponseStateCategory0() (TaskDetailResponseStateCategory0, error) {
+	var body TaskDetailResponseStateCategory0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTaskDetailResponseStateCategory0 overwrites any union data inside the TaskDetailResponse_StateCategory as the provided TaskDetailResponseStateCategory0
+func (t *TaskDetailResponse_StateCategory) FromTaskDetailResponseStateCategory0(v TaskDetailResponseStateCategory0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTaskDetailResponseStateCategory0 performs a merge with any union data inside the TaskDetailResponse_StateCategory, using the provided TaskDetailResponseStateCategory0
+func (t *TaskDetailResponse_StateCategory) MergeTaskDetailResponseStateCategory0(v TaskDetailResponseStateCategory0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStateCategory returns the union data inside the TaskDetailResponse_StateCategory as a StateCategory
+func (t TaskDetailResponse_StateCategory) AsStateCategory() (StateCategory, error) {
+	var body StateCategory
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStateCategory overwrites any union data inside the TaskDetailResponse_StateCategory as the provided StateCategory
+func (t *TaskDetailResponse_StateCategory) FromStateCategory(v StateCategory) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeStateCategory performs a merge with any union data inside the TaskDetailResponse_StateCategory, using the provided StateCategory
+func (t *TaskDetailResponse_StateCategory) MergeStateCategory(v StateCategory) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t TaskDetailResponse_StateCategory) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *TaskDetailResponse_StateCategory) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsTaskListItemResponseAssigneeKind0 returns the union data inside the TaskListItemResponse_AssigneeKind as a TaskListItemResponseAssigneeKind0
+func (t TaskListItemResponse_AssigneeKind) AsTaskListItemResponseAssigneeKind0() (TaskListItemResponseAssigneeKind0, error) {
+	var body TaskListItemResponseAssigneeKind0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTaskListItemResponseAssigneeKind0 overwrites any union data inside the TaskListItemResponse_AssigneeKind as the provided TaskListItemResponseAssigneeKind0
+func (t *TaskListItemResponse_AssigneeKind) FromTaskListItemResponseAssigneeKind0(v TaskListItemResponseAssigneeKind0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTaskListItemResponseAssigneeKind0 performs a merge with any union data inside the TaskListItemResponse_AssigneeKind, using the provided TaskListItemResponseAssigneeKind0
+func (t *TaskListItemResponse_AssigneeKind) MergeTaskListItemResponseAssigneeKind0(v TaskListItemResponseAssigneeKind0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPrincipalKind returns the union data inside the TaskListItemResponse_AssigneeKind as a PrincipalKind
+func (t TaskListItemResponse_AssigneeKind) AsPrincipalKind() (PrincipalKind, error) {
+	var body PrincipalKind
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPrincipalKind overwrites any union data inside the TaskListItemResponse_AssigneeKind as the provided PrincipalKind
+func (t *TaskListItemResponse_AssigneeKind) FromPrincipalKind(v PrincipalKind) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePrincipalKind performs a merge with any union data inside the TaskListItemResponse_AssigneeKind, using the provided PrincipalKind
+func (t *TaskListItemResponse_AssigneeKind) MergePrincipalKind(v PrincipalKind) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t TaskListItemResponse_AssigneeKind) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *TaskListItemResponse_AssigneeKind) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // AsUpdateProjectRequestVisibility0 returns the union data inside the UpdateProjectRequest_Visibility as a UpdateProjectRequestVisibility0
 func (t UpdateProjectRequest_Visibility) AsUpdateProjectRequestVisibility0() (UpdateProjectRequestVisibility0, error) {
@@ -265,6 +1259,192 @@ func (t UpdateProjectRequest_Visibility) MarshalJSON() ([]byte, error) {
 }
 
 func (t *UpdateProjectRequest_Visibility) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateTaskRequestPriority0 returns the union data inside the UpdateTaskRequest_Priority as a UpdateTaskRequestPriority0
+func (t UpdateTaskRequest_Priority) AsUpdateTaskRequestPriority0() (UpdateTaskRequestPriority0, error) {
+	var body UpdateTaskRequestPriority0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateTaskRequestPriority0 overwrites any union data inside the UpdateTaskRequest_Priority as the provided UpdateTaskRequestPriority0
+func (t *UpdateTaskRequest_Priority) FromUpdateTaskRequestPriority0(v UpdateTaskRequestPriority0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateTaskRequestPriority0 performs a merge with any union data inside the UpdateTaskRequest_Priority, using the provided UpdateTaskRequestPriority0
+func (t *UpdateTaskRequest_Priority) MergeUpdateTaskRequestPriority0(v UpdateTaskRequestPriority0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTaskPriority returns the union data inside the UpdateTaskRequest_Priority as a TaskPriority
+func (t UpdateTaskRequest_Priority) AsTaskPriority() (TaskPriority, error) {
+	var body TaskPriority
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTaskPriority overwrites any union data inside the UpdateTaskRequest_Priority as the provided TaskPriority
+func (t *UpdateTaskRequest_Priority) FromTaskPriority(v TaskPriority) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTaskPriority performs a merge with any union data inside the UpdateTaskRequest_Priority, using the provided TaskPriority
+func (t *UpdateTaskRequest_Priority) MergeTaskPriority(v TaskPriority) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateTaskRequest_Priority) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateTaskRequest_Priority) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateTaskRequestResolution0 returns the union data inside the UpdateTaskRequest_Resolution as a UpdateTaskRequestResolution0
+func (t UpdateTaskRequest_Resolution) AsUpdateTaskRequestResolution0() (UpdateTaskRequestResolution0, error) {
+	var body UpdateTaskRequestResolution0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateTaskRequestResolution0 overwrites any union data inside the UpdateTaskRequest_Resolution as the provided UpdateTaskRequestResolution0
+func (t *UpdateTaskRequest_Resolution) FromUpdateTaskRequestResolution0(v UpdateTaskRequestResolution0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateTaskRequestResolution0 performs a merge with any union data inside the UpdateTaskRequest_Resolution, using the provided UpdateTaskRequestResolution0
+func (t *UpdateTaskRequest_Resolution) MergeUpdateTaskRequestResolution0(v UpdateTaskRequestResolution0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTaskResolution returns the union data inside the UpdateTaskRequest_Resolution as a TaskResolution
+func (t UpdateTaskRequest_Resolution) AsTaskResolution() (TaskResolution, error) {
+	var body TaskResolution
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTaskResolution overwrites any union data inside the UpdateTaskRequest_Resolution as the provided TaskResolution
+func (t *UpdateTaskRequest_Resolution) FromTaskResolution(v TaskResolution) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTaskResolution performs a merge with any union data inside the UpdateTaskRequest_Resolution, using the provided TaskResolution
+func (t *UpdateTaskRequest_Resolution) MergeTaskResolution(v TaskResolution) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateTaskRequest_Resolution) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateTaskRequest_Resolution) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateTaskRequestTargetCategory0 returns the union data inside the UpdateTaskRequest_TargetCategory as a UpdateTaskRequestTargetCategory0
+func (t UpdateTaskRequest_TargetCategory) AsUpdateTaskRequestTargetCategory0() (UpdateTaskRequestTargetCategory0, error) {
+	var body UpdateTaskRequestTargetCategory0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateTaskRequestTargetCategory0 overwrites any union data inside the UpdateTaskRequest_TargetCategory as the provided UpdateTaskRequestTargetCategory0
+func (t *UpdateTaskRequest_TargetCategory) FromUpdateTaskRequestTargetCategory0(v UpdateTaskRequestTargetCategory0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateTaskRequestTargetCategory0 performs a merge with any union data inside the UpdateTaskRequest_TargetCategory, using the provided UpdateTaskRequestTargetCategory0
+func (t *UpdateTaskRequest_TargetCategory) MergeUpdateTaskRequestTargetCategory0(v UpdateTaskRequestTargetCategory0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStateCategory returns the union data inside the UpdateTaskRequest_TargetCategory as a StateCategory
+func (t UpdateTaskRequest_TargetCategory) AsStateCategory() (StateCategory, error) {
+	var body StateCategory
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStateCategory overwrites any union data inside the UpdateTaskRequest_TargetCategory as the provided StateCategory
+func (t *UpdateTaskRequest_TargetCategory) FromStateCategory(v StateCategory) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeStateCategory performs a merge with any union data inside the UpdateTaskRequest_TargetCategory, using the provided StateCategory
+func (t *UpdateTaskRequest_TargetCategory) MergeStateCategory(v StateCategory) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateTaskRequest_TargetCategory) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateTaskRequest_TargetCategory) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -343,8 +1523,65 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
+	// ListCycles performs a GET /api/cycles (the `ListCycles` operationId) request.
+	ListCycles(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateCycleWithBody performs a POST /api/cycles (the `CreateCycle` operationId) request,
+	// with any type of body and a specified content type.
+	CreateCycleWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateCycleWithApplicationWildcardPlusJSONBody performs a POST /api/cycles (the `CreateCycle` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	CreateCycleWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateCycleApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateCycle performs a POST /api/cycles (the `CreateCycle` operationId) request.
+	// Takes a body of the `application/json` content type.
+	CreateCycle(ctx context.Context, body CreateCycleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddTaskToCycleWithBody performs a POST /api/cycles/{cycleId}/tasks (the `AddTaskToCycle` operationId) request,
+	// with any type of body and a specified content type.
+	AddTaskToCycleWithBody(ctx context.Context, cycleId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddTaskToCycleWithApplicationWildcardPlusJSONBody performs a POST /api/cycles/{cycleId}/tasks (the `AddTaskToCycle` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	AddTaskToCycleWithApplicationWildcardPlusJSONBody(ctx context.Context, cycleId openapi_types.UUID, body AddTaskToCycleApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddTaskToCycle performs a POST /api/cycles/{cycleId}/tasks (the `AddTaskToCycle` operationId) request.
+	// Takes a body of the `application/json` content type.
+	AddTaskToCycle(ctx context.Context, cycleId openapi_types.UUID, body AddTaskToCycleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveTaskFromCycle performs a DELETE /api/cycles/{cycleId}/tasks/{idOrKey} (the `RemoveTaskFromCycle` operationId) request.
+	RemoveTaskFromCycle(ctx context.Context, cycleId openapi_types.UUID, idOrKey string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ValidateJqlWithBody performs a POST /api/jql/validate (the `ValidateJql` operationId) request,
+	// with any type of body and a specified content type.
+	ValidateJqlWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ValidateJqlWithApplicationWildcardPlusJSONBody performs a POST /api/jql/validate (the `ValidateJql` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	ValidateJqlWithApplicationWildcardPlusJSONBody(ctx context.Context, body ValidateJqlApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ValidateJql performs a POST /api/jql/validate (the `ValidateJql` operationId) request.
+	// Takes a body of the `application/json` content type.
+	ValidateJql(ctx context.Context, body ValidateJqlJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetMe performs a GET /api/me (the `GetMe` operationId) request.
 	GetMe(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPrincipals performs a GET /api/principals (the `ListPrincipals` operationId) request.
+	ListPrincipals(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAgentWithBody performs a POST /api/principals/agents (the `CreateAgent` operationId) request,
+	// with any type of body and a specified content type.
+	CreateAgentWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAgentWithApplicationWildcardPlusJSONBody performs a POST /api/principals/agents (the `CreateAgent` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	CreateAgentWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateAgentApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAgent performs a POST /api/principals/agents (the `CreateAgent` operationId) request.
+	// Takes a body of the `application/json` content type.
+	CreateAgent(ctx context.Context, body CreateAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListProjects performs a GET /api/projects (the `ListProjects` operationId) request.
 	ListProjects(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -373,13 +1610,322 @@ type ClientInterface interface {
 	// Takes a body of the `application/json` content type.
 	UpdateProject(ctx context.Context, id openapi_types.UUID, body UpdateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListTasks performs a GET /api/tasks (the `ListTasks` operationId) request.
+	ListTasks(ctx context.Context, params *ListTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateTaskWithBody performs a POST /api/tasks (the `CreateTask` operationId) request,
+	// with any type of body and a specified content type.
+	CreateTaskWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateTaskWithApplicationWildcardPlusJSONBody performs a POST /api/tasks (the `CreateTask` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	CreateTaskWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateTaskApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateTask performs a POST /api/tasks (the `CreateTask` operationId) request.
+	// Takes a body of the `application/json` content type.
+	CreateTask(ctx context.Context, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteTask performs a DELETE /api/tasks/{idOrKey} (the `DeleteTask` operationId) request.
+	DeleteTask(ctx context.Context, idOrKey string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTask performs a GET /api/tasks/{idOrKey} (the `GetTask` operationId) request.
+	GetTask(ctx context.Context, idOrKey string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateTaskWithBody performs a PATCH /api/tasks/{idOrKey} (the `UpdateTask` operationId) request,
+	// with any type of body and a specified content type.
+	UpdateTaskWithBody(ctx context.Context, idOrKey string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateTaskWithApplicationWildcardPlusJSONBody performs a PATCH /api/tasks/{idOrKey} (the `UpdateTask` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	UpdateTaskWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrKey string, body UpdateTaskApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateTask performs a PATCH /api/tasks/{idOrKey} (the `UpdateTask` operationId) request.
+	// Takes a body of the `application/json` content type.
+	UpdateTask(ctx context.Context, idOrKey string, body UpdateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddTaskCommentWithBody performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request,
+	// with any type of body and a specified content type.
+	AddTaskCommentWithBody(ctx context.Context, idOrKey string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddTaskCommentWithApplicationWildcardPlusJSONBody performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	AddTaskCommentWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrKey string, body AddTaskCommentApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddTaskComment performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request.
+	// Takes a body of the `application/json` content type.
+	AddTaskComment(ctx context.Context, idOrKey string, body AddTaskCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveTaskLink performs a DELETE /api/tasks/{idOrKey}/links (the `RemoveTaskLink` operationId) request.
+	RemoveTaskLink(ctx context.Context, idOrKey string, params *RemoveTaskLinkParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddTaskLinkWithBody performs a POST /api/tasks/{idOrKey}/links (the `AddTaskLink` operationId) request,
+	// with any type of body and a specified content type.
+	AddTaskLinkWithBody(ctx context.Context, idOrKey string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddTaskLinkWithApplicationWildcardPlusJSONBody performs a POST /api/tasks/{idOrKey}/links (the `AddTaskLink` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	AddTaskLinkWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrKey string, body AddTaskLinkApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddTaskLink performs a POST /api/tasks/{idOrKey}/links (the `AddTaskLink` operationId) request.
+	// Takes a body of the `application/json` content type.
+	AddTaskLink(ctx context.Context, idOrKey string, body AddTaskLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnmountTaskProject performs a DELETE /api/tasks/{idOrKey}/projects/{projectId} (the `UnmountTaskProject` operationId) request.
+	UnmountTaskProject(ctx context.Context, idOrKey string, projectId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MountTaskProject performs a POST /api/tasks/{idOrKey}/projects/{projectId} (the `MountTaskProject` operationId) request.
+	MountTaskProject(ctx context.Context, idOrKey string, projectId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListTokens performs a GET /api/tokens (the `ListTokens` operationId) request.
+	ListTokens(ctx context.Context, params *ListTokensParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateTokenWithBody performs a POST /api/tokens (the `CreateToken` operationId) request,
+	// with any type of body and a specified content type.
+	CreateTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateTokenWithApplicationWildcardPlusJSONBody performs a POST /api/tokens (the `CreateToken` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	CreateTokenWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateTokenApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateToken performs a POST /api/tokens (the `CreateToken` operationId) request.
+	// Takes a body of the `application/json` content type.
+	CreateToken(ctx context.Context, body CreateTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeToken performs a DELETE /api/tokens/{id} (the `RevokeToken` operationId) request.
+	RevokeToken(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListViews performs a GET /api/views (the `ListViews` operationId) request.
+	ListViews(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateViewWithBody performs a POST /api/views (the `CreateView` operationId) request,
+	// with any type of body and a specified content type.
+	CreateViewWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateViewWithApplicationWildcardPlusJSONBody performs a POST /api/views (the `CreateView` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	CreateViewWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateViewApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateView performs a POST /api/views (the `CreateView` operationId) request.
+	// Takes a body of the `application/json` content type.
+	CreateView(ctx context.Context, body CreateViewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteView performs a DELETE /api/views/{id} (the `DeleteView` operationId) request.
+	DeleteView(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListWorkflows performs a GET /api/workflows (the `ListWorkflows` operationId) request.
 	ListWorkflows(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// ListCycles performs a GET /api/cycles (the `ListCycles` operationId) request.
+func (c *Client) ListCycles(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListCyclesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateCycleWithBody performs a POST /api/cycles (the `CreateCycle` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) CreateCycleWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCycleRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateCycleWithApplicationWildcardPlusJSONBody performs a POST /api/cycles (the `CreateCycle` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) CreateCycleWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateCycleApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCycleRequestWithApplicationWildcardPlusJSONBody(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateCycle performs a POST /api/cycles (the `CreateCycle` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) CreateCycle(ctx context.Context, body CreateCycleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateCycleRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddTaskToCycleWithBody performs a POST /api/cycles/{cycleId}/tasks (the `AddTaskToCycle` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) AddTaskToCycleWithBody(ctx context.Context, cycleId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddTaskToCycleRequestWithBody(c.Server, cycleId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddTaskToCycleWithApplicationWildcardPlusJSONBody performs a POST /api/cycles/{cycleId}/tasks (the `AddTaskToCycle` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) AddTaskToCycleWithApplicationWildcardPlusJSONBody(ctx context.Context, cycleId openapi_types.UUID, body AddTaskToCycleApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddTaskToCycleRequestWithApplicationWildcardPlusJSONBody(c.Server, cycleId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddTaskToCycle performs a POST /api/cycles/{cycleId}/tasks (the `AddTaskToCycle` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) AddTaskToCycle(ctx context.Context, cycleId openapi_types.UUID, body AddTaskToCycleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddTaskToCycleRequest(c.Server, cycleId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveTaskFromCycle performs a DELETE /api/cycles/{cycleId}/tasks/{idOrKey} (the `RemoveTaskFromCycle` operationId) request.
+func (c *Client) RemoveTaskFromCycle(ctx context.Context, cycleId openapi_types.UUID, idOrKey string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveTaskFromCycleRequest(c.Server, cycleId, idOrKey)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ValidateJqlWithBody performs a POST /api/jql/validate (the `ValidateJql` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) ValidateJqlWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewValidateJqlRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ValidateJqlWithApplicationWildcardPlusJSONBody performs a POST /api/jql/validate (the `ValidateJql` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) ValidateJqlWithApplicationWildcardPlusJSONBody(ctx context.Context, body ValidateJqlApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewValidateJqlRequestWithApplicationWildcardPlusJSONBody(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ValidateJql performs a POST /api/jql/validate (the `ValidateJql` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) ValidateJql(ctx context.Context, body ValidateJqlJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewValidateJqlRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // GetMe performs a GET /api/me (the `GetMe` operationId) request.
 func (c *Client) GetMe(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetMeRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPrincipals performs a GET /api/principals (the `ListPrincipals` operationId) request.
+func (c *Client) ListPrincipals(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPrincipalsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAgentWithBody performs a POST /api/principals/agents (the `CreateAgent` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) CreateAgentWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAgentRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAgentWithApplicationWildcardPlusJSONBody performs a POST /api/principals/agents (the `CreateAgent` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) CreateAgentWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateAgentApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAgentRequestWithApplicationWildcardPlusJSONBody(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAgent performs a POST /api/principals/agents (the `CreateAgent` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) CreateAgent(ctx context.Context, body CreateAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAgentRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -487,6 +2033,388 @@ func (c *Client) UpdateProject(ctx context.Context, id openapi_types.UUID, body 
 	return c.Client.Do(req)
 }
 
+// ListTasks performs a GET /api/tasks (the `ListTasks` operationId) request.
+func (c *Client) ListTasks(ctx context.Context, params *ListTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListTasksRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateTaskWithBody performs a POST /api/tasks (the `CreateTask` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) CreateTaskWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTaskRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateTaskWithApplicationWildcardPlusJSONBody performs a POST /api/tasks (the `CreateTask` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) CreateTaskWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateTaskApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTaskRequestWithApplicationWildcardPlusJSONBody(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateTask performs a POST /api/tasks (the `CreateTask` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) CreateTask(ctx context.Context, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTaskRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteTask performs a DELETE /api/tasks/{idOrKey} (the `DeleteTask` operationId) request.
+func (c *Client) DeleteTask(ctx context.Context, idOrKey string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteTaskRequest(c.Server, idOrKey)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTask performs a GET /api/tasks/{idOrKey} (the `GetTask` operationId) request.
+func (c *Client) GetTask(ctx context.Context, idOrKey string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTaskRequest(c.Server, idOrKey)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateTaskWithBody performs a PATCH /api/tasks/{idOrKey} (the `UpdateTask` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) UpdateTaskWithBody(ctx context.Context, idOrKey string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateTaskRequestWithBody(c.Server, idOrKey, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateTaskWithApplicationWildcardPlusJSONBody performs a PATCH /api/tasks/{idOrKey} (the `UpdateTask` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) UpdateTaskWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrKey string, body UpdateTaskApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateTaskRequestWithApplicationWildcardPlusJSONBody(c.Server, idOrKey, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateTask performs a PATCH /api/tasks/{idOrKey} (the `UpdateTask` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) UpdateTask(ctx context.Context, idOrKey string, body UpdateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateTaskRequest(c.Server, idOrKey, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddTaskCommentWithBody performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) AddTaskCommentWithBody(ctx context.Context, idOrKey string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddTaskCommentRequestWithBody(c.Server, idOrKey, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddTaskCommentWithApplicationWildcardPlusJSONBody performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) AddTaskCommentWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrKey string, body AddTaskCommentApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddTaskCommentRequestWithApplicationWildcardPlusJSONBody(c.Server, idOrKey, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddTaskComment performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) AddTaskComment(ctx context.Context, idOrKey string, body AddTaskCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddTaskCommentRequest(c.Server, idOrKey, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveTaskLink performs a DELETE /api/tasks/{idOrKey}/links (the `RemoveTaskLink` operationId) request.
+func (c *Client) RemoveTaskLink(ctx context.Context, idOrKey string, params *RemoveTaskLinkParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveTaskLinkRequest(c.Server, idOrKey, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddTaskLinkWithBody performs a POST /api/tasks/{idOrKey}/links (the `AddTaskLink` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) AddTaskLinkWithBody(ctx context.Context, idOrKey string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddTaskLinkRequestWithBody(c.Server, idOrKey, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddTaskLinkWithApplicationWildcardPlusJSONBody performs a POST /api/tasks/{idOrKey}/links (the `AddTaskLink` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) AddTaskLinkWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrKey string, body AddTaskLinkApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddTaskLinkRequestWithApplicationWildcardPlusJSONBody(c.Server, idOrKey, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddTaskLink performs a POST /api/tasks/{idOrKey}/links (the `AddTaskLink` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) AddTaskLink(ctx context.Context, idOrKey string, body AddTaskLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddTaskLinkRequest(c.Server, idOrKey, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnmountTaskProject performs a DELETE /api/tasks/{idOrKey}/projects/{projectId} (the `UnmountTaskProject` operationId) request.
+func (c *Client) UnmountTaskProject(ctx context.Context, idOrKey string, projectId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnmountTaskProjectRequest(c.Server, idOrKey, projectId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MountTaskProject performs a POST /api/tasks/{idOrKey}/projects/{projectId} (the `MountTaskProject` operationId) request.
+func (c *Client) MountTaskProject(ctx context.Context, idOrKey string, projectId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMountTaskProjectRequest(c.Server, idOrKey, projectId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListTokens performs a GET /api/tokens (the `ListTokens` operationId) request.
+func (c *Client) ListTokens(ctx context.Context, params *ListTokensParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListTokensRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateTokenWithBody performs a POST /api/tokens (the `CreateToken` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) CreateTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTokenRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateTokenWithApplicationWildcardPlusJSONBody performs a POST /api/tokens (the `CreateToken` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) CreateTokenWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateTokenApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTokenRequestWithApplicationWildcardPlusJSONBody(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateToken performs a POST /api/tokens (the `CreateToken` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) CreateToken(ctx context.Context, body CreateTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTokenRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeToken performs a DELETE /api/tokens/{id} (the `RevokeToken` operationId) request.
+func (c *Client) RevokeToken(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeTokenRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListViews performs a GET /api/views (the `ListViews` operationId) request.
+func (c *Client) ListViews(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListViewsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateViewWithBody performs a POST /api/views (the `CreateView` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) CreateViewWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateViewRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateViewWithApplicationWildcardPlusJSONBody performs a POST /api/views (the `CreateView` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) CreateViewWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateViewApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateViewRequestWithApplicationWildcardPlusJSONBody(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateView performs a POST /api/views (the `CreateView` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) CreateView(ctx context.Context, body CreateViewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateViewRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteView performs a DELETE /api/views/{id} (the `DeleteView` operationId) request.
+func (c *Client) DeleteView(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteViewRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListWorkflows performs a GET /api/workflows (the `ListWorkflows` operationId) request.
 func (c *Client) ListWorkflows(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListWorkflowsRequest(c.Server)
@@ -498,6 +2426,234 @@ func (c *Client) ListWorkflows(ctx context.Context, reqEditors ...RequestEditorF
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewListCyclesRequest constructs an http.Request for the ListCycles method
+func NewListCyclesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/cycles"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateCycleRequestWithApplicationWildcardPlusJSONBody calls the generic CreateCycle builder with application/*+json body
+func NewCreateCycleRequestWithApplicationWildcardPlusJSONBody(server string, body CreateCycleApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateCycleRequestWithBody(server, "application/*+json", bodyReader)
+}
+
+// NewCreateCycleRequest calls the generic CreateCycle builder with application/json body
+func NewCreateCycleRequest(server string, body CreateCycleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateCycleRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateCycleRequestWithBody constructs an http.Request for the CreateCycle method, with any body, and a specified content type
+func NewCreateCycleRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/cycles"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAddTaskToCycleRequestWithApplicationWildcardPlusJSONBody calls the generic AddTaskToCycle builder with application/*+json body
+func NewAddTaskToCycleRequestWithApplicationWildcardPlusJSONBody(server string, cycleId openapi_types.UUID, body AddTaskToCycleApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddTaskToCycleRequestWithBody(server, cycleId, "application/*+json", bodyReader)
+}
+
+// NewAddTaskToCycleRequest calls the generic AddTaskToCycle builder with application/json body
+func NewAddTaskToCycleRequest(server string, cycleId openapi_types.UUID, body AddTaskToCycleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddTaskToCycleRequestWithBody(server, cycleId, "application/json", bodyReader)
+}
+
+// NewAddTaskToCycleRequestWithBody constructs an http.Request for the AddTaskToCycle method, with any body, and a specified content type
+func NewAddTaskToCycleRequestWithBody(server string, cycleId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "cycleId", cycleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/cycles/" + pathParam0 + "/tasks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRemoveTaskFromCycleRequest constructs an http.Request for the RemoveTaskFromCycle method
+func NewRemoveTaskFromCycleRequest(server string, cycleId openapi_types.UUID, idOrKey string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "cycleId", cycleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "idOrKey", idOrKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/cycles/" + pathParam0 + "/tasks/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewValidateJqlRequestWithApplicationWildcardPlusJSONBody calls the generic ValidateJql builder with application/*+json body
+func NewValidateJqlRequestWithApplicationWildcardPlusJSONBody(server string, body ValidateJqlApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewValidateJqlRequestWithBody(server, "application/*+json", bodyReader)
+}
+
+// NewValidateJqlRequest calls the generic ValidateJql builder with application/json body
+func NewValidateJqlRequest(server string, body ValidateJqlJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewValidateJqlRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewValidateJqlRequestWithBody constructs an http.Request for the ValidateJql method, with any body, and a specified content type
+func NewValidateJqlRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/jql/validate"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
 }
 
 // NewGetMeRequest constructs an http.Request for the GetMe method
@@ -523,6 +2679,84 @@ func NewGetMeRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListPrincipalsRequest constructs an http.Request for the ListPrincipals method
+func NewListPrincipalsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/principals"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateAgentRequestWithApplicationWildcardPlusJSONBody calls the generic CreateAgent builder with application/*+json body
+func NewCreateAgentRequestWithApplicationWildcardPlusJSONBody(server string, body CreateAgentApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateAgentRequestWithBody(server, "application/*+json", bodyReader)
+}
+
+// NewCreateAgentRequest calls the generic CreateAgent builder with application/json body
+func NewCreateAgentRequest(server string, body CreateAgentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateAgentRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateAgentRequestWithBody constructs an http.Request for the CreateAgent method, with any body, and a specified content type
+func NewCreateAgentRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/principals/agents"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -663,6 +2897,855 @@ func NewUpdateProjectRequestWithBody(server string, id openapi_types.UUID, conte
 	return req, nil
 }
 
+// NewListTasksRequest constructs an http.Request for the ListTasks method
+func NewListTasksRequest(server string, params *ListTasksParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/tasks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Jql != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "jql", *params.Jql, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ProjectId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "projectId", *params.ProjectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ProjectKey != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "projectKey", *params.ProjectKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.IncludeSubtree != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "includeSubtree", *params.IncludeSubtree, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.CycleId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cycleId", *params.CycleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Category != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "category", *params.Category, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ReadyOnly != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "readyOnly", *params.ReadyOnly, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.IncludeImplicit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "includeImplicit", *params.IncludeImplicit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Q != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", *params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateTaskRequestWithApplicationWildcardPlusJSONBody calls the generic CreateTask builder with application/*+json body
+func NewCreateTaskRequestWithApplicationWildcardPlusJSONBody(server string, body CreateTaskApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateTaskRequestWithBody(server, "application/*+json", bodyReader)
+}
+
+// NewCreateTaskRequest calls the generic CreateTask builder with application/json body
+func NewCreateTaskRequest(server string, body CreateTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateTaskRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateTaskRequestWithBody constructs an http.Request for the CreateTask method, with any body, and a specified content type
+func NewCreateTaskRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/tasks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteTaskRequest constructs an http.Request for the DeleteTask method
+func NewDeleteTaskRequest(server string, idOrKey string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrKey", idOrKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/tasks/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetTaskRequest constructs an http.Request for the GetTask method
+func NewGetTaskRequest(server string, idOrKey string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrKey", idOrKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/tasks/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateTaskRequestWithApplicationWildcardPlusJSONBody calls the generic UpdateTask builder with application/*+json body
+func NewUpdateTaskRequestWithApplicationWildcardPlusJSONBody(server string, idOrKey string, body UpdateTaskApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateTaskRequestWithBody(server, idOrKey, "application/*+json", bodyReader)
+}
+
+// NewUpdateTaskRequest calls the generic UpdateTask builder with application/json body
+func NewUpdateTaskRequest(server string, idOrKey string, body UpdateTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateTaskRequestWithBody(server, idOrKey, "application/json", bodyReader)
+}
+
+// NewUpdateTaskRequestWithBody constructs an http.Request for the UpdateTask method, with any body, and a specified content type
+func NewUpdateTaskRequestWithBody(server string, idOrKey string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrKey", idOrKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/tasks/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAddTaskCommentRequestWithApplicationWildcardPlusJSONBody calls the generic AddTaskComment builder with application/*+json body
+func NewAddTaskCommentRequestWithApplicationWildcardPlusJSONBody(server string, idOrKey string, body AddTaskCommentApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddTaskCommentRequestWithBody(server, idOrKey, "application/*+json", bodyReader)
+}
+
+// NewAddTaskCommentRequest calls the generic AddTaskComment builder with application/json body
+func NewAddTaskCommentRequest(server string, idOrKey string, body AddTaskCommentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddTaskCommentRequestWithBody(server, idOrKey, "application/json", bodyReader)
+}
+
+// NewAddTaskCommentRequestWithBody constructs an http.Request for the AddTaskComment method, with any body, and a specified content type
+func NewAddTaskCommentRequestWithBody(server string, idOrKey string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrKey", idOrKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/tasks/" + pathParam0 + "/activities"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRemoveTaskLinkRequest constructs an http.Request for the RemoveTaskLink method
+func NewRemoveTaskLinkRequest(server string, idOrKey string, params *RemoveTaskLinkParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrKey", idOrKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/tasks/" + pathParam0 + "/links"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.TargetIdOrKey != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "targetIdOrKey", *params.TargetIdOrKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.LinkType != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "linkType", *params.LinkType, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddTaskLinkRequestWithApplicationWildcardPlusJSONBody calls the generic AddTaskLink builder with application/*+json body
+func NewAddTaskLinkRequestWithApplicationWildcardPlusJSONBody(server string, idOrKey string, body AddTaskLinkApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddTaskLinkRequestWithBody(server, idOrKey, "application/*+json", bodyReader)
+}
+
+// NewAddTaskLinkRequest calls the generic AddTaskLink builder with application/json body
+func NewAddTaskLinkRequest(server string, idOrKey string, body AddTaskLinkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddTaskLinkRequestWithBody(server, idOrKey, "application/json", bodyReader)
+}
+
+// NewAddTaskLinkRequestWithBody constructs an http.Request for the AddTaskLink method, with any body, and a specified content type
+func NewAddTaskLinkRequestWithBody(server string, idOrKey string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrKey", idOrKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/tasks/" + pathParam0 + "/links"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewUnmountTaskProjectRequest constructs an http.Request for the UnmountTaskProject method
+func NewUnmountTaskProjectRequest(server string, idOrKey string, projectId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrKey", idOrKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/tasks/" + pathParam0 + "/projects/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewMountTaskProjectRequest constructs an http.Request for the MountTaskProject method
+func NewMountTaskProjectRequest(server string, idOrKey string, projectId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrKey", idOrKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/tasks/" + pathParam0 + "/projects/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListTokensRequest constructs an http.Request for the ListTokens method
+func NewListTokensRequest(server string, params *ListTokensParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/tokens"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.PrincipalId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "principalId", *params.PrincipalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateTokenRequestWithApplicationWildcardPlusJSONBody calls the generic CreateToken builder with application/*+json body
+func NewCreateTokenRequestWithApplicationWildcardPlusJSONBody(server string, body CreateTokenApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateTokenRequestWithBody(server, "application/*+json", bodyReader)
+}
+
+// NewCreateTokenRequest calls the generic CreateToken builder with application/json body
+func NewCreateTokenRequest(server string, body CreateTokenJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateTokenRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateTokenRequestWithBody constructs an http.Request for the CreateToken method, with any body, and a specified content type
+func NewCreateTokenRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/tokens"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRevokeTokenRequest constructs an http.Request for the RevokeToken method
+func NewRevokeTokenRequest(server string, id openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/tokens/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListViewsRequest constructs an http.Request for the ListViews method
+func NewListViewsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/views"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateViewRequestWithApplicationWildcardPlusJSONBody calls the generic CreateView builder with application/*+json body
+func NewCreateViewRequestWithApplicationWildcardPlusJSONBody(server string, body CreateViewApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateViewRequestWithBody(server, "application/*+json", bodyReader)
+}
+
+// NewCreateViewRequest calls the generic CreateView builder with application/json body
+func NewCreateViewRequest(server string, body CreateViewJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateViewRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateViewRequestWithBody constructs an http.Request for the CreateView method, with any body, and a specified content type
+func NewCreateViewRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/views"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteViewRequest constructs an http.Request for the DeleteView method
+func NewDeleteViewRequest(server string, id openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/views/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListWorkflowsRequest constructs an http.Request for the ListWorkflows method
 func NewListWorkflowsRequest(server string) (*http.Request, error) {
 	var err error
@@ -734,10 +3817,81 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// ListCyclesWithResponse performs a GET /api/cycles (the `ListCycles` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ListCyclesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListCyclesResponse, error)
+
+	// CreateCycleWithBodyWithResponse performs a POST /api/cycles (the `CreateCycle` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	CreateCycleWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCycleResponse, error)
+
+	// CreateCycleWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/cycles (the `CreateCycle` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	CreateCycleWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateCycleApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCycleResponse, error)
+
+	// CreateCycleWithResponse performs a POST /api/cycles (the `CreateCycle` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	CreateCycleWithResponse(ctx context.Context, body CreateCycleJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCycleResponse, error)
+
+	// AddTaskToCycleWithBodyWithResponse performs a POST /api/cycles/{cycleId}/tasks (the `AddTaskToCycle` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AddTaskToCycleWithBodyWithResponse(ctx context.Context, cycleId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddTaskToCycleResponse, error)
+
+	// AddTaskToCycleWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/cycles/{cycleId}/tasks (the `AddTaskToCycle` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	AddTaskToCycleWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, cycleId openapi_types.UUID, body AddTaskToCycleApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskToCycleResponse, error)
+
+	// AddTaskToCycleWithResponse performs a POST /api/cycles/{cycleId}/tasks (the `AddTaskToCycle` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	AddTaskToCycleWithResponse(ctx context.Context, cycleId openapi_types.UUID, body AddTaskToCycleJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskToCycleResponse, error)
+
+	// RemoveTaskFromCycleWithResponse performs a DELETE /api/cycles/{cycleId}/tasks/{idOrKey} (the `RemoveTaskFromCycle` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	RemoveTaskFromCycleWithResponse(ctx context.Context, cycleId openapi_types.UUID, idOrKey string, reqEditors ...RequestEditorFn) (*RemoveTaskFromCycleResponse, error)
+
+	// ValidateJqlWithBodyWithResponse performs a POST /api/jql/validate (the `ValidateJql` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ValidateJqlWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ValidateJqlResponse, error)
+
+	// ValidateJqlWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/jql/validate (the `ValidateJql` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	ValidateJqlWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body ValidateJqlApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*ValidateJqlResponse, error)
+
+	// ValidateJqlWithResponse performs a POST /api/jql/validate (the `ValidateJql` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	ValidateJqlWithResponse(ctx context.Context, body ValidateJqlJSONRequestBody, reqEditors ...RequestEditorFn) (*ValidateJqlResponse, error)
+
 	// GetMeWithResponse performs a GET /api/me (the `GetMe` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	GetMeWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMeResponse, error)
+
+	// ListPrincipalsWithResponse performs a GET /api/principals (the `ListPrincipals` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ListPrincipalsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPrincipalsResponse, error)
+
+	// CreateAgentWithBodyWithResponse performs a POST /api/principals/agents (the `CreateAgent` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	CreateAgentWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAgentResponse, error)
+
+	// CreateAgentWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/principals/agents (the `CreateAgent` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	CreateAgentWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateAgentApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAgentResponse, error)
+
+	// CreateAgentWithResponse performs a POST /api/principals/agents (the `CreateAgent` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	CreateAgentWithResponse(ctx context.Context, body CreateAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAgentResponse, error)
 
 	// ListProjectsWithResponse performs a GET /api/projects (the `ListProjects` operationId) request.
 	//
@@ -772,10 +3926,412 @@ type ClientWithResponsesInterface interface {
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	UpdateProjectWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectResponse, error)
 
+	// ListTasksWithResponse performs a GET /api/tasks (the `ListTasks` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ListTasksWithResponse(ctx context.Context, params *ListTasksParams, reqEditors ...RequestEditorFn) (*ListTasksResponse, error)
+
+	// CreateTaskWithBodyWithResponse performs a POST /api/tasks (the `CreateTask` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	CreateTaskWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error)
+
+	// CreateTaskWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/tasks (the `CreateTask` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	CreateTaskWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateTaskApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error)
+
+	// CreateTaskWithResponse performs a POST /api/tasks (the `CreateTask` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	CreateTaskWithResponse(ctx context.Context, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error)
+
+	// DeleteTaskWithResponse performs a DELETE /api/tasks/{idOrKey} (the `DeleteTask` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	DeleteTaskWithResponse(ctx context.Context, idOrKey string, reqEditors ...RequestEditorFn) (*DeleteTaskResponse, error)
+
+	// GetTaskWithResponse performs a GET /api/tasks/{idOrKey} (the `GetTask` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetTaskWithResponse(ctx context.Context, idOrKey string, reqEditors ...RequestEditorFn) (*GetTaskResponse, error)
+
+	// UpdateTaskWithBodyWithResponse performs a PATCH /api/tasks/{idOrKey} (the `UpdateTask` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	UpdateTaskWithBodyWithResponse(ctx context.Context, idOrKey string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateTaskResponse, error)
+
+	// UpdateTaskWithApplicationWildcardPlusJSONBodyWithResponse performs a PATCH /api/tasks/{idOrKey} (the `UpdateTask` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	UpdateTaskWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrKey string, body UpdateTaskApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTaskResponse, error)
+
+	// UpdateTaskWithResponse performs a PATCH /api/tasks/{idOrKey} (the `UpdateTask` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	UpdateTaskWithResponse(ctx context.Context, idOrKey string, body UpdateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTaskResponse, error)
+
+	// AddTaskCommentWithBodyWithResponse performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AddTaskCommentWithBodyWithResponse(ctx context.Context, idOrKey string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error)
+
+	// AddTaskCommentWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	AddTaskCommentWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrKey string, body AddTaskCommentApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error)
+
+	// AddTaskCommentWithResponse performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	AddTaskCommentWithResponse(ctx context.Context, idOrKey string, body AddTaskCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error)
+
+	// RemoveTaskLinkWithResponse performs a DELETE /api/tasks/{idOrKey}/links (the `RemoveTaskLink` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	RemoveTaskLinkWithResponse(ctx context.Context, idOrKey string, params *RemoveTaskLinkParams, reqEditors ...RequestEditorFn) (*RemoveTaskLinkResponse, error)
+
+	// AddTaskLinkWithBodyWithResponse performs a POST /api/tasks/{idOrKey}/links (the `AddTaskLink` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AddTaskLinkWithBodyWithResponse(ctx context.Context, idOrKey string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddTaskLinkResponse, error)
+
+	// AddTaskLinkWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/tasks/{idOrKey}/links (the `AddTaskLink` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	AddTaskLinkWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrKey string, body AddTaskLinkApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskLinkResponse, error)
+
+	// AddTaskLinkWithResponse performs a POST /api/tasks/{idOrKey}/links (the `AddTaskLink` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	AddTaskLinkWithResponse(ctx context.Context, idOrKey string, body AddTaskLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskLinkResponse, error)
+
+	// UnmountTaskProjectWithResponse performs a DELETE /api/tasks/{idOrKey}/projects/{projectId} (the `UnmountTaskProject` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	UnmountTaskProjectWithResponse(ctx context.Context, idOrKey string, projectId openapi_types.UUID, reqEditors ...RequestEditorFn) (*UnmountTaskProjectResponse, error)
+
+	// MountTaskProjectWithResponse performs a POST /api/tasks/{idOrKey}/projects/{projectId} (the `MountTaskProject` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	MountTaskProjectWithResponse(ctx context.Context, idOrKey string, projectId openapi_types.UUID, reqEditors ...RequestEditorFn) (*MountTaskProjectResponse, error)
+
+	// ListTokensWithResponse performs a GET /api/tokens (the `ListTokens` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ListTokensWithResponse(ctx context.Context, params *ListTokensParams, reqEditors ...RequestEditorFn) (*ListTokensResponse, error)
+
+	// CreateTokenWithBodyWithResponse performs a POST /api/tokens (the `CreateToken` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	CreateTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTokenResponse, error)
+
+	// CreateTokenWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/tokens (the `CreateToken` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	CreateTokenWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateTokenApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTokenResponse, error)
+
+	// CreateTokenWithResponse performs a POST /api/tokens (the `CreateToken` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	CreateTokenWithResponse(ctx context.Context, body CreateTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTokenResponse, error)
+
+	// RevokeTokenWithResponse performs a DELETE /api/tokens/{id} (the `RevokeToken` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	RevokeTokenWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*RevokeTokenResponse, error)
+
+	// ListViewsWithResponse performs a GET /api/views (the `ListViews` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ListViewsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListViewsResponse, error)
+
+	// CreateViewWithBodyWithResponse performs a POST /api/views (the `CreateView` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	CreateViewWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateViewResponse, error)
+
+	// CreateViewWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/views (the `CreateView` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	CreateViewWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateViewApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateViewResponse, error)
+
+	// CreateViewWithResponse performs a POST /api/views (the `CreateView` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	CreateViewWithResponse(ctx context.Context, body CreateViewJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateViewResponse, error)
+
+	// DeleteViewWithResponse performs a DELETE /api/views/{id} (the `DeleteView` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	DeleteViewWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteViewResponse, error)
+
 	// ListWorkflowsWithResponse performs a GET /api/workflows (the `ListWorkflows` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	ListWorkflowsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListWorkflowsResponse, error)
+}
+
+type ListCyclesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]CycleResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListCyclesResponse) GetJSON200() *[]CycleResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListCyclesResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r ListCyclesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListCyclesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListCyclesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListCyclesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateCycleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *CycleResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateCycleResponse) GetJSON201() *CycleResponse {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CreateCycleResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateCycleResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateCycleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateCycleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateCycleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateCycleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddTaskToCycleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AddTaskToCycleResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AddTaskToCycleResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AddTaskToCycleResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r AddTaskToCycleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddTaskToCycleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddTaskToCycleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddTaskToCycleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveTaskFromCycleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r RemoveTaskFromCycleResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r RemoveTaskFromCycleResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r RemoveTaskFromCycleResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveTaskFromCycleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveTaskFromCycleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveTaskFromCycleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveTaskFromCycleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ValidateJqlResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *JqlValidationResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *JqlValidationErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ValidateJqlResponse) GetJSON200() *JqlValidationResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ValidateJqlResponse) GetJSON400() *JqlValidationErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ValidateJqlResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r ValidateJqlResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ValidateJqlResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ValidateJqlResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ValidateJqlResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type GetMeResponse struct {
@@ -820,6 +4376,116 @@ func (r GetMeResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetMeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPrincipalsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]PrincipalItemResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPrincipalsResponse) GetJSON200() *[]PrincipalItemResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListPrincipalsResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPrincipalsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPrincipalsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPrincipalsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPrincipalsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateAgentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AgentPrincipalResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateAgentResponse) GetJSON201() *AgentPrincipalResponse {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CreateAgentResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateAgentResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CreateAgentResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateAgentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateAgentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateAgentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateAgentResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -1026,6 +4692,949 @@ func (r UpdateProjectResponse) ContentType() string {
 	return ""
 }
 
+type ListTasksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]TaskListItemResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *JqlErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListTasksResponse) GetJSON200() *[]TaskListItemResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ListTasksResponse) GetJSON400() *JqlErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListTasksResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListTasksResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r ListTasksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListTasksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListTasksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListTasksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TaskDetailResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CreateTaskResponse) GetJSON200() *TaskDetailResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CreateTaskResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateTaskResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateTaskResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteTaskResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r DeleteTaskResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r DeleteTaskResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TaskDetailResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTaskResponse) GetJSON200() *TaskDetailResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetTaskResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetTaskResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetTaskResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TaskDetailResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateTaskResponse) GetJSON200() *TaskDetailResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r UpdateTaskResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r UpdateTaskResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r UpdateTaskResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r UpdateTaskResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddTaskCommentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TaskCommentResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AddTaskCommentResponse) GetJSON200() *TaskCommentResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AddTaskCommentResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AddTaskCommentResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AddTaskCommentResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AddTaskCommentResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r AddTaskCommentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddTaskCommentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddTaskCommentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddTaskCommentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveTaskLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r RemoveTaskLinkResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r RemoveTaskLinkResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r RemoveTaskLinkResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveTaskLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveTaskLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveTaskLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveTaskLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddTaskLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TaskLinkResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AddTaskLinkResponse) GetJSON200() *TaskLinkResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AddTaskLinkResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AddTaskLinkResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AddTaskLinkResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AddTaskLinkResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r AddTaskLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddTaskLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddTaskLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddTaskLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnmountTaskProjectResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r UnmountTaskProjectResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r UnmountTaskProjectResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r UnmountTaskProjectResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r UnmountTaskProjectResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnmountTaskProjectResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnmountTaskProjectResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnmountTaskProjectResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MountTaskProjectResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r MountTaskProjectResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r MountTaskProjectResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r MountTaskProjectResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r MountTaskProjectResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MountTaskProjectResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MountTaskProjectResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MountTaskProjectResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListTokensResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]ApiTokenItemResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListTokensResponse) GetJSON200() *[]ApiTokenItemResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListTokensResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListTokensResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r ListTokensResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListTokensResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListTokensResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListTokensResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *CreatedApiTokenResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateTokenResponse) GetJSON201() *CreatedApiTokenResponse {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CreateTokenResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateTokenResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateTokenResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r CreateTokenResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r RevokeTokenResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r RevokeTokenResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r RevokeTokenResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListViewsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]SavedViewResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListViewsResponse) GetJSON200() *[]SavedViewResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListViewsResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r ListViewsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListViewsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListViewsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListViewsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateViewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SavedViewResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *SavedViewJqlErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateViewResponse) GetJSON201() *SavedViewResponse {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CreateViewResponse) GetJSON400() *SavedViewJqlErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateViewResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateViewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateViewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateViewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateViewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteViewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteViewResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r DeleteViewResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteViewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteViewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteViewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteViewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListWorkflowsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -1074,6 +5683,124 @@ func (r ListWorkflowsResponse) ContentType() string {
 	return ""
 }
 
+// ListCyclesWithResponse performs a GET /api/cycles (the `ListCycles` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListCyclesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListCyclesResponse, error) {
+	rsp, err := c.ListCycles(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListCyclesResponse(rsp)
+}
+
+// CreateCycleWithBodyWithResponse performs a POST /api/cycles (the `CreateCycle` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateCycleWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCycleResponse, error) {
+	rsp, err := c.CreateCycleWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateCycleResponse(rsp)
+}
+
+// CreateCycleWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/cycles (the `CreateCycle` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateCycleWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateCycleApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCycleResponse, error) {
+	rsp, err := c.CreateCycleWithApplicationWildcardPlusJSONBody(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateCycleResponse(rsp)
+}
+
+// CreateCycleWithResponse performs a POST /api/cycles (the `CreateCycle` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateCycleWithResponse(ctx context.Context, body CreateCycleJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCycleResponse, error) {
+	rsp, err := c.CreateCycle(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateCycleResponse(rsp)
+}
+
+// AddTaskToCycleWithBodyWithResponse performs a POST /api/cycles/{cycleId}/tasks (the `AddTaskToCycle` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AddTaskToCycleWithBodyWithResponse(ctx context.Context, cycleId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddTaskToCycleResponse, error) {
+	rsp, err := c.AddTaskToCycleWithBody(ctx, cycleId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddTaskToCycleResponse(rsp)
+}
+
+// AddTaskToCycleWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/cycles/{cycleId}/tasks (the `AddTaskToCycle` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AddTaskToCycleWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, cycleId openapi_types.UUID, body AddTaskToCycleApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskToCycleResponse, error) {
+	rsp, err := c.AddTaskToCycleWithApplicationWildcardPlusJSONBody(ctx, cycleId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddTaskToCycleResponse(rsp)
+}
+
+// AddTaskToCycleWithResponse performs a POST /api/cycles/{cycleId}/tasks (the `AddTaskToCycle` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AddTaskToCycleWithResponse(ctx context.Context, cycleId openapi_types.UUID, body AddTaskToCycleJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskToCycleResponse, error) {
+	rsp, err := c.AddTaskToCycle(ctx, cycleId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddTaskToCycleResponse(rsp)
+}
+
+// RemoveTaskFromCycleWithResponse performs a DELETE /api/cycles/{cycleId}/tasks/{idOrKey} (the `RemoveTaskFromCycle` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) RemoveTaskFromCycleWithResponse(ctx context.Context, cycleId openapi_types.UUID, idOrKey string, reqEditors ...RequestEditorFn) (*RemoveTaskFromCycleResponse, error) {
+	rsp, err := c.RemoveTaskFromCycle(ctx, cycleId, idOrKey, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveTaskFromCycleResponse(rsp)
+}
+
+// ValidateJqlWithBodyWithResponse performs a POST /api/jql/validate (the `ValidateJql` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ValidateJqlWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ValidateJqlResponse, error) {
+	rsp, err := c.ValidateJqlWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseValidateJqlResponse(rsp)
+}
+
+// ValidateJqlWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/jql/validate (the `ValidateJql` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ValidateJqlWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body ValidateJqlApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*ValidateJqlResponse, error) {
+	rsp, err := c.ValidateJqlWithApplicationWildcardPlusJSONBody(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseValidateJqlResponse(rsp)
+}
+
+// ValidateJqlWithResponse performs a POST /api/jql/validate (the `ValidateJql` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ValidateJqlWithResponse(ctx context.Context, body ValidateJqlJSONRequestBody, reqEditors ...RequestEditorFn) (*ValidateJqlResponse, error) {
+	rsp, err := c.ValidateJql(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseValidateJqlResponse(rsp)
+}
+
 // GetMeWithResponse performs a GET /api/me (the `GetMe` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -1083,6 +5810,49 @@ func (c *ClientWithResponses) GetMeWithResponse(ctx context.Context, reqEditors 
 		return nil, err
 	}
 	return ParseGetMeResponse(rsp)
+}
+
+// ListPrincipalsWithResponse performs a GET /api/principals (the `ListPrincipals` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListPrincipalsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPrincipalsResponse, error) {
+	rsp, err := c.ListPrincipals(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPrincipalsResponse(rsp)
+}
+
+// CreateAgentWithBodyWithResponse performs a POST /api/principals/agents (the `CreateAgent` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateAgentWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAgentResponse, error) {
+	rsp, err := c.CreateAgentWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAgentResponse(rsp)
+}
+
+// CreateAgentWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/principals/agents (the `CreateAgent` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateAgentWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateAgentApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAgentResponse, error) {
+	rsp, err := c.CreateAgentWithApplicationWildcardPlusJSONBody(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAgentResponse(rsp)
+}
+
+// CreateAgentWithResponse performs a POST /api/principals/agents (the `CreateAgent` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateAgentWithResponse(ctx context.Context, body CreateAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAgentResponse, error) {
+	rsp, err := c.CreateAgent(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAgentResponse(rsp)
 }
 
 // ListProjectsWithResponse performs a GET /api/projects (the `ListProjects` operationId) request.
@@ -1160,6 +5930,308 @@ func (c *ClientWithResponses) UpdateProjectWithResponse(ctx context.Context, id 
 	return ParseUpdateProjectResponse(rsp)
 }
 
+// ListTasksWithResponse performs a GET /api/tasks (the `ListTasks` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListTasksWithResponse(ctx context.Context, params *ListTasksParams, reqEditors ...RequestEditorFn) (*ListTasksResponse, error) {
+	rsp, err := c.ListTasks(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListTasksResponse(rsp)
+}
+
+// CreateTaskWithBodyWithResponse performs a POST /api/tasks (the `CreateTask` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateTaskWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error) {
+	rsp, err := c.CreateTaskWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateTaskResponse(rsp)
+}
+
+// CreateTaskWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/tasks (the `CreateTask` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateTaskWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateTaskApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error) {
+	rsp, err := c.CreateTaskWithApplicationWildcardPlusJSONBody(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateTaskResponse(rsp)
+}
+
+// CreateTaskWithResponse performs a POST /api/tasks (the `CreateTask` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateTaskWithResponse(ctx context.Context, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error) {
+	rsp, err := c.CreateTask(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateTaskResponse(rsp)
+}
+
+// DeleteTaskWithResponse performs a DELETE /api/tasks/{idOrKey} (the `DeleteTask` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) DeleteTaskWithResponse(ctx context.Context, idOrKey string, reqEditors ...RequestEditorFn) (*DeleteTaskResponse, error) {
+	rsp, err := c.DeleteTask(ctx, idOrKey, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteTaskResponse(rsp)
+}
+
+// GetTaskWithResponse performs a GET /api/tasks/{idOrKey} (the `GetTask` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetTaskWithResponse(ctx context.Context, idOrKey string, reqEditors ...RequestEditorFn) (*GetTaskResponse, error) {
+	rsp, err := c.GetTask(ctx, idOrKey, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTaskResponse(rsp)
+}
+
+// UpdateTaskWithBodyWithResponse performs a PATCH /api/tasks/{idOrKey} (the `UpdateTask` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateTaskWithBodyWithResponse(ctx context.Context, idOrKey string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateTaskResponse, error) {
+	rsp, err := c.UpdateTaskWithBody(ctx, idOrKey, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateTaskResponse(rsp)
+}
+
+// UpdateTaskWithApplicationWildcardPlusJSONBodyWithResponse performs a PATCH /api/tasks/{idOrKey} (the `UpdateTask` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateTaskWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrKey string, body UpdateTaskApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTaskResponse, error) {
+	rsp, err := c.UpdateTaskWithApplicationWildcardPlusJSONBody(ctx, idOrKey, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateTaskResponse(rsp)
+}
+
+// UpdateTaskWithResponse performs a PATCH /api/tasks/{idOrKey} (the `UpdateTask` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateTaskWithResponse(ctx context.Context, idOrKey string, body UpdateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTaskResponse, error) {
+	rsp, err := c.UpdateTask(ctx, idOrKey, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateTaskResponse(rsp)
+}
+
+// AddTaskCommentWithBodyWithResponse performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AddTaskCommentWithBodyWithResponse(ctx context.Context, idOrKey string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error) {
+	rsp, err := c.AddTaskCommentWithBody(ctx, idOrKey, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddTaskCommentResponse(rsp)
+}
+
+// AddTaskCommentWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AddTaskCommentWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrKey string, body AddTaskCommentApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error) {
+	rsp, err := c.AddTaskCommentWithApplicationWildcardPlusJSONBody(ctx, idOrKey, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddTaskCommentResponse(rsp)
+}
+
+// AddTaskCommentWithResponse performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AddTaskCommentWithResponse(ctx context.Context, idOrKey string, body AddTaskCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error) {
+	rsp, err := c.AddTaskComment(ctx, idOrKey, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddTaskCommentResponse(rsp)
+}
+
+// RemoveTaskLinkWithResponse performs a DELETE /api/tasks/{idOrKey}/links (the `RemoveTaskLink` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) RemoveTaskLinkWithResponse(ctx context.Context, idOrKey string, params *RemoveTaskLinkParams, reqEditors ...RequestEditorFn) (*RemoveTaskLinkResponse, error) {
+	rsp, err := c.RemoveTaskLink(ctx, idOrKey, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveTaskLinkResponse(rsp)
+}
+
+// AddTaskLinkWithBodyWithResponse performs a POST /api/tasks/{idOrKey}/links (the `AddTaskLink` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AddTaskLinkWithBodyWithResponse(ctx context.Context, idOrKey string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddTaskLinkResponse, error) {
+	rsp, err := c.AddTaskLinkWithBody(ctx, idOrKey, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddTaskLinkResponse(rsp)
+}
+
+// AddTaskLinkWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/tasks/{idOrKey}/links (the `AddTaskLink` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AddTaskLinkWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrKey string, body AddTaskLinkApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskLinkResponse, error) {
+	rsp, err := c.AddTaskLinkWithApplicationWildcardPlusJSONBody(ctx, idOrKey, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddTaskLinkResponse(rsp)
+}
+
+// AddTaskLinkWithResponse performs a POST /api/tasks/{idOrKey}/links (the `AddTaskLink` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AddTaskLinkWithResponse(ctx context.Context, idOrKey string, body AddTaskLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskLinkResponse, error) {
+	rsp, err := c.AddTaskLink(ctx, idOrKey, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddTaskLinkResponse(rsp)
+}
+
+// UnmountTaskProjectWithResponse performs a DELETE /api/tasks/{idOrKey}/projects/{projectId} (the `UnmountTaskProject` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UnmountTaskProjectWithResponse(ctx context.Context, idOrKey string, projectId openapi_types.UUID, reqEditors ...RequestEditorFn) (*UnmountTaskProjectResponse, error) {
+	rsp, err := c.UnmountTaskProject(ctx, idOrKey, projectId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnmountTaskProjectResponse(rsp)
+}
+
+// MountTaskProjectWithResponse performs a POST /api/tasks/{idOrKey}/projects/{projectId} (the `MountTaskProject` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) MountTaskProjectWithResponse(ctx context.Context, idOrKey string, projectId openapi_types.UUID, reqEditors ...RequestEditorFn) (*MountTaskProjectResponse, error) {
+	rsp, err := c.MountTaskProject(ctx, idOrKey, projectId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMountTaskProjectResponse(rsp)
+}
+
+// ListTokensWithResponse performs a GET /api/tokens (the `ListTokens` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListTokensWithResponse(ctx context.Context, params *ListTokensParams, reqEditors ...RequestEditorFn) (*ListTokensResponse, error) {
+	rsp, err := c.ListTokens(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListTokensResponse(rsp)
+}
+
+// CreateTokenWithBodyWithResponse performs a POST /api/tokens (the `CreateToken` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTokenResponse, error) {
+	rsp, err := c.CreateTokenWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateTokenResponse(rsp)
+}
+
+// CreateTokenWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/tokens (the `CreateToken` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateTokenWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateTokenApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTokenResponse, error) {
+	rsp, err := c.CreateTokenWithApplicationWildcardPlusJSONBody(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateTokenResponse(rsp)
+}
+
+// CreateTokenWithResponse performs a POST /api/tokens (the `CreateToken` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateTokenWithResponse(ctx context.Context, body CreateTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTokenResponse, error) {
+	rsp, err := c.CreateToken(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateTokenResponse(rsp)
+}
+
+// RevokeTokenWithResponse performs a DELETE /api/tokens/{id} (the `RevokeToken` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) RevokeTokenWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*RevokeTokenResponse, error) {
+	rsp, err := c.RevokeToken(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeTokenResponse(rsp)
+}
+
+// ListViewsWithResponse performs a GET /api/views (the `ListViews` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListViewsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListViewsResponse, error) {
+	rsp, err := c.ListViews(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListViewsResponse(rsp)
+}
+
+// CreateViewWithBodyWithResponse performs a POST /api/views (the `CreateView` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateViewWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateViewResponse, error) {
+	rsp, err := c.CreateViewWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateViewResponse(rsp)
+}
+
+// CreateViewWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/views (the `CreateView` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateViewWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateViewApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateViewResponse, error) {
+	rsp, err := c.CreateViewWithApplicationWildcardPlusJSONBody(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateViewResponse(rsp)
+}
+
+// CreateViewWithResponse performs a POST /api/views (the `CreateView` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateViewWithResponse(ctx context.Context, body CreateViewJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateViewResponse, error) {
+	rsp, err := c.CreateView(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateViewResponse(rsp)
+}
+
+// DeleteViewWithResponse performs a DELETE /api/views/{id} (the `DeleteView` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) DeleteViewWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteViewResponse, error) {
+	rsp, err := c.DeleteView(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteViewResponse(rsp)
+}
+
 // ListWorkflowsWithResponse performs a GET /api/workflows (the `ListWorkflows` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -1169,6 +6241,247 @@ func (c *ClientWithResponses) ListWorkflowsWithResponse(ctx context.Context, req
 		return nil, err
 	}
 	return ParseListWorkflowsResponse(rsp)
+}
+
+// ParseListCyclesResponse parses an HTTP response from a ListCyclesWithResponse call
+func ParseListCyclesResponse(rsp *http.Response) (*ListCyclesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListCyclesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []CycleResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateCycleResponse parses an HTTP response from a CreateCycleWithResponse call
+func ParseCreateCycleResponse(rsp *http.Response) (*CreateCycleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateCycleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest CycleResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.StatusCode == 201:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseAddTaskToCycleResponse parses an HTTP response from a AddTaskToCycleWithResponse call
+func ParseAddTaskToCycleResponse(rsp *http.Response) (*AddTaskToCycleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddTaskToCycleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveTaskFromCycleResponse parses an HTTP response from a RemoveTaskFromCycleWithResponse call
+func ParseRemoveTaskFromCycleResponse(rsp *http.Response) (*RemoveTaskFromCycleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveTaskFromCycleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseValidateJqlResponse parses an HTTP response from a ValidateJqlWithResponse call
+func ParseValidateJqlResponse(rsp *http.Response) (*ValidateJqlResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ValidateJqlResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest JqlValidationResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest JqlValidationErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
 }
 
 // ParseGetMeResponse parses an HTTP response from a GetMeWithResponse call
@@ -1203,6 +6516,104 @@ func ParseGetMeResponse(rsp *http.Response) (*GetMeResponse, error) {
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseListPrincipalsResponse parses an HTTP response from a ListPrincipalsWithResponse call
+func ParseListPrincipalsResponse(rsp *http.Response) (*ListPrincipalsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPrincipalsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []PrincipalItemResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateAgentResponse parses an HTTP response from a CreateAgentWithResponse call
+func ParseCreateAgentResponse(rsp *http.Response) (*CreateAgentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateAgentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AgentPrincipalResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case rsp.StatusCode == 201:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
 		// Content-type (text/plain) unsupported
 
 	}
@@ -1400,6 +6811,898 @@ func ParseUpdateProjectResponse(rsp *http.Response) (*UpdateProjectResponse, err
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 409:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseListTasksResponse parses an HTTP response from a ListTasksWithResponse call
+func ParseListTasksResponse(rsp *http.Response) (*ListTasksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListTasksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []TaskListItemResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest JqlErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateTaskResponse parses an HTTP response from a CreateTaskWithResponse call
+func ParseCreateTaskResponse(rsp *http.Response) (*CreateTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TaskDetailResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteTaskResponse parses an HTTP response from a DeleteTaskWithResponse call
+func ParseDeleteTaskResponse(rsp *http.Response) (*DeleteTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTaskResponse parses an HTTP response from a GetTaskWithResponse call
+func ParseGetTaskResponse(rsp *http.Response) (*GetTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TaskDetailResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateTaskResponse parses an HTTP response from a UpdateTaskWithResponse call
+func ParseUpdateTaskResponse(rsp *http.Response) (*UpdateTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TaskDetailResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseAddTaskCommentResponse parses an HTTP response from a AddTaskCommentWithResponse call
+func ParseAddTaskCommentResponse(rsp *http.Response) (*AddTaskCommentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddTaskCommentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TaskCommentResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveTaskLinkResponse parses an HTTP response from a RemoveTaskLinkWithResponse call
+func ParseRemoveTaskLinkResponse(rsp *http.Response) (*RemoveTaskLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveTaskLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseAddTaskLinkResponse parses an HTTP response from a AddTaskLinkWithResponse call
+func ParseAddTaskLinkResponse(rsp *http.Response) (*AddTaskLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddTaskLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TaskLinkResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseUnmountTaskProjectResponse parses an HTTP response from a UnmountTaskProjectWithResponse call
+func ParseUnmountTaskProjectResponse(rsp *http.Response) (*UnmountTaskProjectResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnmountTaskProjectResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseMountTaskProjectResponse parses an HTTP response from a MountTaskProjectWithResponse call
+func ParseMountTaskProjectResponse(rsp *http.Response) (*MountTaskProjectResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MountTaskProjectResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseListTokensResponse parses an HTTP response from a ListTokensWithResponse call
+func ParseListTokensResponse(rsp *http.Response) (*ListTokensResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListTokensResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []ApiTokenItemResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateTokenResponse parses an HTTP response from a CreateTokenWithResponse call
+func ParseCreateTokenResponse(rsp *http.Response) (*CreateTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest CreatedApiTokenResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 201:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeTokenResponse parses an HTTP response from a RevokeTokenWithResponse call
+func ParseRevokeTokenResponse(rsp *http.Response) (*RevokeTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseListViewsResponse parses an HTTP response from a ListViewsWithResponse call
+func ParseListViewsResponse(rsp *http.Response) (*ListViewsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListViewsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []SavedViewResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateViewResponse parses an HTTP response from a CreateViewWithResponse call
+func ParseCreateViewResponse(rsp *http.Response) (*CreateViewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateViewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SavedViewResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SavedViewJqlErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.StatusCode == 201:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteViewResponse parses an HTTP response from a DeleteViewWithResponse call
+func ParseDeleteViewResponse(rsp *http.Response) (*DeleteViewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteViewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
 		// Content-type (text/plain) unsupported
 
 	}
