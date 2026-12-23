@@ -1,0 +1,54 @@
+# openapi-go-cli 特性进度
+
+- **状态标签**：`ready-for-agent`
+- **完整规格**：[spec.md](./spec.md)
+- **关联 ADR**：[0001-dual-token-bearer-auth-and-explicit-oidc-linking.md](../../docs/adr/0001-dual-token-bearer-auth-and-explicit-oidc-linking.md)、[0002-openapi-contract-and-go-cli.md](../../docs/adr/0002-openapi-contract-and-go-cli.md)
+- **相关术语**：[GLOSSARY.md](../../GLOSSARY.md)
+
+## 已拍板决策汇总（Round 1 – Round 3）
+
+- **特性范围与后续挂起**：本轮完成「后端 OpenAPI 3.0 契约管道 + 核心业务面强类型 DTO + Go CLI (`atlas`)」端到端闭环；同时显式挂起 **Ticket 09（剩余 Controller 强类型 DTO）**、**Ticket 10（前端 TypeScript 客户端生成）** 与 **Ticket 11（后端 S3 图片/附件存储）**。**本轮执行结束后第一时间提醒用户推进 09 / 10 / 11。**
+- **仓库布局与命令名**：monorepo 内独立 Go 模块 `cli/`（与 `src/`、`frontend/` 并列），二进制命令名 `atlas`。
+- **契约工具链**：`.NET 10` 内置 `Microsoft.AspNetCore.OpenApi` 固定导出 OpenAPI 3.0（无数据库导出模式落盘 `docs/api/openapi.json` 并做防漂移检测）；错误响应沿用 `ApiErrorResponse(Code, Error)`；Go 侧通过 `cli/go.mod` 的 Go `tool` 指令锁定 `oapi-codegen`（生成 `ClientWithResponses`）。
+- **认证方案**：拒绝引入 OpenIddict 等重型 OIDC Provider 套娃。主方案采用轻量浏览器 **Authorization Code + PKCE (`S256`)**（复用本地密码与 Zitadel 等全部上游 OIDC，签发 60s 一次性 **CLI Exchange Code** 兑换 ADR-0001 标准双 Token，纳入 `/api/auth/sessions` 管理），CLI 侧加本地文件锁防并发 Refresh Token 轮转；无头/CI/Agent 支持 `--no-browser`、`--token <PAT>` 与 `ATLAS_TOKEN` 环境变量。
+- **配置与凭据**：XDG 多 **CLI Profile**（`~/.config/atlas/config.yaml`）；Token 优先存系统钥匙串（`go-keyring`），无 keyring 时自动降级为 `0600` 本地文件；环境变量优先级最高。
+- **`kubectl` 语法与输出**：`atlas <verb> <resource>` 语序与资源短别名（`tasks|t`、`projects|p`、`cycles|c`、`views|v`、`workflows|wf`），统一 `-o table|wide|json|yaml|md`；无子命令或 `atlas tui` 进入全屏 TUI。
+- **三层渐进编辑（禁 `--set-*` 长 flag）**：`$EDITOR`（YAML frontmatter + Markdown diff PATCH，失败保留草稿） / `-i` 交互选择器 / 高频短动词（`mv`、`assign`、`comment`、`create`）+ 脚本用 `patch <KEY> key=value`。
+- **动态补全与 `fzf` 协作**：服务端动态补全覆盖 Task Key（含标题提示）、Project Key、Saved View、Cycle、Workflow State、Assignee；按 **CLI Profile** 隔离本地缓存（30s TTL，写后失效）、前缀过滤、800ms 硬超时静默降级、对 `fzf`/`fzf-tab` 流式加载友好。
+- **Markdown 导出与 Kitty 图片协议**：`-o md` / `atlas export` 与 `atlas edit` 共享同一套 frontmatter schema；终端图片支持 Kitty Graphics Protocol 自动探测与 `[Image: alt](url)` 降级（支持 `--no-images`）。
+- **Bubbletea TUI 可发现性**：底部常驻当前上下文高频快捷键栏，固定绑定 `?`（及 `F1`）切换完整 **Cheat Sheet** 浮层，不要求用户背快捷键。
+
+## 垂直切片任务与依赖
+
+### 本轮核心实施（01–08）
+
+| 序号 | Ticket | Blocked by | 状态 |
+| :--- | :--- | :--- | :--- |
+| 01 | [OpenAPI 3.0 无库导出管道与 Go Client 骨架](./issues/01-openapi-pipeline-and-go-client-foundation.md) | None | `ready-for-agent` |
+| 02 | [核心业务面强类型 DTO 与 API 契约补全](./issues/02-core-domain-api-contract-typing.md) | 01 | `ready-for-agent` |
+| 03 | [轻量浏览器 PKCE 登录、PAT 备选与多 Profile 凭据存储](./issues/03-cli-browser-pkce-auth-pat-and-profiles.md) | 01 | `ready-for-agent` |
+| 04 | [kubectl 风格查询与三层渐进任务编辑](./issues/04-kubectl-style-read-and-task-editing.md) | 02, 03 | `ready-for-agent` |
+| 05 | [服务端动态 Tab 补全与 fzf 流式协作](./issues/05-dynamic-server-completion-and-fzf-support.md) | 04 | `ready-for-agent` |
+| 06 | [Markdown 导出与 Kitty 协议终端图片渲染](./issues/06-markdown-export-and-kitty-graphics.md) | 04 | `ready-for-agent` |
+| 07 | [Bubbletea 全交互 TUI 与常驻快捷键 Cheat Sheet](./issues/07-bubbletea-interactive-tui.md) | 04, 06 | `ready-for-agent` |
+| 08 | [CLI 跨平台打包与端到端烟雾验证](./issues/08-cli-release-packaging-and-e2e-verification.md) | 05, 07 | `ready-for-agent` |
+
+### 后续挂起任务（09–11，本轮结束后第一时间提醒推进）
+
+| 序号 | Ticket | Blocked by | 状态 | 备注 |
+| :--- | :--- | :--- | :--- | :--- |
+| 09 | [剩余后端 Controller 强类型 DTO 补全](./issues/09-remaining-controllers-openapi-dto-typing.md) | 02 | `ready-for-agent` | 后续挂起 |
+| 10 | [前端 OpenAPI TypeScript 客户端生成](./issues/10-frontend-openapi-typescript-client-generation.md) | 09 | `ready-for-agent` | 后续挂起 |
+| 11 | [后端 S3 兼容图片与附件对象存储](./issues/11-backend-s3-attachment-and-image-storage.md) | None | `needs-info` | 后续挂起，开工前需简短 `/grill-with-docs` |
+
+## 依赖关系图
+
+```text
+01 (首批前沿)
+ ├── 02 ────────┬── 09 (挂起) ── 10 (挂起)
+ │              │
+ ├── 03 ────────┴── 04 ──┬── 05 ──────────┐
+                         ├── 06 ── 07 ────┴── 08 (本轮收敛层)
+
+11 (独立挂起 · S3 图片/附件存储 · needs-info)
+```

@@ -10,7 +10,8 @@ NoaAtlas 当前没有远端 Git 托管仓库（无 `git remote`），规格（Sp
 - `.scratch/<feature-slug>/spec.md`：经确认的完整规格说明
 - `.scratch/<feature-slug>/issues/<NN>-<slug>.md`：按顺序编号的垂直切片 Ticket
 
-当前进行中的特性：`.scratch/auth-oidc/`。
+已完成的特性：`.scratch/auth-oidc/`。
+当前进行中的特性：`.scratch/openapi-go-cli/`。
 
 ## 命名与引用约定
 

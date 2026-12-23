@@ -35,3 +35,18 @@ _Avoid_: 不要在重定向 URL 参数或跨站 Cookie 中直接下发正式 Acc
 
 仅在开发环境显式开启开关时生效的模拟身份模式，用于在无真实登录流程的本地调试阶段切换主体；生产环境强制关闭。
 _Avoid_: 不要作为生产环境的未认证兜底身份机制。
+
+## CLI Exchange Code
+
+用户在浏览器完成 NoaAtlas 身份认证并显式确认授权后签发的一次性短命交换码（60 秒），CLI 结合 PKCE 校验码凭此换取正式双 Token 会话，复用所有上游认证方式（本地密码及任意外部 OIDC Provider）。
+_Avoid_: 不要与 **OIDC Exchange Code** 混淆，也不要在 localhost 回调 URL 中直接下发正式 Access Token 或 Refresh Token。
+
+## API Contract
+
+由后端基于强类型请求与响应模型导出的 OpenAPI 3.0 契约快照，作为 Go CLI 客户端与未来多端 SDK 代码生成的唯一事实源。
+_Avoid_: 不要在客户端手写与后端平行的 DTO 定义，也不要让契约快照与后端接口长期漂移。
+
+## CLI Profile
+
+CLI 本地保存的命名实例配置单元，用于隔离不同 NoaAtlas 实例的服务端地址、认证方式、默认项目与动态补全缓存。
+_Avoid_: 不要将不同实例的令牌、会话或补全缓存混存在全局命名空间。
