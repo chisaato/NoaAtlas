@@ -1,6 +1,6 @@
 # openapi-go-cli 特性进度
 
-- **状态标签**：`done`（Tickets 01–08 已完成；Tickets 09–11 后续挂起）
+- **状态标签**：`in-progress`（Tickets 01–10 已完成；仅剩 Ticket 11 待 `/grill-with-docs` 后实施）
 - **完整规格**：[spec.md](./spec.md)
 - **关联 ADR**：[0001-dual-token-bearer-auth-and-explicit-oidc-linking.md](../../docs/adr/0001-dual-token-bearer-auth-and-explicit-oidc-linking.md)、[0002-openapi-contract-and-go-cli.md](../../docs/adr/0002-openapi-contract-and-go-cli.md)
 - **相关术语**：[GLOSSARY.md](../../GLOSSARY.md)
@@ -33,13 +33,13 @@
 | 07 | [Bubbletea 全交互 TUI 与常驻快捷键 Cheat Sheet](./issues/07-bubbletea-interactive-tui.md) | 04, 06 | `done` |
 | 08 | [CLI 跨平台打包与端到端烟雾验证](./issues/08-cli-release-packaging-and-e2e-verification.md) | 05, 07 | `done` |
 
-### 后续挂起任务（09–11，本轮结束后第一时间提醒推进）
+### 后续任务（09–11）
 
 | 序号 | Ticket | Blocked by | 状态 | 备注 |
 | :--- | :--- | :--- | :--- | :--- |
-| 09 | [剩余后端 Controller 强类型 DTO 补全](./issues/09-remaining-controllers-openapi-dto-typing.md) | 02 | `ready-for-agent` | 后续挂起 |
-| 10 | [前端 OpenAPI TypeScript 客户端生成](./issues/10-frontend-openapi-typescript-client-generation.md) | 09 | `ready-for-agent` | 后续挂起 |
-| 11 | [后端 S3 兼容图片与附件对象存储](./issues/11-backend-s3-attachment-and-image-storage.md) | None | `needs-info` | 后续挂起，开工前需简短 `/grill-with-docs` |
+| 09 | [剩余后端 Controller 强类型 DTO 补全](./issues/09-remaining-controllers-openapi-dto-typing.md) | 02 | `done` | 全站 `/api/` 100% 契约覆盖 |
+| 10 | [前端 OpenAPI TypeScript 客户端生成](./issues/10-frontend-openapi-typescript-client-generation.md) | 09 | `done` | `openapi-typescript` + `api:check` 已入 `just check` |
+| 11 | [后端 S3 兼容图片与附件对象存储](./issues/11-backend-s3-attachment-and-image-storage.md) | None | `needs-info` | 待简短 `/grill-with-docs` 后开工 |
 
 ## 依赖关系图
 
