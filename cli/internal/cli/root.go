@@ -47,11 +47,18 @@ func NewRootCmd() *cobra.Command {
 	rootCmd := &cobra.Command{
 		Use:   "atlas",
 		Short: "NoaAtlas command-line interface",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if isInteractiveTerminal(cmd.InOrStdin(), cmd.OutOrStdout()) {
+				return runTUIProgram(profileFlag, noImages)
+			}
+			return cmd.Help()
+		},
 	}
 	rootCmd.PersistentFlags().StringVar(&profileFlag, "profile", "", "CLI profile name (overrides ATLAS_PROFILE and current_profile)")
 	rootCmd.PersistentFlags().BoolVar(&noImages, "no-images", false, "Disable inline Kitty terminal image rendering")
 
 	rootCmd.AddCommand(newVersionCmd())
+	rootCmd.AddCommand(newTuiCmd(&profileFlag, &noImages))
 	rootCmd.AddCommand(newAuthCmd(&profileFlag))
 	rootCmd.AddCommand(newProfileCmd(&profileFlag))
 	rootCmd.AddCommand(newGetCmd(&profileFlag))
