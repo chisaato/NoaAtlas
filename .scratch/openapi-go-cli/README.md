@@ -1,6 +1,6 @@
 # openapi-go-cli 特性进度
 
-- **状态标签**：`ready-for-agent`
+- **状态标签**：`done`（Tickets 01–08 已完成；Tickets 09–11 后续挂起）
 - **完整规格**：[spec.md](./spec.md)
 - **关联 ADR**：[0001-dual-token-bearer-auth-and-explicit-oidc-linking.md](../../docs/adr/0001-dual-token-bearer-auth-and-explicit-oidc-linking.md)、[0002-openapi-contract-and-go-cli.md](../../docs/adr/0002-openapi-contract-and-go-cli.md)
 - **相关术语**：[GLOSSARY.md](../../GLOSSARY.md)
@@ -24,14 +24,14 @@
 
 | 序号 | Ticket | Blocked by | 状态 |
 | :--- | :--- | :--- | :--- |
-| 01 | [OpenAPI 3.0 无库导出管道与 Go Client 骨架](./issues/01-openapi-pipeline-and-go-client-foundation.md) | None | `ready-for-agent` |
-| 02 | [核心业务面强类型 DTO 与 API 契约补全](./issues/02-core-domain-api-contract-typing.md) | 01 | `ready-for-agent` |
-| 03 | [轻量浏览器 PKCE 登录、PAT 备选与多 Profile 凭据存储](./issues/03-cli-browser-pkce-auth-pat-and-profiles.md) | 01 | `ready-for-agent` |
-| 04 | [kubectl 风格查询与三层渐进任务编辑](./issues/04-kubectl-style-read-and-task-editing.md) | 02, 03 | `ready-for-agent` |
-| 05 | [服务端动态 Tab 补全与 fzf 流式协作](./issues/05-dynamic-server-completion-and-fzf-support.md) | 04 | `ready-for-agent` |
-| 06 | [Markdown 导出与 Kitty 协议终端图片渲染](./issues/06-markdown-export-and-kitty-graphics.md) | 04 | `ready-for-agent` |
-| 07 | [Bubbletea 全交互 TUI 与常驻快捷键 Cheat Sheet](./issues/07-bubbletea-interactive-tui.md) | 04, 06 | `ready-for-agent` |
-| 08 | [CLI 跨平台打包与端到端烟雾验证](./issues/08-cli-release-packaging-and-e2e-verification.md) | 05, 07 | `ready-for-agent` |
+| 01 | [OpenAPI 3.0 无库导出管道与 Go Client 骨架](./issues/01-openapi-pipeline-and-go-client-foundation.md) | None | `done` |
+| 02 | [核心业务面强类型 DTO 与 API 契约补全](./issues/02-core-domain-api-contract-typing.md) | 01 | `done` |
+| 03 | [轻量浏览器 PKCE 登录、PAT 备选与多 Profile 凭据存储](./issues/03-cli-browser-pkce-auth-pat-and-profiles.md) | 01 | `done` |
+| 04 | [kubectl 风格查询与三层渐进任务编辑](./issues/04-kubectl-style-read-and-task-editing.md) | 02, 03 | `done` |
+| 05 | [服务端动态 Tab 补全与 fzf 流式协作](./issues/05-dynamic-server-completion-and-fzf-support.md) | 04 | `done` |
+| 06 | [Markdown 导出与 Kitty 协议终端图片渲染](./issues/06-markdown-export-and-kitty-graphics.md) | 04 | `done` |
+| 07 | [Bubbletea 全交互 TUI 与常驻快捷键 Cheat Sheet](./issues/07-bubbletea-interactive-tui.md) | 04, 06 | `done` |
+| 08 | [CLI 跨平台打包与端到端烟雾验证](./issues/08-cli-release-packaging-and-e2e-verification.md) | 05, 07 | `done` |
 
 ### 后续挂起任务（09–11，本轮结束后第一时间提醒推进）
 
@@ -52,3 +52,11 @@
 
 11 (独立挂起 · S3 图片/附件存储 · needs-info)
 ```
+
+## 验证汇总
+
+- **后端集成与契约测试**：`dotnet test Noa.Atlas.slnx --logger "console;verbosity=minimal"` → **17/17 通过**（含 OpenAPI 3.0 防漂移、轻量 PKCE S256 授权码流与非 ASCII `code_verifier` 校验、真实 Kestrel + PG18 + 编译后 `atlas` 二进制端到端烟雾测试）。
+- **Go CLI 测试与构建**：`cd cli && go test -race ./... && go build ./...` → 全部包通过（含 `api`、`auth`、`cli`、`completion`、`config`、`fsutil`、`media`、`taskdoc`、`tui`）。
+- **前端测试与类型检查**：`cd frontend && bun run test && bun run typecheck` → Vitest **4/4 通过**、`nuxt typecheck` **0 错误**。
+- **跨平台发布构建**：`cli/scripts/release.sh` → 6 平台静态二进制（`linux`/`darwin`/`windows` × `amd64`/`arm64`，9.2M–11M）及 `SHA256SUMS` 校验通过。
+- **双轴 Code Review 修复**：commit `440116e` 修复全部 8 项发现（交互取消/清空混淆、Markdown 导出评论区往返污染、`extractComments` 过滤、`create` 非法 `--state`、固定 `.tmp` 并发原子写、`isBypassPath` 收紧、PKCE 字符集校验、`export` 补全与缓存 TTL/清空）。
