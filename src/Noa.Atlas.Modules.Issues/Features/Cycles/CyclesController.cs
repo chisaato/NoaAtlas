@@ -1,9 +1,12 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Tasks;
 
 namespace Noa.Atlas.Modules.Issues.Features.Cycles;
@@ -19,8 +22,23 @@ public sealed class CyclesController(
     public sealed record CreateCycleRequest(string Name, string? Goal, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, bool IsActive = true);
     public sealed record AddTaskToCycleRequest(string TaskIdOrKey);
 
+    public sealed record CycleResponse(
+        Guid Id,
+        Guid OwnerPrincipalId,
+        string Name,
+        string? Goal,
+        DateTimeOffset? StartsAt,
+        DateTimeOffset? EndsAt,
+        bool IsActive,
+        DateTimeOffset CreatedAt,
+        int TaskCount,
+        int ClosedCount);
+
     [HttpGet]
-    public async Task<IActionResult> List(CancellationToken ct)
+    [EndpointName("listCycles")]
+    [ProducesResponseType(typeof(IReadOnlyList<CycleResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<IReadOnlyList<CycleResponse>>> List(CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var accessible = await accessService.GetAccessibleProjectIdsAsync(current.PrincipalId, AclRole.Viewer, ct);
@@ -29,8 +47,7 @@ public sealed class CyclesController(
             .AsNoTracking()
             .OrderByDescending(c => c.IsActive)
             .ThenByDescending(c => c.CreatedAt)
-            .Select(c => new
-            {
+            .Select(c => new CycleResponse(
                 c.Id,
                 c.OwnerPrincipalId,
                 c.Name,
@@ -39,25 +56,28 @@ public sealed class CyclesController(
                 c.EndsAt,
                 c.IsActive,
                 c.CreatedAt,
-                TaskCount = c.Tasks.Count(ctItem =>
+                c.Tasks.Count(ctItem =>
                     accessible.Contains(ctItem.Task!.ProjectId) ||
                     ctItem.Task.ProjectLinks.Any(pl => accessible.Contains(pl.ProjectId))),
-                ClosedCount = c.Tasks.Count(ctItem =>
+                c.Tasks.Count(ctItem =>
                     (accessible.Contains(ctItem.Task!.ProjectId) ||
                      ctItem.Task.ProjectLinks.Any(pl => accessible.Contains(pl.ProjectId))) &&
-                    ctItem.Task.State!.Category == StateCategory.Closed)
-            })
+                    ctItem.Task.State!.Category == StateCategory.Closed)))
             .ToListAsync(ct);
 
         return Ok(cycles);
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] CreateCycleRequest req, CancellationToken ct)
+    [EndpointName("createCycle")]
+    [ProducesResponseType(typeof(CycleResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<CycleResponse>> Create([FromBody] CreateCycleRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Name))
         {
-            return BadRequest(new { error = "Cycle 名称不能为空。" });
+            return BadRequest(new ApiErrorResponse("invalid_request", "Cycle 名称不能为空。"));
         }
 
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -75,8 +95,7 @@ public sealed class CyclesController(
         await db.SaveChangesAsync(ct);
 
         // 新建的 Cycle 尚无任务，计数恒为 0；字段与 List 返回结构对齐
-        return Created($"/api/cycles/{cycle.Id}", new
-        {
+        return Created($"/api/cycles/{cycle.Id}", new CycleResponse(
             cycle.Id,
             cycle.OwnerPrincipalId,
             cycle.Name,
@@ -85,12 +104,16 @@ public sealed class CyclesController(
             cycle.EndsAt,
             cycle.IsActive,
             cycle.CreatedAt,
-            TaskCount = 0,
-            ClosedCount = 0
-        });
+            0,
+            0));
     }
 
     [HttpPost("{cycleId:guid}/tasks")]
+    [EndpointName("addTaskToCycle")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> AddTask(Guid cycleId, [FromBody] AddTaskToCycleRequest req, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -116,6 +139,11 @@ public sealed class CyclesController(
     }
 
     [HttpDelete("{cycleId:guid}/tasks/{idOrKey}")]
+    [EndpointName("removeTaskFromCycle")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RemoveTask(Guid cycleId, string idOrKey, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);

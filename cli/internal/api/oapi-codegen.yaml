@@ -7,9 +7,32 @@ generate:
 output-options:
   include-operation-ids:
     - getMe
+    - listPrincipals
+    - createAgent
+    - listTokens
+    - createToken
+    - revokeToken
     - listProjects
     - createProject
     - updateProject
     - listWorkflows
+    - listTasks
+    - getTask
+    - createTask
+    - updateTask
+    - deleteTask
+    - addTaskComment
+    - addTaskLink
+    - removeTaskLink
+    - mountTaskProject
+    - unmountTaskProject
+    - listCycles
+    - createCycle
+    - addTaskToCycle
+    - removeTaskFromCycle
+    - validateJql
+    - listViews
+    - createView
+    - deleteView
   prefer-skip-optional-pointer-with-omitzero: true
   skip-prune: false

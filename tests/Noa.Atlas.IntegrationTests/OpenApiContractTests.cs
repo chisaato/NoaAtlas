@@ -66,17 +66,45 @@ public sealed class OpenApiContractTests
             ?? throw new InvalidOperationException("缺少 paths 节点。");
 
         // 验证 OrchardCore 模块化 API Controller 正确出现在 OpenAPI 文档中
-        Assert.True(paths.ContainsKey("/api/me"), "缺少 /api/me 路径");
-        Assert.True(paths.ContainsKey("/api/projects"), "缺少 /api/projects 路径");
-        Assert.True(paths.ContainsKey("/api/projects/{id}"), "缺少 /api/projects/{id} 路径");
-        Assert.True(paths.ContainsKey("/api/workflows"), "缺少 /api/workflows 路径");
+        var expectedOperations = new (string Path, string Method, string OperationId)[]
+        {
+            ("/api/me", "get", "getMe"),
+            ("/api/principals", "get", "listPrincipals"),
+            ("/api/principals/agents", "post", "createAgent"),
+            ("/api/tokens", "get", "listTokens"),
+            ("/api/tokens", "post", "createToken"),
+            ("/api/tokens/{id}", "delete", "revokeToken"),
+            ("/api/projects", "get", "listProjects"),
+            ("/api/projects", "post", "createProject"),
+            ("/api/projects/{id}", "patch", "updateProject"),
+            ("/api/workflows", "get", "listWorkflows"),
+            ("/api/tasks", "get", "listTasks"),
+            ("/api/tasks", "post", "createTask"),
+            ("/api/tasks/{idOrKey}", "get", "getTask"),
+            ("/api/tasks/{idOrKey}", "patch", "updateTask"),
+            ("/api/tasks/{idOrKey}", "delete", "deleteTask"),
+            ("/api/tasks/{idOrKey}/activities", "post", "addTaskComment"),
+            ("/api/tasks/{idOrKey}/links", "post", "addTaskLink"),
+            ("/api/tasks/{idOrKey}/links", "delete", "removeTaskLink"),
+            ("/api/tasks/{idOrKey}/projects/{projectId}", "post", "mountTaskProject"),
+            ("/api/tasks/{idOrKey}/projects/{projectId}", "delete", "unmountTaskProject"),
+            ("/api/cycles", "get", "listCycles"),
+            ("/api/cycles", "post", "createCycle"),
+            ("/api/cycles/{cycleId}/tasks", "post", "addTaskToCycle"),
+            ("/api/cycles/{cycleId}/tasks/{idOrKey}", "delete", "removeTaskFromCycle"),
+            ("/api/jql/validate", "post", "validateJql"),
+            ("/api/views", "get", "listViews"),
+            ("/api/views", "post", "createView"),
+            ("/api/views/{id}", "delete", "deleteView")
+        };
 
-        // 验证核心接口 operationId
-        Assert.Equal("getMe", paths["/api/me"]?["get"]?["operationId"]?.GetValue<string>());
-        Assert.Equal("listProjects", paths["/api/projects"]?["get"]?["operationId"]?.GetValue<string>());
-        Assert.Equal("createProject", paths["/api/projects"]?["post"]?["operationId"]?.GetValue<string>());
-        Assert.Equal("updateProject", paths["/api/projects/{id}"]?["patch"]?["operationId"]?.GetValue<string>());
-        Assert.Equal("listWorkflows", paths["/api/workflows"]?["get"]?["operationId"]?.GetValue<string>());
+        foreach (var (path, method, expectedOpId) in expectedOperations)
+        {
+            Assert.True(paths.ContainsKey(path), $"缺少路径: {path}");
+            var op = paths[path]?[method]?.AsObject();
+            Assert.NotNull(op);
+            Assert.Equal(expectedOpId, op["operationId"]?.GetValue<string>());
+        }
 
         var schemas = doc["components"]?["schemas"]?.AsObject()
             ?? throw new InvalidOperationException("缺少 components.schemas 节点。");
@@ -88,14 +116,70 @@ public sealed class OpenApiContractTests
         Assert.True(errorProps.ContainsKey("code"), "ApiErrorResponse 缺少 code 属性");
         Assert.True(errorProps.ContainsKey("error"), "ApiErrorResponse 缺少 error 属性");
 
+        // 验证核心强类型响应 schema 存在且无空 object 退化
+        var expectedSchemas = new[]
+        {
+            "TaskListItemResponse",
+            "TaskDetailResponse",
+            "TaskChildSummaryResponse",
+            "TaskLinkDetailResponse",
+            "TaskActivityResponse",
+            "TaskCommentResponse",
+            "TaskLinkResponse",
+            "JqlErrorResponse",
+            "CycleResponse",
+            "SavedViewResponse",
+            "JqlValidationResponse",
+            "JqlValidationErrorResponse",
+            "SavedViewJqlErrorResponse",
+            "PrincipalItemResponse",
+            "AgentPrincipalResponse",
+            "ApiTokenItemResponse",
+            "CreatedApiTokenResponse"
+        };
+        foreach (var schemaName in expectedSchemas)
+        {
+            Assert.True(schemas.ContainsKey(schemaName), $"缺少 schema: {schemaName}");
+            var props = schemas[schemaName]?["properties"]?.AsObject();
+            Assert.NotNull(props);
+            Assert.NotEmpty(props);
+        }
+
+        // 验证关键 200/201 响应均引用强类型 schema 而非空/any
+        Assert.Equal("#/components/schemas/TaskListItemResponse",
+            paths["/api/tasks"]?["get"]?["responses"]?["200"]?["content"]?["application/json"]?["schema"]?["items"]?["$ref"]?.GetValue<string>());
+        Assert.Equal("#/components/schemas/TaskDetailResponse",
+            paths["/api/tasks/{idOrKey}"]?["get"]?["responses"]?["200"]?["content"]?["application/json"]?["schema"]?["$ref"]?.GetValue<string>());
+        Assert.Equal("#/components/schemas/CycleResponse",
+            paths["/api/cycles"]?["post"]?["responses"]?["201"]?["content"]?["application/json"]?["schema"]?["$ref"]?.GetValue<string>());
+        Assert.Equal("#/components/schemas/SavedViewResponse",
+            paths["/api/views"]?["post"]?["responses"]?["201"]?["content"]?["application/json"]?["schema"]?["$ref"]?.GetValue<string>());
+        Assert.Equal("#/components/schemas/CreatedApiTokenResponse",
+            paths["/api/tokens"]?["post"]?["responses"]?["201"]?["content"]?["application/json"]?["schema"]?["$ref"]?.GetValue<string>());
+
         // 验证整数字段不会被 .NET 10 AllowReadingFromString 导出为 anyOf [integer, string]
         var taskCountSchema = schemas["ProjectResponse"]?["properties"]?["taskCount"]?.AsObject();
         Assert.NotNull(taskCountSchema);
         Assert.Equal("integer", taskCountSchema["type"]?.GetValue<string>());
         Assert.Null(taskCountSchema["anyOf"]);
 
+        var taskNumberSchema = schemas["TaskListItemResponse"]?["properties"]?["number"]?.AsObject();
+        Assert.NotNull(taskNumberSchema);
+        Assert.Equal("integer", taskNumberSchema["type"]?.GetValue<string>());
+        Assert.Null(taskNumberSchema["anyOf"]);
+
         // 验证枚举按字符串 schema 输出，与 JsonStringEnumConverter 一致
-        foreach (var enumName in new[] { "PrincipalKind", "ProjectVisibility", "StateCategory" })
+        foreach (var enumName in new[]
+        {
+            "PrincipalKind",
+            "PrincipalType",
+            "ProjectVisibility",
+            "StateCategory",
+            "TaskPriority",
+            "TaskResolution",
+            "TaskLinkType",
+            "ViewDisplayType"
+        })
         {
             Assert.True(schemas.ContainsKey(enumName), $"缺少枚举 schema: {enumName}");
             var enumSchema = schemas[enumName]!.AsObject();

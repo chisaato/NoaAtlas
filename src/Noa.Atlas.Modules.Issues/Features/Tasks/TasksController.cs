@@ -1,9 +1,12 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Jql;
 
 namespace Noa.Atlas.Modules.Issues.Features.Tasks;
@@ -51,8 +54,141 @@ public sealed class TasksController(
 
     public sealed record AddCommentRequest(string ContentMd, bool IsAgentSummary = false);
 
+    public sealed record JqlErrorResponse(
+        string Code,
+        string Error,
+        int Line,
+        int Column,
+        IReadOnlyList<string> SupportedFields);
+
+    public sealed record TaskListItemResponse(
+        Guid Id,
+        long Number,
+        string DisplayKey,
+        Guid ProjectId,
+        string ProjectName,
+        string? ProjectPrefix,
+        bool IsImplicitProject,
+        Guid NamespaceProjectId,
+        int SeqNum,
+        string? ShortKey,
+        Guid? ParentTaskId,
+        Guid StateId,
+        string StateName,
+        StateCategory StateCategory,
+        string StateColor,
+        TaskResolution Resolution,
+        string Title,
+        string? DescriptionMd,
+        string? Emoji,
+        TaskPriority Priority,
+        double SortOrder,
+        Guid? AssigneePrincipalId,
+        string? AssigneeName,
+        PrincipalKind? AssigneeKind,
+        Guid CreatorPrincipalId,
+        int ChildTotal,
+        int ChildDone,
+        int UnresolvedBlockerCount,
+        bool IsReady,
+        IReadOnlyList<Guid> CycleIds,
+        IReadOnlyList<Guid> MountedProjectIds,
+        DateTimeOffset CreatedAt,
+        DateTimeOffset UpdatedAt,
+        DateTimeOffset? ClosedAt);
+
+    public sealed record TaskChildSummaryResponse(
+        Guid Id,
+        long Number,
+        string? ShortKey,
+        string DisplayKey,
+        string Title,
+        string StateName,
+        StateCategory StateCategory,
+        string StateColor,
+        TaskPriority Priority);
+
+    public sealed record TaskLinkDetailResponse(
+        Guid SourceTaskId,
+        string SourceKey,
+        string SourceTitle,
+        StateCategory SourceCategory,
+        Guid TargetTaskId,
+        string TargetKey,
+        string TargetTitle,
+        StateCategory TargetCategory,
+        TaskLinkType LinkType);
+
+    public sealed record TaskActivityResponse(
+        Guid Id,
+        Guid ActorPrincipalId,
+        string ActorName,
+        PrincipalKind? ActorKind,
+        string Action,
+        string? Field,
+        string? OldValue,
+        string? NewValue,
+        string? DetailMd,
+        bool IsAgentSummary,
+        DateTimeOffset CreatedAt);
+
+    public sealed record TaskDetailResponse(
+        Guid Id,
+        long Number,
+        string DisplayKey,
+        Guid ProjectId,
+        string? ProjectName,
+        string? ProjectPrefix,
+        bool IsImplicitProject,
+        Guid NamespaceProjectId,
+        int SeqNum,
+        string? ShortKey,
+        IReadOnlyList<string> Aliases,
+        Guid? ParentTaskId,
+        Guid StateId,
+        string? StateName,
+        StateCategory? StateCategory,
+        string? StateColor,
+        TaskResolution Resolution,
+        string Title,
+        string? DescriptionMd,
+        string? Emoji,
+        TaskPriority Priority,
+        double SortOrder,
+        Guid? AssigneePrincipalId,
+        string? AssigneeName,
+        PrincipalKind? AssigneeKind,
+        Guid CreatorPrincipalId,
+        int ChildTotal,
+        int ChildDone,
+        int UnresolvedBlockerCount,
+        bool IsReady,
+        IReadOnlyList<Guid> CycleIds,
+        IReadOnlyList<Guid> MountedProjectIds,
+        IReadOnlyList<TaskChildSummaryResponse> Children,
+        IReadOnlyList<TaskLinkDetailResponse> Links,
+        IReadOnlyList<TaskActivityResponse> Activities,
+        DateTimeOffset CreatedAt,
+        DateTimeOffset UpdatedAt,
+        DateTimeOffset? ClosedAt);
+
+    public sealed record TaskCommentResponse(
+        Guid Id,
+        Guid TaskId,
+        Guid ActorPrincipalId,
+        string ActorName,
+        string Action,
+        string? DetailMd,
+        bool IsAgentSummary,
+        DateTimeOffset CreatedAt);
+
     [HttpGet]
-    public async Task<IActionResult> List(
+    [EndpointName("listTasks")]
+    [ProducesResponseType(typeof(IReadOnlyList<TaskListItemResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(JqlErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<TaskListItemResponse>>> List(
         [FromQuery] string? jql,
         [FromQuery] Guid? projectId,
         [FromQuery] string? projectKey,
@@ -81,13 +217,12 @@ public sealed class TasksController(
             }
             catch (JqlParseException ex)
             {
-                return BadRequest(new
-                {
-                    error = ex.Message,
-                    line = ex.Line,
-                    column = ex.Column,
-                    supportedFields = JqlCompiler.SupportedFields
-                });
+                return BadRequest(new JqlErrorResponse(
+                    "invalid_jql",
+                    ex.Message,
+                    ex.Line,
+                    ex.Column,
+                    JqlCompiler.SupportedFields));
             }
         }
 
@@ -110,7 +245,7 @@ public sealed class TasksController(
 
                 if (!rootProjectId.HasValue)
                 {
-                    return Ok(Array.Empty<object>());
+                    return Ok(Array.Empty<TaskListItemResponse>());
                 }
             }
 
@@ -227,11 +362,10 @@ public sealed class TasksController(
             .Select(i =>
             {
                 var blockers = blockedTaskIds.GetValueOrDefault(i.Id, 0);
-                return new
-                {
+                return new TaskListItemResponse(
                     i.Id,
                     i.Number,
-                    DisplayKey = i.ShortKey ?? $"#{i.Number}",
+                    i.ShortKey ?? $"#{i.Number}",
                     i.ProjectId,
                     i.ProjectName,
                     i.ProjectPrefix,
@@ -256,14 +390,13 @@ public sealed class TasksController(
                     i.CreatorPrincipalId,
                     i.ChildTotal,
                     i.ChildDone,
-                    UnresolvedBlockerCount = blockers,
-                    IsReady = i.StateCategory != StateCategory.Closed && blockers == 0,
+                    blockers,
+                    i.StateCategory != StateCategory.Closed && blockers == 0,
                     i.CycleIds,
                     i.MountedProjectIds,
                     i.CreatedAt,
                     i.UpdatedAt,
-                    i.ClosedAt
-                };
+                    i.ClosedAt);
             })
             .Where(i => !readyOnly || i.IsReady)
             .ToList();
@@ -272,7 +405,12 @@ public sealed class TasksController(
     }
 
     [HttpGet("{idOrKey}")]
-    public async Task<IActionResult> GetByIdOrKey(string idOrKey, CancellationToken ct)
+    [EndpointName("getTask")]
+    [ProducesResponseType(typeof(TaskDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TaskDetailResponse>> GetByIdOrKey(string idOrKey, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var task = await resolver.ResolveAsync(idOrKey, ct);
@@ -286,136 +424,20 @@ public sealed class TasksController(
             return Forbid();
         }
 
-        var aliases = await db.TaskKeyAliases
-            .AsNoTracking()
-            .Where(a => a.TaskId == task.Id)
-            .Select(a => a.OldKey)
-            .ToListAsync(ct);
-
-        var children = await db.Tasks
-            .AsNoTracking()
-            .Where(c => c.ParentTaskId == task.Id)
-            .OrderBy(c => c.SortOrder)
-            .Select(c => new
-            {
-                c.Id,
-                c.Number,
-                c.ShortKey,
-                DisplayKey = c.ShortKey ?? $"#{c.Number}",
-                c.Title,
-                StateName = c.State!.Name,
-                StateCategory = c.State.Category,
-                StateColor = c.State.Color,
-                c.Priority
-            })
-            .ToListAsync(ct);
-
-        var links = await db.TaskLinks
-            .AsNoTracking()
-            .Where(l => l.SourceTaskId == task.Id || l.TargetTaskId == task.Id)
-            .Select(l => new
-            {
-                l.SourceTaskId,
-                SourceKey = l.SourceTask!.ShortKey ?? $"#{l.SourceTask.Number}",
-                SourceTitle = l.SourceTask.Title,
-                SourceCategory = l.SourceTask.State!.Category,
-                l.TargetTaskId,
-                TargetKey = l.TargetTask!.ShortKey ?? $"#{l.TargetTask.Number}",
-                TargetTitle = l.TargetTask.Title,
-                TargetCategory = l.TargetTask.State!.Category,
-                l.LinkType
-            })
-            .ToListAsync(ct);
-
-        var activities = await db.TaskActivities
-            .AsNoTracking()
-            .Where(a => a.TaskId == task.Id)
-            .OrderByDescending(a => a.CreatedAt)
-            .Take(50)
-            .Select(a => new
-            {
-                a.Id,
-                a.ActorPrincipalId,
-                ActorName = a.ActorPrincipal!.DisplayName,
-                ActorKind = a.ActorPrincipal.UserProfile != null ? a.ActorPrincipal.UserProfile.Kind : (PrincipalKind?)null,
-                a.Action,
-                a.Field,
-                a.OldValue,
-                a.NewValue,
-                a.DetailMd,
-                a.IsAgentSummary,
-                a.CreatedAt
-            })
-            .ToListAsync(ct);
-
-        var cycleIds = await db.CycleTasks
-            .AsNoTracking()
-            .Where(ctItem => ctItem.TaskId == task.Id)
-            .Select(ctItem => ctItem.CycleId)
-            .ToListAsync(ct);
-
-        var mountedProjectIds = await db.ProjectTasks
-            .AsNoTracking()
-            .Where(pt => pt.TaskId == task.Id)
-            .Select(pt => pt.ProjectId)
-            .ToListAsync(ct);
-
-        // 与 List 投影保持一致：统计尚未关闭的源任务指向本任务的 Blocks 依赖
-        var unresolvedBlockers = links.Count(l =>
-            l.TargetTaskId == task.Id &&
-            l.LinkType == TaskLinkType.Blocks &&
-            l.SourceCategory != StateCategory.Closed);
-        var stateCategory = task.State?.Category;
-
-        return Ok(new
-        {
-            task.Id,
-            task.Number,
-            DisplayKey = task.ShortKey ?? $"#{task.Number}",
-            task.ProjectId,
-            ProjectName = task.Project?.Name,
-            ProjectPrefix = task.Project?.KeyPrefix,
-            IsImplicitProject = task.Project?.IsImplicit ?? false,
-            task.NamespaceProjectId,
-            task.SeqNum,
-            task.ShortKey,
-            Aliases = aliases,
-            task.ParentTaskId,
-            task.StateId,
-            StateName = task.State?.Name,
-            StateCategory = stateCategory,
-            StateColor = task.State?.Color,
-            task.Resolution,
-            task.Title,
-            task.DescriptionMd,
-            task.Emoji,
-            task.Priority,
-            task.SortOrder,
-            task.AssigneePrincipalId,
-            AssigneeName = task.AssigneePrincipal?.DisplayName,
-            AssigneeKind = task.AssigneePrincipal?.UserProfile?.Kind,
-            task.CreatorPrincipalId,
-            ChildTotal = children.Count,
-            ChildDone = children.Count(c => c.StateCategory == StateCategory.Closed),
-            UnresolvedBlockerCount = unresolvedBlockers,
-            IsReady = stateCategory.HasValue && stateCategory.Value != StateCategory.Closed && unresolvedBlockers == 0,
-            CycleIds = cycleIds,
-            MountedProjectIds = mountedProjectIds,
-            Children = children,
-            Links = links,
-            Activities = activities,
-            task.CreatedAt,
-            task.UpdatedAt,
-            task.ClosedAt
-        });
+        return Ok(await BuildTaskDetailResponseAsync(task, ct));
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] CreateTaskRequest req, CancellationToken ct)
+    [EndpointName("createTask")]
+    [ProducesResponseType(typeof(TaskDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<TaskDetailResponse>> Create([FromBody] CreateTaskRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Title))
         {
-            return BadRequest(new { error = "任务标题不能为空。" });
+            return BadRequest(new ApiErrorResponse("invalid_request", "任务标题不能为空。"));
         }
 
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -444,12 +466,18 @@ public sealed class TasksController(
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(new { error = ex.Message });
+            return BadRequest(new ApiErrorResponse("invalid_request", ex.Message));
         }
     }
 
     [HttpPatch("{idOrKey}")]
-    public async Task<IActionResult> Update(string idOrKey, [FromBody] UpdateTaskRequest req, CancellationToken ct)
+    [EndpointName("updateTask")]
+    [ProducesResponseType(typeof(TaskDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TaskDetailResponse>> Update(string idOrKey, [FromBody] UpdateTaskRequest req, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var task = await resolver.ResolveAsync(idOrKey, ct);
@@ -489,18 +517,24 @@ public sealed class TasksController(
 
         if (!ok || updated is null)
         {
-            return BadRequest(new { error });
+            return BadRequest(new ApiErrorResponse("invalid_request", error ?? "更新任务失败。"));
         }
 
         return await GetByIdOrKey(updated.Id.ToString(), ct);
     }
 
     [HttpPost("{idOrKey}/activities")]
-    public async Task<IActionResult> AddComment(string idOrKey, [FromBody] AddCommentRequest req, CancellationToken ct)
+    [EndpointName("addTaskComment")]
+    [ProducesResponseType(typeof(TaskCommentResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TaskCommentResponse>> AddComment(string idOrKey, [FromBody] AddCommentRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.ContentMd))
         {
-            return BadRequest(new { error = "评论内容不能为空。" });
+            return BadRequest(new ApiErrorResponse("invalid_request", "评论内容不能为空。"));
         }
 
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -528,20 +562,23 @@ public sealed class TasksController(
         task.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
 
-        return Ok(new
-        {
+        return Ok(new TaskCommentResponse(
             activity.Id,
             activity.TaskId,
             activity.ActorPrincipalId,
-            ActorName = current.DisplayName,
+            current.DisplayName,
             activity.Action,
             activity.DetailMd,
             activity.IsAgentSummary,
-            activity.CreatedAt
-        });
+            activity.CreatedAt));
     }
 
     [HttpPost("{idOrKey}/projects/{projectId:guid}")]
+    [EndpointName("mountTaskProject")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> MountProject(string idOrKey, Guid projectId, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -568,6 +605,11 @@ public sealed class TasksController(
     }
 
     [HttpDelete("{idOrKey}/projects/{projectId:guid}")]
+    [EndpointName("unmountTaskProject")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UnmountProject(string idOrKey, Guid projectId, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -593,6 +635,11 @@ public sealed class TasksController(
     }
 
     [HttpDelete("{idOrKey}")]
+    [EndpointName("deleteTask")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(string idOrKey, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -610,5 +657,123 @@ public sealed class TasksController(
         db.Tasks.Remove(task);
         await db.SaveChangesAsync(ct);
         return NoContent();
+    }
+
+    private async Task<TaskDetailResponse> BuildTaskDetailResponseAsync(TaskItem task, CancellationToken ct)
+    {
+        var aliases = await db.TaskKeyAliases
+            .AsNoTracking()
+            .Where(a => a.TaskId == task.Id)
+            .Select(a => a.OldKey)
+            .ToListAsync(ct);
+
+        var children = await db.Tasks
+            .AsNoTracking()
+            .Where(c => c.ParentTaskId == task.Id)
+            .OrderBy(c => c.SortOrder)
+            .Select(c => new TaskChildSummaryResponse(
+                c.Id,
+                c.Number,
+                c.ShortKey,
+                c.ShortKey ?? $"#{c.Number}",
+                c.Title,
+                c.State!.Name,
+                c.State.Category,
+                c.State.Color,
+                c.Priority))
+            .ToListAsync(ct);
+
+        var links = await db.TaskLinks
+            .AsNoTracking()
+            .Where(l => l.SourceTaskId == task.Id || l.TargetTaskId == task.Id)
+            .Select(l => new TaskLinkDetailResponse(
+                l.SourceTaskId,
+                l.SourceTask!.ShortKey ?? $"#{l.SourceTask.Number}",
+                l.SourceTask.Title,
+                l.SourceTask.State!.Category,
+                l.TargetTaskId,
+                l.TargetTask!.ShortKey ?? $"#{l.TargetTask.Number}",
+                l.TargetTask.Title,
+                l.TargetTask.State!.Category,
+                l.LinkType))
+            .ToListAsync(ct);
+
+        var activities = await db.TaskActivities
+            .AsNoTracking()
+            .Where(a => a.TaskId == task.Id)
+            .OrderByDescending(a => a.CreatedAt)
+            .Take(50)
+            .Select(a => new TaskActivityResponse(
+                a.Id,
+                a.ActorPrincipalId,
+                a.ActorPrincipal!.DisplayName,
+                a.ActorPrincipal.UserProfile != null ? a.ActorPrincipal.UserProfile.Kind : (PrincipalKind?)null,
+                a.Action,
+                a.Field,
+                a.OldValue,
+                a.NewValue,
+                a.DetailMd,
+                a.IsAgentSummary,
+                a.CreatedAt))
+            .ToListAsync(ct);
+
+        var cycleIds = await db.CycleTasks
+            .AsNoTracking()
+            .Where(ctItem => ctItem.TaskId == task.Id)
+            .Select(ctItem => ctItem.CycleId)
+            .ToListAsync(ct);
+
+        var mountedProjectIds = await db.ProjectTasks
+            .AsNoTracking()
+            .Where(pt => pt.TaskId == task.Id)
+            .Select(pt => pt.ProjectId)
+            .ToListAsync(ct);
+
+        // 与 List 投影保持一致：统计尚未关闭的源任务指向本任务的 Blocks 依赖
+        var unresolvedBlockers = links.Count(l =>
+            l.TargetTaskId == task.Id &&
+            l.LinkType == TaskLinkType.Blocks &&
+            l.SourceCategory != StateCategory.Closed);
+        var stateCategory = task.State?.Category;
+
+        return new TaskDetailResponse(
+            task.Id,
+            task.Number,
+            task.ShortKey ?? $"#{task.Number}",
+            task.ProjectId,
+            task.Project?.Name,
+            task.Project?.KeyPrefix,
+            task.Project?.IsImplicit ?? false,
+            task.NamespaceProjectId,
+            task.SeqNum,
+            task.ShortKey,
+            aliases,
+            task.ParentTaskId,
+            task.StateId,
+            task.State?.Name,
+            stateCategory,
+            task.State?.Color,
+            task.Resolution,
+            task.Title,
+            task.DescriptionMd,
+            task.Emoji,
+            task.Priority,
+            task.SortOrder,
+            task.AssigneePrincipalId,
+            task.AssigneePrincipal?.DisplayName,
+            task.AssigneePrincipal?.UserProfile?.Kind,
+            task.CreatorPrincipalId,
+            children.Count,
+            children.Count(c => c.StateCategory == StateCategory.Closed),
+            unresolvedBlockers,
+            stateCategory.HasValue && stateCategory.Value != StateCategory.Closed && unresolvedBlockers == 0,
+            cycleIds,
+            mountedProjectIds,
+            children,
+            links,
+            activities,
+            task.CreatedAt,
+            task.UpdatedAt,
+            task.ClosedAt);
     }
 }
