@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
+using Noa.Atlas.Modules.Issues.Features.Common;
 
 namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 
@@ -74,11 +75,9 @@ public sealed class NoaAuthenticationHandler(
         if (!Response.HasStarted)
         {
             Response.ContentType = "application/json; charset=utf-8";
-            await Response.WriteAsJsonAsync(new
-            {
-                code = "unauthorized",
-                error = "未认证或登录状态已过期，请重新登录。"
-            }, Context.RequestAborted);
+            await Response.WriteAsJsonAsync(
+                new ApiErrorResponse("unauthorized", "未认证或登录状态已过期，请重新登录。"),
+                Context.RequestAborted);
         }
     }
 
@@ -88,11 +87,9 @@ public sealed class NoaAuthenticationHandler(
         if (!Response.HasStarted)
         {
             Response.ContentType = "application/json; charset=utf-8";
-            await Response.WriteAsJsonAsync(new
-            {
-                code = "forbidden",
-                error = "权限不足，无法执行该操作。"
-            }, Context.RequestAborted);
+            await Response.WriteAsJsonAsync(
+                new ApiErrorResponse("forbidden", "权限不足，无法执行该操作。"),
+                Context.RequestAborted);
         }
     }
 

@@ -412,6 +412,29 @@ type LogoutRequest struct {
 	RefreshToken *string `json:"refreshToken"`
 }
 
+// McpToolInputSchema defines model for McpToolInputSchema.
+type McpToolInputSchema struct {
+	Properties *map[string]McpToolPropertySchema `json:"properties"`
+	Required   *[]string                         `json:"required"`
+	Type       string                            `json:"type"`
+}
+
+// McpToolPropertySchema defines model for McpToolPropertySchema.
+type McpToolPropertySchema struct {
+	Description *string                      `json:"description"`
+	Enum        *[]string                    `json:"enum"`
+	Items       *McpToolPropertySchema_Items `json:"items,omitempty"`
+	Type        string                       `json:"type"`
+}
+
+// McpToolPropertySchemaItems0 defines model for McpToolPropertySchema.Items.0.
+type McpToolPropertySchemaItems0 = any
+
+// McpToolPropertySchema_Items defines model for McpToolPropertySchema.Items.
+type McpToolPropertySchema_Items struct {
+	union json.RawMessage
+}
+
 // PrincipalContext defines model for PrincipalContext.
 type PrincipalContext struct {
 	AuthMethod              string             `json:"authMethod"`
@@ -1016,6 +1039,68 @@ func (t CreateTaskRequest_InitialCategory) MarshalJSON() ([]byte, error) {
 }
 
 func (t *CreateTaskRequest_InitialCategory) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsMcpToolPropertySchemaItems0 returns the union data inside the McpToolPropertySchema_Items as a McpToolPropertySchemaItems0
+func (t McpToolPropertySchema_Items) AsMcpToolPropertySchemaItems0() (McpToolPropertySchemaItems0, error) {
+	var body McpToolPropertySchemaItems0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromMcpToolPropertySchemaItems0 overwrites any union data inside the McpToolPropertySchema_Items as the provided McpToolPropertySchemaItems0
+func (t *McpToolPropertySchema_Items) FromMcpToolPropertySchemaItems0(v McpToolPropertySchemaItems0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeMcpToolPropertySchemaItems0 performs a merge with any union data inside the McpToolPropertySchema_Items, using the provided McpToolPropertySchemaItems0
+func (t *McpToolPropertySchema_Items) MergeMcpToolPropertySchemaItems0(v McpToolPropertySchemaItems0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsMcpToolInputSchema returns the union data inside the McpToolPropertySchema_Items as a McpToolInputSchema
+func (t McpToolPropertySchema_Items) AsMcpToolInputSchema() (McpToolInputSchema, error) {
+	var body McpToolInputSchema
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromMcpToolInputSchema overwrites any union data inside the McpToolPropertySchema_Items as the provided McpToolInputSchema
+func (t *McpToolPropertySchema_Items) FromMcpToolInputSchema(v McpToolInputSchema) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeMcpToolInputSchema performs a merge with any union data inside the McpToolPropertySchema_Items, using the provided McpToolInputSchema
+func (t *McpToolPropertySchema_Items) MergeMcpToolInputSchema(v McpToolInputSchema) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t McpToolPropertySchema_Items) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *McpToolPropertySchema_Items) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }

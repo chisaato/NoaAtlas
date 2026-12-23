@@ -1,10 +1,14 @@
 using System.Data;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
+using Noa.Atlas.Modules.Issues.Features.Common;
 
 namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 
@@ -31,10 +35,53 @@ public sealed class OidcController(
         string? Email,
         string? InviteCode);
 
+    public sealed record OidcLinkStartResponse(string AuthorizeUrl);
+
+    public sealed record OidcExchangeResponse(
+        string Outcome,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProviderKey = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReturnUrl = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AccessToken = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? AccessExpiresAt = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RefreshToken = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? RefreshExpiresAt = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AuthSessionController.AuthUserDto? User = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Ticket = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProviderDisplayName = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Issuer = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Subject = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Email = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DisplayName = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AvatarUrl = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CanCreateUser = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CreateUserBlockedReason = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? RequireInvite = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? ExpiresAt = null);
+
+    public sealed record ExternalIdentityItemDto(
+        Guid Id,
+        string ProviderKey,
+        string Issuer,
+        string Subject,
+        string? Email,
+        string? DisplayName,
+        string? AvatarUrl,
+        DateTimeOffset LinkedAt,
+        DateTimeOffset? LastLoginAt,
+        bool CanUnlink);
+
+    public sealed record ExternalIdentityListResponse(
+        bool HasPassword,
+        IReadOnlyList<ExternalIdentityItemDto> Identities);
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     [AllowAnonymous]
     [HttpGet("oidc/{provider}/login")]
+    [EndpointName("startOidcLogin")]
+    [ProducesResponseType(StatusCodes.Status302Found)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> LoginStart(
         string provider,
         [FromQuery] string? returnUrl,
@@ -43,7 +90,7 @@ public sealed class OidcController(
         var config = oidcClient.FindEnabledProvider(provider);
         if (config is null)
         {
-            return NotFound(new { code = "oidc_provider_not_found", error = "未找到或未启用该 OIDC 提供方。" });
+            return NotFound(new ApiErrorResponse("oidc_provider_not_found", "未找到或未启用该 OIDC 提供方。"));
         }
 
         var resolvedReturnUrl = string.IsNullOrWhiteSpace(returnUrl)
@@ -52,7 +99,7 @@ public sealed class OidcController(
 
         if (!oidcClient.IsAllowedReturnUrl(resolvedReturnUrl))
         {
-            return BadRequest(new { code = "invalid_return_url", error = "不支持的回跳地址。" });
+            return BadRequest(new ApiErrorResponse("invalid_return_url", "不支持的回跳地址。"));
         }
 
         var authorizeUrl = await CreateStateAndAuthorizeUrlAsync(
@@ -66,7 +113,12 @@ public sealed class OidcController(
     }
 
     [HttpPost("oidc/{provider}/link/start")]
-    public async Task<IActionResult> LinkStart(
+    [EndpointName("startOidcLink")]
+    [ProducesResponseType<OidcLinkStartResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<OidcLinkStartResponse>> LinkStart(
         string provider,
         [FromBody] LinkStartRequest? req,
         CancellationToken ct)
@@ -74,7 +126,7 @@ public sealed class OidcController(
         var config = oidcClient.FindEnabledProvider(provider);
         if (config is null)
         {
-            return NotFound(new { code = "oidc_provider_not_found", error = "未找到或未启用该 OIDC 提供方。" });
+            return NotFound(new ApiErrorResponse("oidc_provider_not_found", "未找到或未启用该 OIDC 提供方。"));
         }
 
         var resolvedReturnUrl = string.IsNullOrWhiteSpace(req?.ReturnUrl)
@@ -83,7 +135,7 @@ public sealed class OidcController(
 
         if (!oidcClient.IsAllowedReturnUrl(resolvedReturnUrl))
         {
-            return BadRequest(new { code = "invalid_return_url", error = "不支持的回跳地址。" });
+            return BadRequest(new ApiErrorResponse("invalid_return_url", "不支持的回跳地址。"));
         }
 
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -94,11 +146,13 @@ public sealed class OidcController(
             resolvedReturnUrl,
             ct);
 
-        return Ok(new { authorizeUrl });
+        return Ok(new OidcLinkStartResponse(authorizeUrl));
     }
 
     [AllowAnonymous]
     [HttpGet("oidc/{provider}/callback")]
+    [EndpointName("oidcCallback")]
+    [ProducesResponseType(StatusCodes.Status302Found)]
     public async Task<IActionResult> Callback(
         string provider,
         [FromQuery] string? code,
@@ -289,11 +343,16 @@ public sealed class OidcController(
 
     [AllowAnonymous]
     [HttpPost("oidc/exchange")]
-    public async Task<IActionResult> Exchange([FromBody] ExchangeRequest req, CancellationToken ct)
+    [EndpointName("exchangeOidcCode")]
+    [ProducesResponseType<OidcExchangeResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<OidcExchangeResponse>> Exchange([FromBody] ExchangeRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Code))
         {
-            return BadRequest(new { code = "missing_exchange_code", error = "缺少交换码。" });
+            return BadRequest(new ApiErrorResponse("missing_exchange_code", "缺少交换码。"));
         }
 
         var now = timeProvider.GetUtcNow();
@@ -306,7 +365,7 @@ public sealed class OidcController(
 
         if (exchange is null || exchange.ConsumedAt.HasValue || now >= exchange.ExpiresAt)
         {
-            return Unauthorized(new { code = "exchange_code_invalid", error = "交换码无效或已过期，请重新发起登录。" });
+            return Unauthorized(new ApiErrorResponse("exchange_code_invalid", "交换码无效或已过期，请重新发起登录。"));
         }
 
         exchange.ConsumedAt = now;
@@ -315,12 +374,10 @@ public sealed class OidcController(
         if (string.Equals(exchange.OutcomeType, "Linked", StringComparison.Ordinal))
         {
             await tx.CommitAsync(ct);
-            return Ok(new
-            {
-                outcome = "linked",
-                providerKey = exchange.ProviderKey,
-                returnUrl = exchange.ReturnUrl
-            });
+            return Ok(new OidcExchangeResponse(
+                Outcome: "linked",
+                ProviderKey: exchange.ProviderKey,
+                ReturnUrl: exchange.ReturnUrl));
         }
 
         if (string.Equals(exchange.OutcomeType, "Session", StringComparison.Ordinal))
@@ -332,7 +389,7 @@ public sealed class OidcController(
             if (principal?.UserProfile is null || principal.UserProfile.IsDisabled)
             {
                 await tx.CommitAsync(ct);
-                return StatusCode(403, new { code = "user_disabled", error = "该账号已被停用或不存在。" });
+                return StatusCode(StatusCodes.Status403Forbidden, new ApiErrorResponse("user_disabled", "该账号已被停用或不存在。"));
             }
 
             var refresh = await refreshTokenService.IssueFamilyAsync(
@@ -343,15 +400,13 @@ public sealed class OidcController(
             var access = jwtTokenService.Issue(principal, principal.UserProfile, refresh.FamilyId);
 
             await tx.CommitAsync(ct);
-            return Ok(new
-            {
-                outcome = "session",
-                accessToken = access.Token,
-                accessExpiresAt = access.ExpiresAt,
-                refreshToken = refresh.Token,
-                refreshExpiresAt = refresh.ExpiresAt,
-                user = AuthSessionController.ToUserDto(principal, principal.UserProfile)
-            });
+            return Ok(new OidcExchangeResponse(
+                Outcome: "session",
+                AccessToken: access.Token,
+                AccessExpiresAt: access.ExpiresAt,
+                RefreshToken: refresh.Token,
+                RefreshExpiresAt: refresh.ExpiresAt,
+                User: AuthSessionController.ToUserDto(principal, principal.UserProfile)));
         }
 
         // PendingLink：在此刻生成一次性明文票据并落盘哈希，确保 URL 从未携带票据
@@ -361,7 +416,7 @@ public sealed class OidcController(
         if (ticketEntity is null || ticketEntity.ConsumedAt.HasValue || now >= ticketEntity.ExpiresAt)
         {
             await tx.CommitAsync(ct);
-            return Unauthorized(new { code = "pending_link_expired", error = "绑定票据已过期，请重新通过 OIDC 登录。" });
+            return Unauthorized(new ApiErrorResponse("pending_link_expired", "绑定票据已过期，请重新通过 OIDC 登录。"));
         }
 
         var plainTicket = $"plt_{RefreshTokenService.GenerateOpaqueToken()}";
@@ -374,31 +429,35 @@ public sealed class OidcController(
         var policy = InstanceSettingsService.EvaluateOidcCreatePolicy(snapshot, ticketEntity.ProviderKey, groups);
         var providerCfg = oidcClient.FindEnabledProvider(ticketEntity.ProviderKey);
 
-        return Ok(new
-        {
-            outcome = "pending_link",
-            ticket = plainTicket,
-            providerKey = ticketEntity.ProviderKey,
-            providerDisplayName = providerCfg?.DisplayName ?? ticketEntity.ProviderKey,
-            issuer = ticketEntity.Issuer,
-            subject = ticketEntity.Subject,
-            email = ticketEntity.Email,
-            displayName = ticketEntity.DisplayName,
-            avatarUrl = ticketEntity.AvatarUrl,
-            canCreateUser = policy.CanCreateUser,
-            createUserBlockedReason = policy.BlockedReason,
-            requireInvite = policy.RequireInvite,
-            expiresAt = ticketEntity.ExpiresAt
-        });
+        return Ok(new OidcExchangeResponse(
+            Outcome: "pending_link",
+            ProviderKey: ticketEntity.ProviderKey,
+            Ticket: plainTicket,
+            ProviderDisplayName: providerCfg?.DisplayName ?? ticketEntity.ProviderKey,
+            Issuer: ticketEntity.Issuer,
+            Subject: ticketEntity.Subject,
+            Email: ticketEntity.Email,
+            DisplayName: ticketEntity.DisplayName,
+            AvatarUrl: ticketEntity.AvatarUrl,
+            CanCreateUser: policy.CanCreateUser,
+            CreateUserBlockedReason: policy.BlockedReason,
+            RequireInvite: policy.RequireInvite,
+            ExpiresAt: ticketEntity.ExpiresAt));
     }
 
     [AllowAnonymous]
     [HttpPost("oidc/link-existing")]
-    public async Task<IActionResult> LinkExisting([FromBody] LinkExistingRequest req, CancellationToken ct)
+    [EndpointName("linkExistingAccountWithOidc")]
+    [ProducesResponseType<AuthSessionController.AuthSessionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AuthSessionController.AuthSessionResponse>> LinkExisting([FromBody] LinkExistingRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Ticket) || string.IsNullOrWhiteSpace(req.Login) || string.IsNullOrEmpty(req.Password))
         {
-            return BadRequest(new { code = "invalid_request", error = "票据、本地账号与密码均不能为空。" });
+            return BadRequest(new ApiErrorResponse("invalid_request", "票据、本地账号与密码均不能为空。"));
         }
 
         var now = timeProvider.GetUtcNow();
@@ -411,7 +470,7 @@ public sealed class OidcController(
 
         if (ticket is null || ticket.ConsumedAt.HasValue || now >= ticket.ExpiresAt)
         {
-            return Unauthorized(new { code = "pending_link_invalid", error = "绑定票据无效或已过期。" });
+            return Unauthorized(new ApiErrorResponse("pending_link_invalid", "绑定票据无效或已过期。"));
         }
 
         var login = req.Login.Trim().ToLowerInvariant();
@@ -422,19 +481,19 @@ public sealed class OidcController(
         // 密码错误时不消费票据，允许用户纠正输入后重试
         if (user?.Principal is null || string.IsNullOrWhiteSpace(user.PasswordHash) || !passwordService.Verify(user, req.Password))
         {
-            return Unauthorized(new { code = "invalid_credentials", error = "本地账号或密码错误。" });
+            return Unauthorized(new ApiErrorResponse("invalid_credentials", "本地账号或密码错误。"));
         }
 
         if (user.IsDisabled)
         {
-            return StatusCode(403, new { code = "user_disabled", error = "目标本地账号已停用。" });
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiErrorResponse("user_disabled", "目标本地账号已停用。"));
         }
 
         var alreadyBound = await db.ExternalIdentities
             .AnyAsync(x => x.Issuer == ticket.Issuer && x.Subject == ticket.Subject, ct);
         if (alreadyBound)
         {
-            return Conflict(new { code = "identity_already_linked", error = "该外部身份已绑定其他账号。" });
+            return Conflict(new ApiErrorResponse("identity_already_linked", "该外部身份已绑定其他账号。"));
         }
 
         db.ExternalIdentities.Add(new ExternalIdentity
@@ -472,11 +531,17 @@ public sealed class OidcController(
 
     [AllowAnonymous]
     [HttpPost("oidc/create-user")]
-    public async Task<IActionResult> CreateUserFromOidc([FromBody] CreateUserFromOidcRequest req, CancellationToken ct)
+    [EndpointName("createUserFromOidc")]
+    [ProducesResponseType<AuthSessionController.AuthSessionResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AuthSessionController.AuthSessionResponse>> CreateUserFromOidc([FromBody] CreateUserFromOidcRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Ticket) || string.IsNullOrWhiteSpace(req.Username))
         {
-            return BadRequest(new { code = "invalid_request", error = "绑定票据和用户名不能为空。" });
+            return BadRequest(new ApiErrorResponse("invalid_request", "绑定票据和用户名不能为空。"));
         }
 
         var now = timeProvider.GetUtcNow();
@@ -489,7 +554,7 @@ public sealed class OidcController(
 
         if (ticket is null || ticket.ConsumedAt.HasValue || now >= ticket.ExpiresAt)
         {
-            return Unauthorized(new { code = "pending_link_invalid", error = "绑定票据无效或已过期。" });
+            return Unauthorized(new ApiErrorResponse("pending_link_invalid", "绑定票据无效或已过期。"));
         }
 
         var groups = ParseGroups(ticket.GroupsJson);
@@ -501,7 +566,9 @@ public sealed class OidcController(
             var code = policy.BlockedReason?.Contains("用户组") == true
                 ? "oidc_group_not_allowed"
                 : "oidc_user_creation_disabled";
-            return StatusCode(403, new { code, error = policy.BlockedReason });
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new ApiErrorResponse(code, policy.BlockedReason ?? "当前实例不允许通过该 OIDC 提供方创建新账号。"));
         }
 
         if (policy.RequireInvite)
@@ -509,26 +576,28 @@ public sealed class OidcController(
             var inviteResult = await settingsService.TryConsumeInviteCodeAsync(req.InviteCode, ct);
             if (!inviteResult.Succeeded)
             {
-                return StatusCode(403, new { code = "invite_code_invalid", error = inviteResult.ErrorMessage });
+                return StatusCode(
+                    StatusCodes.Status403Forbidden,
+                    new ApiErrorResponse("invite_code_invalid", inviteResult.ErrorMessage ?? "邀请码无效。"));
             }
         }
 
         if (await db.ExternalIdentities.AnyAsync(x => x.Issuer == ticket.Issuer && x.Subject == ticket.Subject, ct))
         {
-            return Conflict(new { code = "identity_already_linked", error = "该外部身份已绑定其他账号。" });
+            return Conflict(new ApiErrorResponse("identity_already_linked", "该外部身份已绑定其他账号。"));
         }
 
         var username = UserProvisioningService.NormalizeUsername(req.Username);
         if (await db.Users.AnyAsync(u => u.Username == username, ct))
         {
-            return Conflict(new { code = "username_taken", error = $"用户名 '{username}' 已被使用。" });
+            return Conflict(new ApiErrorResponse("username_taken", $"用户名 '{username}' 已被使用。"));
         }
 
         // 留空（"" 或 null）时直接保存为 null，不悄悄回退到 ticket.Email
         var email = UserProvisioningService.NormalizeEmail(req.Email);
         if (email is not null && await db.Users.AnyAsync(u => u.Email == email, ct))
         {
-            return Conflict(new { code = "email_taken", error = $"邮箱 '{email}' 已被使用。" });
+            return Conflict(new ApiErrorResponse("email_taken", $"邮箱 '{email}' 已被使用。"));
         }
 
         var displayName = string.IsNullOrWhiteSpace(req.DisplayName)
@@ -569,7 +638,7 @@ public sealed class OidcController(
         var access = jwtTokenService.Issue(principal, principal.UserProfile!, refresh.FamilyId);
 
         await tx.CommitAsync(ct);
-        return StatusCode(201, new AuthSessionController.AuthSessionResponse(
+        return StatusCode(StatusCodes.Status201Created, new AuthSessionController.AuthSessionResponse(
             access.Token,
             access.ExpiresAt,
             refresh.Token,
@@ -578,7 +647,10 @@ public sealed class OidcController(
     }
 
     [HttpGet("identities")]
-    public async Task<IActionResult> ListIdentities(CancellationToken ct)
+    [EndpointName("listExternalIdentities")]
+    [ProducesResponseType<ExternalIdentityListResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<ExternalIdentityListResponse>> ListIdentities(CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var identities = await db.ExternalIdentities
@@ -588,28 +660,29 @@ public sealed class OidcController(
             .ToListAsync(ct);
 
         var canUnlink = current.HasPassword || identities.Count > 1;
-        var items = identities.Select(x => new
-        {
-            id = x.Id,
-            providerKey = x.ProviderKey,
-            issuer = x.Issuer,
-            subject = x.Subject,
-            email = x.Email,
-            displayName = x.DisplayName,
-            avatarUrl = x.AvatarUrl,
-            linkedAt = x.LinkedAt,
-            lastLoginAt = x.LastLoginAt,
-            canUnlink
-        });
+        var items = identities
+            .Select(x => new ExternalIdentityItemDto(
+                x.Id,
+                x.ProviderKey,
+                x.Issuer,
+                x.Subject,
+                x.Email,
+                x.DisplayName,
+                x.AvatarUrl,
+                x.LinkedAt,
+                x.LastLoginAt,
+                canUnlink))
+            .ToArray();
 
-        return Ok(new
-        {
-            hasPassword = current.HasPassword,
-            identities = items
-        });
+        return Ok(new ExternalIdentityListResponse(current.HasPassword, items));
     }
 
     [HttpDelete("identities/{id:guid}")]
+    [EndpointName("unlinkExternalIdentity")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> UnlinkIdentity(Guid id, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -621,7 +694,7 @@ public sealed class OidcController(
             .FirstOrDefaultAsync(ct);
         if (user is null)
         {
-            return NotFound(new { code = "user_not_found", error = "未找到当前用户。" });
+            return NotFound(new ApiErrorResponse("user_not_found", "未找到当前用户。"));
         }
 
         var identities = await db.ExternalIdentities
@@ -631,17 +704,15 @@ public sealed class OidcController(
         var target = identities.FirstOrDefault(x => x.Id == id);
         if (target is null)
         {
-            return NotFound(new { code = "identity_not_found", error = "未找到对应外部身份绑定。" });
+            return NotFound(new ApiErrorResponse("identity_not_found", "未找到对应外部身份绑定。"));
         }
 
         if (string.IsNullOrWhiteSpace(user.PasswordHash) && identities.Count <= 1)
         {
             await tx.RollbackAsync(ct);
-            return Conflict(new
-            {
-                code = "cannot_unlink_last_identity",
-                error = "当前账号未设置本地密码，不能解绑最后一个外部身份，请先设置本地密码。"
-            });
+            return Conflict(new ApiErrorResponse(
+                "cannot_unlink_last_identity",
+                "当前账号未设置本地密码，不能解绑最后一个外部身份，请先设置本地密码。"));
         }
 
         db.ExternalIdentities.Remove(target);
