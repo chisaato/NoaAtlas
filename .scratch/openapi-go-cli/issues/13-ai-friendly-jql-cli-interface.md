@@ -4,12 +4,12 @@
 
 **Blocked by:** 04, 09
 
-**Status:** in-progress
+**Status:** done
 
 ## 设计约束
 
 - **`atlas jql schema [-o md|json]`**：
-  - 结构化输出与后端 `JqlCompiler.cs` 完全对齐的 JQL 能力清单：支持的字段（`project`、`key`、`number`、`title`、`text`、`status`、`category`、`resolution`、`priority`、`assignee`、`creator`、`cycle`、`parent`、`isImplicit`、`created`、`updated`、`closed`）、运算符（`=`、`!=`、`~`、`!~`、`>`、`>=`、`<`、`<=`、`IN`、`NOT IN`、`IS EMPTY`、`IS NOT EMPTY`、`AND`、`OR`、`NOT`）、AI 扩展函数（`isReady()`、`inSubtree(...)`、`linkedIssues(...)`、`currentUser()`、`membersOf(...)`）与典型 AI 查询示例。
+  - 结构化输出与后端 `JqlCompiler.cs` 完全对齐的 JQL 能力清单：支持的字段（`project`、`key`、`number`、`title`、`text`、`status`、`category`、`resolution`、`priority`、`assignee`、`creator`、`cycle`、`parent`、`isImplicit`、`created`、`updated`、`closed`）、运算符（`=`、`!=`、`~`、`>`、`>=`、`<`、`<=`、`IN`、`NOT IN`、`IS EMPTY`、`IS NOT EMPTY`、`AND`、`OR`、`NOT`，显式注明不支持 `!~` 而用 `NOT (field ~ "...")`）、AI 扩展函数（`isReady()`、`inSubtree(...)`、`linkedIssues(...)`、`currentUser()`、`membersOf(...)`）与典型 AI 查询示例。
   - 纯本地离线即可执行（无需网络或登录），方便 AI Agent 零延迟、零幻觉自发现。
 - **`atlas jql validate "<JQL>" [-o table|json]`**：
   - 调用 `oapi-codegen` 已生成的 `ValidateJql`（`POST /api/jql/validate`）；
@@ -22,8 +22,10 @@
 
 ## 验收清单
 
-- [ ] 实现 `atlas jql schema [-o md|json]`，字段/运算符/函数与 `JqlCompiler.cs` 100% 一致。
-- [ ] 实现 `atlas jql validate "<JQL>" [-o table|json]`（复用 `ValidateJql`），语法错误返回非零退出码并附带行列号。
-- [ ] 实现 `atlas query "<JQL>"` 并为 `query` 与 `get tasks` 补齐 `--limit` 与 `--fields` 字段投影。
-- [ ] 补齐 `cli/internal/cli/jql_test.go` 单元测试（覆盖 `schema`、`validate` 成功/失败、`query`、`--limit`、`--fields` 投影与非法字段报错）。
-- [ ] 更新 `cli/README.md` 简要说明 AI/JQL 用法；全仓 `just check` 通过。
+- [x] 实现 `atlas jql schema [-o md|json]`，字段/运算符/函数与 `JqlCompiler.cs` 100% 一致。
+- [x] 实现 `atlas jql validate "<JQL>" [-o table|json]`（复用 `ValidateJql`），语法错误返回非零退出码并附带行列号。
+- [x] 实现 `atlas query "<JQL>"` 并为 `query` 与 `get tasks` 补齐 `--limit` 与 `--fields` 字段投影。
+- [x] 补齐 `cli/internal/cli/jql_test.go` 单元测试（覆盖 `schema`、`validate` 成功/失败、`query`、`--limit`、`--fields` 投影与非法字段报错）。
+- [x] 更新 `cli/README.md` 简要说明 AI/JQL 用法；全仓 `just check` 通过。
+
+> **完成记录**：commit `7af02a1`（合并 `5ffb991`）。新增 `cli/internal/cli/jql.go`、`jql_test.go`、`AtlasClient.ValidateJql`，扩展 `get.go` `--limit`/`--fields` 与 `completion.go` 补全，`go test -race ./...` 全部通过。

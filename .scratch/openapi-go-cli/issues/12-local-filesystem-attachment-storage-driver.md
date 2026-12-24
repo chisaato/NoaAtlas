@@ -4,7 +4,7 @@
 
 **Blocked by:** 11
 
-**Status:** in-progress
+**Status:** done
 
 ## 设计约束
 
@@ -21,8 +21,10 @@
 
 ## 验收清单
 
-- [ ] 新增 `LocalObjectStorageService` 并按 `Storage:Provider` 在 `Startup.cs` 注册对应 `IObjectStorageService` 实现。
-- [ ] 补齐向后兼容逻辑（`Provider` 留空且 S3 完整 → S3；留空且 S3 未配 → None；显式 `Local` → Local）。
-- [ ] 实现严格路径穿越防护与临时文件原子落盘。
-- [ ] 新增后端集成测试覆盖 `Local` 驱动完整上传/下载/`ETag` 304/ACL/删除，以及路径穿越拦截单测；不破坏既有 `S3` 测试。
-- [ ] 全仓 `just check` 通过，0 警告。
+- [x] 新增 `LocalObjectStorageService` 并按 `Storage:Provider` 在 `Startup.cs` 注册对应 `IObjectStorageService` 实现。
+- [x] 补齐向后兼容逻辑（`Provider` 留空且 S3 完整 → S3；留空且 S3 未配 → None；显式 `Local` → Local）。
+- [x] 实现严格路径穿越防护与临时文件原子落盘。
+- [x] 新增后端集成测试覆盖 `Local` 驱动完整上传/下载/`ETag` 304/ACL/删除，以及路径穿越拦截单测；不破坏既有 `S3` 测试。
+- [x] 全仓 `just check` 通过，0 警告。
+
+> **完成记录**：commit `75d2c18`（合并 `2756790`）。新增 `LocalObjectStorageService.cs`、`DisabledObjectStorageService.cs` 与 `StorageOptions.ResolveProvider()`；后端测试 37/37 通过、`-warnaserror` 0 警告。
