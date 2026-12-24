@@ -73,6 +73,8 @@ func NewRootCmd() *cobra.Command {
 	rootCmd.AddCommand(newCommentCmd(&profileFlag))
 	rootCmd.AddCommand(newPatchCmd(&profileFlag))
 	rootCmd.AddCommand(newUploadCmd(&profileFlag))
+	rootCmd.AddCommand(newJqlCmd(&profileFlag))
+	rootCmd.AddCommand(newQueryCmd(&profileFlag))
 	rootCmd.AddCommand(newCompletionCmd(&profileFlag))
 
 	registerCompletions(rootCmd, &profileFlag)

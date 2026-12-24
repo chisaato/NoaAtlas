@@ -161,10 +161,43 @@ func registerCompletions(rootCmd *cobra.Command, profileFlag *string) {
 		return completion.FormatCandidates(entries), cobra.ShellCompDirectiveNoFileComp
 	}
 
+	completeTaskFields := func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		prefix := ""
+		current := toComplete
+		used := make(map[string]struct{})
+		if idx := strings.LastIndex(toComplete, ","); idx >= 0 {
+			prefix = toComplete[:idx+1]
+			current = toComplete[idx+1:]
+			for _, part := range strings.Split(toComplete[:idx], ",") {
+				if name := strings.ToLower(strings.TrimSpace(part)); name != "" {
+					used[name] = struct{}{}
+				}
+			}
+		}
+		needle := strings.ToLower(strings.TrimSpace(current))
+		candidates := make([]string, 0, len(taskFieldSpecs))
+		for _, spec := range taskFieldSpecs {
+			if _, ok := used[spec.name]; ok {
+				continue
+			}
+			if needle != "" && !strings.HasPrefix(spec.name, needle) {
+				continue
+			}
+			candidates = append(candidates, fmt.Sprintf("%s%s\t%s", prefix, spec.name, spec.description))
+		}
+		return candidates, cobra.ShellCompDirectiveNoFileComp | cobra.ShellCompDirectiveNoSpace
+	}
+
 	if c, _, err := rootCmd.Find([]string{"get", "tasks"}); err == nil && c != nil {
 		c.ValidArgsFunction = completeTasks
 		_ = c.RegisterFlagCompletionFunc("project", completeProjects)
 		_ = c.RegisterFlagCompletionFunc("cycle", completeCycles)
+		_ = c.RegisterFlagCompletionFunc("fields", completeTaskFields)
+	}
+	if c, _, err := rootCmd.Find([]string{"query"}); err == nil && c != nil {
+		_ = c.RegisterFlagCompletionFunc("project", completeProjects)
+		_ = c.RegisterFlagCompletionFunc("cycle", completeCycles)
+		_ = c.RegisterFlagCompletionFunc("fields", completeTaskFields)
 	}
 	if c, _, err := rootCmd.Find([]string{"get", "views"}); err == nil && c != nil {
 		c.ValidArgsFunction = completeViews

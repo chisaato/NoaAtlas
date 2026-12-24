@@ -490,6 +490,65 @@ func (c *AtlasClient) LogoutSession(ctx context.Context, refreshToken string) er
 	return nil
 }
 
+// JqlValidationResult 统一封装 POST /api/jql/validate 的合法响应（200）与语法错误响应（400）。
+type JqlValidationResult struct {
+	Valid  bool     `json:"valid"`
+	Error  string   `json:"error,omitempty"`
+	Code   string   `json:"code,omitempty"`
+	Line   int32    `json:"line,omitempty"`
+	Column int32    `json:"column,omitempty"`
+	Fields []string `json:"fields,omitempty"`
+}
+
+// ValidateJql 调用后端 POST /api/jql/validate 校验 JQL 语法。
+// 200 返回 Valid=true；400 返回 Valid=false 及 Error/Line/Column；网络或 5xx 等异常返回 error。
+func (c *AtlasClient) ValidateJql(ctx context.Context, jql string) (*JqlValidationResult, error) {
+	q := jql
+	resp, err := c.raw.ValidateJqlWithResponse(ctx, ValidateJqlRequest{Jql: &q})
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode() == http.StatusOK {
+		if resp.JSON200 != nil {
+			return &JqlValidationResult{
+				Valid:  resp.JSON200.Valid,
+				Fields: resp.JSON200.Fields,
+			}, nil
+		}
+		return &JqlValidationResult{Valid: true}, nil
+	}
+	if resp.StatusCode() == http.StatusBadRequest {
+		if resp.JSON400 != nil {
+			return &JqlValidationResult{
+				Valid:  false,
+				Error:  resp.JSON400.Error,
+				Code:   resp.JSON400.Code,
+				Line:   resp.JSON400.Line,
+				Column: resp.JSON400.Column,
+				Fields: resp.JSON400.Fields,
+			}, nil
+		}
+		var parsed JqlValidationErrorResponse
+		if len(resp.Body) > 0 && json.Unmarshal(resp.Body, &parsed) == nil && parsed.Error != "" {
+			return &JqlValidationResult{
+				Valid:  false,
+				Error:  parsed.Error,
+				Code:   parsed.Code,
+				Line:   parsed.Line,
+				Column: parsed.Column,
+				Fields: parsed.Fields,
+			}, nil
+		}
+		apiErr := parseAPIError(resp.StatusCode(), resp.Body)
+		return &JqlValidationResult{
+			Valid: false,
+			Error: apiErr.Message,
+			Code:  apiErr.Code,
+		}, nil
+	}
+	return nil, parseAPIError(resp.StatusCode(), resp.Body)
+}
+
 func parseAPIError(statusCode int, body []byte) *APIError {
 	var parsed ApiErrorResponse
 	if len(body) > 0 && json.Unmarshal(body, &parsed) == nil && (parsed.Code != "" || parsed.Error != "") {
