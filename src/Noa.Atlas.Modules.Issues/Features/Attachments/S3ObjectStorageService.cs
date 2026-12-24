@@ -13,7 +13,7 @@ public sealed class S3ObjectStorageService(IOptions<StorageOptions> options) : I
     private AmazonS3Client? _client;
     private bool _disposed;
 
-    public bool IsConfigured => _options.IsConfigured;
+    public bool IsConfigured => _options.S3.IsConfigured;
 
     public async Task PutObjectAsync(
         string objectKey,
