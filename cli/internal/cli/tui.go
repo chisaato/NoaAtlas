@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"noa-atlas/cli/internal/api"
+	"noa-atlas/cli/internal/auth"
 	"noa-atlas/cli/internal/config"
 	"noa-atlas/cli/internal/media"
 	"noa-atlas/cli/internal/taskdoc"
@@ -70,19 +71,7 @@ func (b *apiTUIBackend) ApplyTaskDiff(ctx context.Context, task *api.TaskDetailR
 }
 
 func isInteractiveTerminal(in io.Reader, out io.Writer) bool {
-	return isCharDevice(in) && isCharDevice(out)
-}
-
-func isCharDevice(stream any) bool {
-	f, ok := stream.(*os.File)
-	if !ok || f == nil {
-		return false
-	}
-	info, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return (info.Mode() & os.ModeCharDevice) != 0
+	return auth.IsInteractiveTerminal(in, out)
 }
 
 // 可在单元测试中替换，避免测试启动真实全屏终端程序。
@@ -91,7 +80,7 @@ var runTUIProgram = func(profileFlag string, noImages bool) error {
 	if err != nil {
 		return err
 	}
-	client, err := resolveClient(profileFlag)
+	client, err := resolveClient(nil, profileFlag)
 	if err != nil {
 		return err
 	}

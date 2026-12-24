@@ -445,7 +445,7 @@ func newJqlValidateCmd(profileFlag *string) *cobra.Command {
 			}
 
 			jqlExpr := strings.TrimSpace(strings.Join(args, " "))
-			client, err := resolveClient(*profileFlag)
+			client, err := resolveClient(cmd, *profileFlag)
 			if err != nil {
 				return err
 			}

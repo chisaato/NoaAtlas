@@ -41,8 +41,9 @@ func notifyWrite(profile, resource string) {
 // NewRootCmd 构造 atlas CLI 根命令树。
 func NewRootCmd() *cobra.Command {
 	var (
-		profileFlag string
-		noImages    bool
+		profileFlag   string
+		workspaceFlag string
+		noImages      bool
 	)
 
 	rootCmd := &cobra.Command{
@@ -56,12 +57,14 @@ func NewRootCmd() *cobra.Command {
 		},
 	}
 	rootCmd.PersistentFlags().StringVar(&profileFlag, "profile", "", "CLI profile name (overrides ATLAS_PROFILE and current_profile)")
+	rootCmd.PersistentFlags().StringVar(&workspaceFlag, "workspace", "", "Workspace ID or slug (overrides ATLAS_WORKSPACE and default_workspace)")
 	rootCmd.PersistentFlags().BoolVar(&noImages, "no-images", false, "Disable inline Kitty terminal image rendering")
 
 	rootCmd.AddCommand(newVersionCmd())
 	rootCmd.AddCommand(newTuiCmd(&profileFlag, &noImages))
 	rootCmd.AddCommand(newAuthCmd(&profileFlag))
 	rootCmd.AddCommand(newProfileCmd(&profileFlag))
+	rootCmd.AddCommand(newWorkspaceCmd(&profileFlag))
 	rootCmd.AddCommand(newGetCmd(&profileFlag))
 	rootCmd.AddCommand(newDescribeCmd(&profileFlag))
 	rootCmd.AddCommand(newViewCmd(&profileFlag))
@@ -96,11 +99,21 @@ func newClientFromEffective(eff config.Effective, store auth.Store) (*api.AtlasC
 			EnvToken: eff.EnvToken,
 		}),
 	}
-	return api.NewAtlasClient(eff.APIURL, "", httpClient)
+	return api.NewAtlasClientWithWorkspace(eff.APIURL, "", eff.Workspace, httpClient)
 }
 
-func resolveClient(profileFlag string) (*api.AtlasClient, error) {
-	eff, err := config.ResolveEffective(profileFlag)
+func workspaceFlagFromCmd(cmd *cobra.Command) string {
+	if cmd == nil {
+		return ""
+	}
+	if v, err := cmd.Flags().GetString("workspace"); err == nil {
+		return v
+	}
+	return ""
+}
+
+func resolveClient(cmd *cobra.Command, profileFlag string) (*api.AtlasClient, error) {
+	eff, err := config.ResolveEffectiveWithWorkspace(profileFlag, workspaceFlagFromCmd(cmd))
 	if err != nil {
 		return nil, err
 	}

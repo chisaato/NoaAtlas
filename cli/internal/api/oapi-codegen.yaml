@@ -43,5 +43,13 @@ output-options:
     - logoutSession
     - listAttachments
     - deleteAttachment
+    - listWorkspaces
+    - createWorkspace
+    - getWorkspace
+    - updateWorkspace
+    - deleteWorkspace
+    - listWorkspaceMembers
+    - upsertWorkspaceMember
+    - removeWorkspaceMember
   prefer-skip-optional-pointer-with-omitzero: true
   skip-prune: false

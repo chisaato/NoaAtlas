@@ -79,3 +79,61 @@ func TestSaveLoadAndEnvOverrides(t *testing.T) {
 		t.Fatalf("expected flag override work, got %s", effFlag.ProfileName)
 	}
 }
+
+func TestWorkspaceResolutionPriority(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("ATLAS_PROFILE", "")
+	t.Setenv("ATLAS_API_URL", "")
+	t.Setenv("ATLAS_TOKEN", "")
+	t.Setenv("ATLAS_WORKSPACE", "")
+
+	dir, err := Dir()
+	if err != nil {
+		t.Fatalf("Dir() error: %v", err)
+	}
+
+	cfg := &Config{
+		CurrentProfile: "work",
+		Profiles: map[string]Profile{
+			"work": {
+				APIURL:           "https://work.api.test",
+				DefaultWorkspace: "ws-from-profile",
+			},
+		},
+	}
+	if err := Save(dir, cfg); err != nil {
+		t.Fatalf("Save() error: %v", err)
+	}
+
+	// 1. 仅配置 profile.DefaultWorkspace 时生效
+	effProfile, err := ResolveEffectiveWithWorkspace("", "")
+	if err != nil {
+		t.Fatalf("ResolveEffectiveWithWorkspace() error: %v", err)
+	}
+	if effProfile.Workspace != "ws-from-profile" {
+		t.Fatalf("expected profile default_workspace ws-from-profile, got %q", effProfile.Workspace)
+	}
+	if effProfile.Profile.DefaultWorkspace != "ws-from-profile" {
+		t.Fatalf("expected loaded profile DefaultWorkspace ws-from-profile, got %q", effProfile.Profile.DefaultWorkspace)
+	}
+
+	// 2. ATLAS_WORKSPACE 覆盖 profile.DefaultWorkspace
+	t.Setenv("ATLAS_WORKSPACE", "ws-from-env")
+	effEnv, err := ResolveEffectiveWithWorkspace("", "")
+	if err != nil {
+		t.Fatalf("ResolveEffectiveWithWorkspace() with env error: %v", err)
+	}
+	if effEnv.Workspace != "ws-from-env" {
+		t.Fatalf("expected env ATLAS_WORKSPACE ws-from-env, got %q", effEnv.Workspace)
+	}
+
+	// 3. --workspace flag 覆盖 ATLAS_WORKSPACE 与 profile.DefaultWorkspace
+	effFlag, err := ResolveEffectiveWithWorkspace("", "ws-from-flag")
+	if err != nil {
+		t.Fatalf("ResolveEffectiveWithWorkspace() with flag error: %v", err)
+	}
+	if effFlag.Workspace != "ws-from-flag" {
+		t.Fatalf("expected flag workspace ws-from-flag, got %q", effFlag.Workspace)
+	}
+}

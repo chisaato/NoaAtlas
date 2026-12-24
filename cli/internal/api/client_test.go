@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"noa-atlas/cli/internal/api"
@@ -153,5 +155,74 @@ func TestGetMe_MapsNonJsonErrorFallback(t *testing.T) {
 	}
 	if apiErr.StatusCode != http.StatusBadGateway {
 		t.Errorf("expected status 502, got %d", apiErr.StatusCode)
+	}
+}
+
+func TestNewAtlasClientWithWorkspace_InjectsWorkspaceHeaderOnGeneratedAndUploadRequests(t *testing.T) {
+	var gotGeneratedHeader string
+	var gotUploadHeader string
+	var gotEmptyHeader string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/projects":
+			if r.Header.Get("Authorization") == "Bearer no-ws-token" {
+				gotEmptyHeader = r.Header.Get(api.WorkspaceHeaderName)
+			} else {
+				gotGeneratedHeader = r.Header.Get(api.WorkspaceHeaderName)
+			}
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`[]`))
+		case "/api/attachments":
+			gotUploadHeader = r.Header.Get(api.WorkspaceHeaderName)
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{
+				"id": "01900000-0000-7000-8000-000000000900",
+				"fileName": "note.txt",
+				"contentType": "text/plain",
+				"sizeBytes": 5,
+				"url": "/api/attachments/01900000-0000-7000-8000-000000000900",
+				"createdAt": "2026-12-24T00:00:00Z"
+			}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	// 带 workspace 的客户端应在生成接口和 UploadAttachment 均注入 X-Workspace-Id
+	wsClient, err := api.NewAtlasClientWithWorkspace(srv.URL, "ws-token", "acme-eng", srv.Client())
+	if err != nil {
+		t.Fatalf("NewAtlasClientWithWorkspace failed: %v", err)
+	}
+	if _, err := wsClient.ListProjects(context.Background()); err != nil {
+		t.Fatalf("ListProjects failed: %v", err)
+	}
+	if gotGeneratedHeader != "acme-eng" {
+		t.Fatalf("expected X-Workspace-Id=acme-eng on generated request, got %q", gotGeneratedHeader)
+	}
+
+	tmpFile := filepath.Join(t.TempDir(), "note.txt")
+	if err := os.WriteFile(tmpFile, []byte("hello"), 0o600); err != nil {
+		t.Fatalf("write temp file: %v", err)
+	}
+	if _, err := wsClient.UploadAttachment(context.Background(), tmpFile, nil, nil); err != nil {
+		t.Fatalf("UploadAttachment failed: %v", err)
+	}
+	if gotUploadHeader != "acme-eng" {
+		t.Fatalf("expected X-Workspace-Id=acme-eng on UploadAttachment, got %q", gotUploadHeader)
+	}
+
+	// 不带 workspace 的客户端不应发送 X-Workspace-Id
+	plainClient, err := api.NewAtlasClient(srv.URL, "no-ws-token", srv.Client())
+	if err != nil {
+		t.Fatalf("NewAtlasClient failed: %v", err)
+	}
+	if _, err := plainClient.ListProjects(context.Background()); err != nil {
+		t.Fatalf("ListProjects (no workspace) failed: %v", err)
+	}
+	if gotEmptyHeader != "" {
+		t.Fatalf("expected empty X-Workspace-Id when workspace unset, got %q", gotEmptyHeader)
 	}
 }

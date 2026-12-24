@@ -2,6 +2,8 @@ package cli
 
 import (
 	"fmt"
+	"os"
+	"runtime"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -29,6 +31,7 @@ func newAuthLoginCmd(profileFlag *string) *cobra.Command {
 		frontendURL    string
 		token          string
 		noBrowser      bool
+		headless       bool
 		defaultProject string
 	)
 
@@ -82,11 +85,23 @@ func newAuthLoginCmd(profileFlag *string) *cobra.Command {
 					return fmt.Errorf("未指定前端地址，请使用 --frontend-url 指定 Web 前端地址")
 				}
 
+				useNoBrowser := noBrowser
+				useHeadless := headless
+				if !useNoBrowser && !useHeadless {
+					switch auth.DetectLoginEnvMode(cmd.InOrStdin(), cmd.OutOrStdout(), runtime.GOOS, os.Getenv) {
+					case auth.LoginEnvHeadless:
+						useHeadless = true
+					case auth.LoginEnvRemoteManual:
+						useNoBrowser = true
+					}
+				}
+
 				creds, err = auth.LoginPKCE(cmd.Context(), auth.PKCELoginOptions{
 					APIURL:      resolvedAPI,
 					FrontendURL: resolvedFrontend,
 					ClientName:  "atlas CLI",
-					NoBrowser:   noBrowser,
+					NoBrowser:   useNoBrowser,
+					Headless:    useHeadless,
 					In:          cmd.InOrStdin(),
 					Out:         cmd.OutOrStdout(),
 				})
@@ -100,6 +115,9 @@ func newAuthLoginCmd(profileFlag *string) *cobra.Command {
 			}
 
 			resolvedFrontend := strings.TrimRight(strings.TrimSpace(frontendURL), "/")
+			if resolvedFrontend == "" {
+				resolvedFrontend = eff.FrontendURL
+			}
 			if resolvedFrontend == "" {
 				resolvedFrontend = existing.FrontendURL
 			}
@@ -132,6 +150,7 @@ func newAuthLoginCmd(profileFlag *string) *cobra.Command {
 	cmd.Flags().StringVar(&frontendURL, "frontend-url", "", "NoaAtlas Web frontend base URL for browser PKCE login")
 	cmd.Flags().StringVar(&token, "token", "", "Authenticate using a Personal Access Token (PAT)")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "Print authorization URL and paste the one-time code manually")
+	cmd.Flags().BoolVar(&headless, "headless", false, "Print authorization URL without launching a browser and wait for local callback (or set ATLAS_HEADLESS=1)")
 	cmd.Flags().StringVar(&defaultProject, "default-project", "", "Default project key for this profile")
 	return cmd
 }
@@ -170,7 +189,7 @@ func newAuthStatusCmd(profileFlag *string) *cobra.Command {
 		Use:   "status",
 		Short: "Display authentication status for the active profile",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			eff, err := config.ResolveEffective(*profileFlag)
+			eff, err := config.ResolveEffectiveWithWorkspace(*profileFlag, workspaceFlagFromCmd(cmd))
 			if err != nil {
 				return err
 			}

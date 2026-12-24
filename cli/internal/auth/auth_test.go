@@ -386,3 +386,198 @@ func TestSessionTransport_IsBypassPathExactMatch(t *testing.T) {
 		t.Fatalf("expected Bearer header on /api/auth/cli/authorize/req-1, got %q", gotAuth["/api/auth/cli/authorize/req-1"])
 	}
 }
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func TestLoginPKCE_HeadlessModePrintsURLWithoutOpeningBrowser(t *testing.T) {
+	var mu sync.Mutex
+	var savedChallenge string
+	var savedState string
+	var savedRedirect string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/auth/cli/authorize":
+			var req api.CreateCliAuthRequestDto
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			mu.Lock()
+			savedChallenge = req.CodeChallenge
+			savedState = req.State
+			if req.RedirectUri != nil {
+				savedRedirect = *req.RedirectUri
+			}
+			mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(api.CliAuthRequestCreatedDto{
+				RequestId:  uuid.New(),
+				Mode:       "callback",
+				ClientName: "atlas CLI",
+				ExpiresAt:  time.Now().Add(10 * time.Minute),
+			})
+		case "/api/auth/cli/token":
+			var req api.CliTokenExchangeRequestDto
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			sum := sha256.Sum256([]byte(req.CodeVerifier))
+			gotChallenge := base64.RawURLEncoding.EncodeToString(sum[:])
+			mu.Lock()
+			expectedChallenge := savedChallenge
+			mu.Unlock()
+			if req.Code != "one-time-code" || gotChallenge != expectedChallenge {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(api.AuthSessionResponse{
+				AccessToken:      "at-headless",
+				AccessExpiresAt:  time.Now().Add(15 * time.Minute),
+				RefreshToken:     "rt-headless",
+				RefreshExpiresAt: time.Now().Add(30 * 24 * time.Hour),
+				User: api.AuthUserDto{
+					PrincipalId: uuid.New(),
+					Username:    "carol",
+					DisplayName: "Carol",
+					Kind:        api.Human,
+				},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	var out syncBuffer
+	var openCalled atomic.Bool
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	type result struct {
+		creds *Credentials
+		err   error
+	}
+	resCh := make(chan result, 1)
+	go func() {
+		creds, err := LoginPKCE(ctx, PKCELoginOptions{
+			APIURL:      srv.URL,
+			FrontendURL: "https://app.noa.test",
+			Headless:    true,
+			Out:         &out,
+			OpenURL: func(string) error {
+				openCalled.Store(true)
+				return errors.New("OpenURL should not be called in headless mode")
+			},
+		})
+		resCh <- result{creds: creds, err: err}
+	}()
+
+	deadline := time.Now().Add(3 * time.Second)
+	var authLine, redirectURL, stateVal string
+	for time.Now().Before(deadline) {
+		lines := strings.Split(out.String(), "\n")
+		for _, line := range lines {
+			if strings.HasPrefix(line, "https://app.noa.test/cli/authorize?request_id=") {
+				authLine = line
+				break
+			}
+		}
+		mu.Lock()
+		redirectURL = savedRedirect
+		stateVal = savedState
+		mu.Unlock()
+		if authLine != "" && redirectURL != "" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if authLine == "" {
+		t.Fatalf("expected standalone authorize URL line in output, got: %q", out.String())
+	}
+
+	resp, err := http.Get(redirectURL + "?code=one-time-code&state=" + stateVal)
+	if err != nil {
+		t.Fatalf("simulated callback failed: %v", err)
+	}
+	_ = resp.Body.Close()
+
+	res := <-resCh
+	if res.err != nil {
+		t.Fatalf("headless PKCE login failed: %v", res.err)
+	}
+	if openCalled.Load() {
+		t.Fatal("expected OpenURL NOT to be called in headless mode")
+	}
+	if res.creds.AccessToken != "at-headless" || res.creds.Username != "carol" {
+		t.Fatalf("unexpected creds: %+v", res.creds)
+	}
+}
+
+func TestDetectLoginEnvMode(t *testing.T) {
+	makeEnv := func(kv map[string]string) func(string) string {
+		return func(key string) string { return kv[key] }
+	}
+
+	nonTTYIn := strings.NewReader("")
+	var nonTTYOut bytes.Buffer
+
+	cases := []struct {
+		name string
+		goos string
+		env  map[string]string
+		want LoginEnvMode
+	}{
+		{
+			name: "ATLAS_HEADLESS=1 forces headless",
+			goos: "darwin",
+			env:  map[string]string{"ATLAS_HEADLESS": "1"},
+			want: LoginEnvHeadless,
+		},
+		{
+			name: "ATLAS_HEADLESS=0 forces browser even in CI non-TTY",
+			goos: "linux",
+			env:  map[string]string{"ATLAS_HEADLESS": "0", "CI": "true"},
+			want: LoginEnvBrowser,
+		},
+		{
+			name: "non-TTY input defaults to headless",
+			goos: "linux",
+			env:  map[string]string{"DISPLAY": ":0"},
+			want: LoginEnvHeadless,
+		},
+		{
+			name: "CI=true defaults to headless",
+			goos: "darwin",
+			env:  map[string]string{"CI": "true"},
+			want: LoginEnvHeadless,
+		},
+		{
+			name: "invalid ATLAS_HEADLESS falls back to detection",
+			goos: "linux",
+			env:  map[string]string{"ATLAS_HEADLESS": "maybe", "DISPLAY": ":0"},
+			want: LoginEnvHeadless,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := DetectLoginEnvMode(nonTTYIn, &nonTTYOut, tc.goos, makeEnv(tc.env))
+			if got != tc.want {
+				t.Fatalf("DetectLoginEnvMode() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

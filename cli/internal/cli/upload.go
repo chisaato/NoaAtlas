@@ -49,7 +49,7 @@ func newUploadCmd(profileFlag *string) *cobra.Command {
 				return fmt.Errorf("upload 不支持输出格式 %q，可选值: md|json|table", outputFormat)
 			}
 
-			client, err := resolveClient(*profileFlag)
+			client, err := resolveClient(cmd, *profileFlag)
 			if err != nil {
 				return err
 			}

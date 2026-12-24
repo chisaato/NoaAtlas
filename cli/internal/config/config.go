@@ -18,10 +18,11 @@ var unsafeFilenameChars = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
 
 // Profile 保存单个 NoaAtlas 实例的 CLI 配置。
 type Profile struct {
-	APIURL         string `yaml:"api_url"`
-	FrontendURL    string `yaml:"frontend_url,omitempty"`
-	AuthType       string `yaml:"auth_type,omitempty"`
-	DefaultProject string `yaml:"default_project,omitempty"`
+	APIURL           string `yaml:"api_url"`
+	FrontendURL      string `yaml:"frontend_url,omitempty"`
+	AuthType         string `yaml:"auth_type,omitempty"`
+	DefaultProject   string `yaml:"default_project,omitempty"`
+	DefaultWorkspace string `yaml:"default_workspace,omitempty"`
 }
 
 // Config 表示 XDG 配置目录中的 atlas config.yaml。
@@ -36,6 +37,7 @@ type Effective struct {
 	APIURL      string
 	FrontendURL string
 	EnvToken    string
+	Workspace   string
 	Profile     Profile
 	ConfigDir   string
 }
@@ -102,8 +104,14 @@ func Save(dir string, cfg *Config) error {
 }
 
 // ResolveEffective 结合 flag、环境变量与 config.yaml 计算生效配置。
-// 优先级：flag > 环境变量（ATLAS_PROFILE / ATLAS_API_URL / ATLAS_TOKEN）> config.yaml。
+// 优先级：flag > 环境变量（ATLAS_PROFILE / ATLAS_API_URL / ATLAS_TOKEN / ATLAS_WORKSPACE）> config.yaml。
 func ResolveEffective(overrideProfile string) (Effective, error) {
+	return ResolveEffectiveWithWorkspace(overrideProfile, "")
+}
+
+// ResolveEffectiveWithWorkspace 结合 profile/workspace flag、环境变量与 config.yaml 计算生效配置。
+// Workspace 优先级：--workspace > ATLAS_WORKSPACE > profile.DefaultWorkspace。
+func ResolveEffectiveWithWorkspace(overrideProfile, overrideWorkspace string) (Effective, error) {
 	dir, err := Dir()
 	if err != nil {
 		return Effective{}, err
@@ -131,14 +139,27 @@ func ResolveEffective(overrideProfile string) (Effective, error) {
 	}
 	apiURL = strings.TrimRight(apiURL, "/")
 
-	frontendURL := strings.TrimRight(strings.TrimSpace(profile.FrontendURL), "/")
+	frontendURL := strings.TrimSpace(os.Getenv("ATLAS_FRONTEND_URL"))
+	if frontendURL == "" {
+		frontendURL = strings.TrimSpace(profile.FrontendURL)
+	}
+	frontendURL = strings.TrimRight(frontendURL, "/")
 	envToken := strings.TrimSpace(os.Getenv("ATLAS_TOKEN"))
+
+	workspace := strings.TrimSpace(overrideWorkspace)
+	if workspace == "" {
+		workspace = strings.TrimSpace(os.Getenv("ATLAS_WORKSPACE"))
+	}
+	if workspace == "" {
+		workspace = strings.TrimSpace(profile.DefaultWorkspace)
+	}
 
 	return Effective{
 		ProfileName: profileName,
 		APIURL:      apiURL,
 		FrontendURL: frontendURL,
 		EnvToken:    envToken,
+		Workspace:   workspace,
 		Profile:     profile,
 		ConfigDir:   dir,
 	}, nil

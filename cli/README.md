@@ -52,6 +52,18 @@ atlas auth login --api-url https://api.example.com --frontend-url https://app.ex
 
 登录流采用 PKCE `S256` 与 60 秒单次消费的交换码兑换标准双 Token 会话；CLI 会话可在 Web 端会话列表中查看与吊销。多进程并发刷新 Access Token 时自动通过本地文件锁互斥。
 
+### Headless / 自动化环境登录（`ATLAS_HEADLESS=1` / `--headless`）
+
+在非交互终端、CI、Linux 无图形桌面环境，或通过 `ATLAS_HEADLESS=1` / `--headless` 显式启用时，`atlas auth login` 不会调用系统浏览器，而是直接输出单独一行的授权地址并继续监听本地 `127.0.0.1` 回调。由外部受控浏览器或用户打开该 URL 完成登录与授权后，CLI 会自动完成令牌兑换：
+
+```bash
+ATLAS_HEADLESS=1 atlas auth login --api-url https://api.example.com --frontend-url https://app.example.com
+# 或
+atlas auth login --headless --api-url https://api.example.com --frontend-url https://app.example.com
+```
+
+也支持通过 `ATLAS_FRONTEND_URL` 环境变量覆盖前端地址（与 `ATLAS_API_URL` 对称）。
+
 ### 无头 SSH / 远程环境登录（`--no-browser`）
 
 ```bash

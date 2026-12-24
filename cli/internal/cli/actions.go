@@ -32,7 +32,7 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			client, err := resolveClient(*profileFlag)
+			client, err := resolveClient(cmd, *profileFlag)
 			if err != nil {
 				return err
 			}
@@ -159,7 +159,7 @@ func newMvCmd(profileFlag *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			client, err := resolveClient(*profileFlag)
+			client, err := resolveClient(cmd, *profileFlag)
 			if err != nil {
 				return err
 			}
@@ -201,7 +201,7 @@ func newAssignCmd(profileFlag *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			client, err := resolveClient(*profileFlag)
+			client, err := resolveClient(cmd, *profileFlag)
 			if err != nil {
 				return err
 			}
@@ -242,7 +242,7 @@ func newCommentCmd(profileFlag *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			client, err := resolveClient(*profileFlag)
+			client, err := resolveClient(cmd, *profileFlag)
 			if err != nil {
 				return err
 			}
@@ -304,7 +304,7 @@ func newPatchCmd(profileFlag *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			client, err := resolveClient(*profileFlag)
+			client, err := resolveClient(cmd, *profileFlag)
 			if err != nil {
 				return err
 			}

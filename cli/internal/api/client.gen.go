@@ -194,6 +194,30 @@ func (e ViewDisplayType) Valid() bool {
 	}
 }
 
+// Defines values for WorkspaceRole.
+const (
+	Admin  WorkspaceRole = "Admin"
+	Guest  WorkspaceRole = "Guest"
+	Member WorkspaceRole = "Member"
+	Owner  WorkspaceRole = "Owner"
+)
+
+// Valid indicates whether the value is a known member of the WorkspaceRole enum.
+func (e WorkspaceRole) Valid() bool {
+	switch e {
+	case Admin:
+		return true
+	case Guest:
+		return true
+	case Member:
+		return true
+	case Owner:
+		return true
+	default:
+		return false
+	}
+}
+
 // AddCommentRequest defines model for AddCommentRequest.
 type AddCommentRequest struct {
 	ContentMd      string `json:"contentMd"`
@@ -372,6 +396,13 @@ type CreateTokenRequest struct {
 	PrincipalId   *openapi_types.UUID `json:"principalId"`
 }
 
+// CreateWorkspaceRequest defines model for CreateWorkspaceRequest.
+type CreateWorkspaceRequest struct {
+	Description *string `json:"description"`
+	Name        string  `json:"name"`
+	Slug        *string `json:"slug"`
+}
+
 // CreatedApiTokenResponse defines model for CreatedApiTokenResponse.
 type CreatedApiTokenResponse struct {
 	CreatedAt      time.Time          `json:"createdAt"`
@@ -395,6 +426,7 @@ type CycleResponse struct {
 	OwnerPrincipalId openapi_types.UUID `json:"ownerPrincipalId"`
 	StartsAt         *time.Time         `json:"startsAt"`
 	TaskCount        int32              `json:"taskCount"`
+	WorkspaceId      openapi_types.UUID `json:"workspaceId"`
 }
 
 // JqlErrorResponse defines model for JqlErrorResponse.
@@ -506,6 +538,7 @@ type ProjectResponse struct {
 	TaskCount          int32                          `json:"taskCount"`
 	Visibility         ProjectVisibility              `json:"visibility"`
 	WorkflowId         *openapi_types.UUID            `json:"workflowId"`
+	WorkspaceId        openapi_types.UUID             `json:"workspaceId"`
 }
 
 // ProjectVisibility defines model for ProjectVisibility.
@@ -555,6 +588,7 @@ type SavedViewResponse struct {
 	Name         string             `json:"name"`
 	SortOrder    int32              `json:"sortOrder"`
 	SwimlaneAxis string             `json:"swimlaneAxis"`
+	WorkspaceId  openapi_types.UUID `json:"workspaceId"`
 }
 
 // StateCategory defines model for StateCategory.
@@ -804,6 +838,13 @@ type UpdateTaskRequest_TargetCategory struct {
 	union json.RawMessage
 }
 
+// UpdateWorkspaceRequest defines model for UpdateWorkspaceRequest.
+type UpdateWorkspaceRequest struct {
+	Description *string `json:"description"`
+	Name        *string `json:"name"`
+	Slug        *string `json:"slug"`
+}
+
 // UpsertViewRequest defines model for UpsertViewRequest.
 type UpsertViewRequest struct {
 	ColumnAxis   *string          `json:"columnAxis,omitempty"`
@@ -813,6 +854,11 @@ type UpsertViewRequest struct {
 	Jql          *string          `json:"jql"`
 	Name         string           `json:"name"`
 	SwimlaneAxis *string          `json:"swimlaneAxis,omitempty"`
+}
+
+// UpsertWorkspaceMemberRequest defines model for UpsertWorkspaceMemberRequest.
+type UpsertWorkspaceMemberRequest struct {
+	Role WorkspaceRole `json:"role"`
 }
 
 // ValidateJqlRequest defines model for ValidateJqlRequest.
@@ -832,6 +878,7 @@ type WorkflowResponse struct {
 	Name              string                  `json:"name"`
 	States            []WorkflowStateResponse `json:"states"`
 	StrictTransitions bool                    `json:"strictTransitions"`
+	WorkspaceId       *openapi_types.UUID     `json:"workspaceId"`
 }
 
 // WorkflowStateResponse defines model for WorkflowStateResponse.
@@ -843,6 +890,47 @@ type WorkflowStateResponse struct {
 	Name      string             `json:"name"`
 	SortOrder int32              `json:"sortOrder"`
 }
+
+// WorkspaceMemberResponse defines model for WorkspaceMemberResponse.
+type WorkspaceMemberResponse struct {
+	AvatarUrl            *string                      `json:"avatarUrl"`
+	DisplayName          string                       `json:"displayName"`
+	Email                *string                      `json:"email"`
+	InvitedByPrincipalId *openapi_types.UUID          `json:"invitedByPrincipalId"`
+	JoinedAt             time.Time                    `json:"joinedAt"`
+	Kind                 WorkspaceMemberResponse_Kind `json:"kind"`
+	PrincipalId          openapi_types.UUID           `json:"principalId"`
+	Role                 WorkspaceRole                `json:"role"`
+	Type                 PrincipalType                `json:"type"`
+	Username             *string                      `json:"username"`
+	WorkspaceId          openapi_types.UUID           `json:"workspaceId"`
+}
+
+// WorkspaceMemberResponseKind0 defines model for WorkspaceMemberResponse.Kind.0.
+type WorkspaceMemberResponseKind0 = any
+
+// WorkspaceMemberResponse_Kind defines model for WorkspaceMemberResponse.Kind.
+type WorkspaceMemberResponse_Kind struct {
+	union json.RawMessage
+}
+
+// WorkspaceResponse defines model for WorkspaceResponse.
+type WorkspaceResponse struct {
+	CreatedAt        time.Time          `json:"createdAt"`
+	Description      *string            `json:"description"`
+	Id               openapi_types.UUID `json:"id"`
+	IsDefault        bool               `json:"isDefault"`
+	MemberCount      int32              `json:"memberCount"`
+	MyRole           WorkspaceRole      `json:"myRole"`
+	Name             string             `json:"name"`
+	OwnerPrincipalId openapi_types.UUID `json:"ownerPrincipalId"`
+	ProjectCount     int32              `json:"projectCount"`
+	Slug             string             `json:"slug"`
+	UpdatedAt        time.Time          `json:"updatedAt"`
+}
+
+// WorkspaceRole defines model for WorkspaceRole.
+type WorkspaceRole string
 
 // ListAttachmentsParams defines parameters for ListAttachments.
 type ListAttachmentsParams struct {
@@ -1001,6 +1089,24 @@ type CreateViewApplicationWildcardPlusJSONRequestBody = UpsertViewRequest
 
 // CreateViewJSONRequestBody defines body for CreateView for application/json ContentType.
 type CreateViewJSONRequestBody = UpsertViewRequest
+
+// CreateWorkspaceApplicationWildcardPlusJSONRequestBody defines body for CreateWorkspace for application/*+json ContentType.
+type CreateWorkspaceApplicationWildcardPlusJSONRequestBody = CreateWorkspaceRequest
+
+// CreateWorkspaceJSONRequestBody defines body for CreateWorkspace for application/json ContentType.
+type CreateWorkspaceJSONRequestBody = CreateWorkspaceRequest
+
+// UpdateWorkspaceApplicationWildcardPlusJSONRequestBody defines body for UpdateWorkspace for application/*+json ContentType.
+type UpdateWorkspaceApplicationWildcardPlusJSONRequestBody = UpdateWorkspaceRequest
+
+// UpdateWorkspaceJSONRequestBody defines body for UpdateWorkspace for application/json ContentType.
+type UpdateWorkspaceJSONRequestBody = UpdateWorkspaceRequest
+
+// UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody defines body for UpsertWorkspaceMember for application/*+json ContentType.
+type UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody = UpsertWorkspaceMemberRequest
+
+// UpsertWorkspaceMemberJSONRequestBody defines body for UpsertWorkspaceMember for application/json ContentType.
+type UpsertWorkspaceMemberJSONRequestBody = UpsertWorkspaceMemberRequest
 
 // AsCreateTaskRequestInitialCategory0 returns the union data inside the CreateTaskRequest_InitialCategory as a CreateTaskRequestInitialCategory0
 func (t CreateTaskRequest_InitialCategory) AsCreateTaskRequestInitialCategory0() (CreateTaskRequestInitialCategory0, error) {
@@ -1684,6 +1790,68 @@ func (t *UpdateTaskRequest_TargetCategory) UnmarshalJSON(b []byte) error {
 	return err
 }
 
+// AsWorkspaceMemberResponseKind0 returns the union data inside the WorkspaceMemberResponse_Kind as a WorkspaceMemberResponseKind0
+func (t WorkspaceMemberResponse_Kind) AsWorkspaceMemberResponseKind0() (WorkspaceMemberResponseKind0, error) {
+	var body WorkspaceMemberResponseKind0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromWorkspaceMemberResponseKind0 overwrites any union data inside the WorkspaceMemberResponse_Kind as the provided WorkspaceMemberResponseKind0
+func (t *WorkspaceMemberResponse_Kind) FromWorkspaceMemberResponseKind0(v WorkspaceMemberResponseKind0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeWorkspaceMemberResponseKind0 performs a merge with any union data inside the WorkspaceMemberResponse_Kind, using the provided WorkspaceMemberResponseKind0
+func (t *WorkspaceMemberResponse_Kind) MergeWorkspaceMemberResponseKind0(v WorkspaceMemberResponseKind0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPrincipalKind returns the union data inside the WorkspaceMemberResponse_Kind as a PrincipalKind
+func (t WorkspaceMemberResponse_Kind) AsPrincipalKind() (PrincipalKind, error) {
+	var body PrincipalKind
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPrincipalKind overwrites any union data inside the WorkspaceMemberResponse_Kind as the provided PrincipalKind
+func (t *WorkspaceMemberResponse_Kind) FromPrincipalKind(v PrincipalKind) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePrincipalKind performs a merge with any union data inside the WorkspaceMemberResponse_Kind, using the provided PrincipalKind
+func (t *WorkspaceMemberResponse_Kind) MergePrincipalKind(v PrincipalKind) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t WorkspaceMemberResponse_Kind) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *WorkspaceMemberResponse_Kind) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsLogoutSessionApplicationWildcardPlusJSONBody0 returns the union data inside the LogoutSessionApplicationWildcardPlusJSONBody as a LogoutSessionApplicationWildcardPlusJSONBody0
 func (t LogoutSessionApplicationWildcardPlusJSONBody) AsLogoutSessionApplicationWildcardPlusJSONBody0() (LogoutSessionApplicationWildcardPlusJSONBody0, error) {
 	var body LogoutSessionApplicationWildcardPlusJSONBody0
@@ -2136,6 +2304,57 @@ type ClientInterface interface {
 
 	// ListWorkflows performs a GET /api/workflows (the `ListWorkflows` operationId) request.
 	ListWorkflows(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListWorkspaces performs a GET /api/workspaces (the `ListWorkspaces` operationId) request.
+	ListWorkspaces(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWorkspaceWithBody performs a POST /api/workspaces (the `CreateWorkspace` operationId) request,
+	// with any type of body and a specified content type.
+	CreateWorkspaceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWorkspaceWithApplicationWildcardPlusJSONBody performs a POST /api/workspaces (the `CreateWorkspace` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	CreateWorkspaceWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateWorkspaceApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWorkspace performs a POST /api/workspaces (the `CreateWorkspace` operationId) request.
+	// Takes a body of the `application/json` content type.
+	CreateWorkspace(ctx context.Context, body CreateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteWorkspace performs a DELETE /api/workspaces/{idOrSlug} (the `DeleteWorkspace` operationId) request.
+	DeleteWorkspace(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWorkspace performs a GET /api/workspaces/{idOrSlug} (the `GetWorkspace` operationId) request.
+	GetWorkspace(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateWorkspaceWithBody performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request,
+	// with any type of body and a specified content type.
+	UpdateWorkspaceWithBody(ctx context.Context, idOrSlug string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateWorkspaceWithApplicationWildcardPlusJSONBody performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	UpdateWorkspaceWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrSlug string, body UpdateWorkspaceApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateWorkspace performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request.
+	// Takes a body of the `application/json` content type.
+	UpdateWorkspace(ctx context.Context, idOrSlug string, body UpdateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListWorkspaceMembers performs a GET /api/workspaces/{idOrSlug}/members (the `ListWorkspaceMembers` operationId) request.
+	ListWorkspaceMembers(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveWorkspaceMember performs a DELETE /api/workspaces/{idOrSlug}/members/{principalId} (the `RemoveWorkspaceMember` operationId) request.
+	RemoveWorkspaceMember(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpsertWorkspaceMemberWithBody performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request,
+	// with any type of body and a specified content type.
+	UpsertWorkspaceMemberWithBody(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBody performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpsertWorkspaceMember performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
+	// Takes a body of the `application/json` content type.
+	UpsertWorkspaceMember(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // ListAttachments performs a GET /api/attachments (the `ListAttachments` operationId) request.
@@ -3073,6 +3292,197 @@ func (c *Client) DeleteView(ctx context.Context, id openapi_types.UUID, reqEdito
 // ListWorkflows performs a GET /api/workflows (the `ListWorkflows` operationId) request.
 func (c *Client) ListWorkflows(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListWorkflowsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWorkspaces performs a GET /api/workspaces (the `ListWorkspaces` operationId) request.
+func (c *Client) ListWorkspaces(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWorkspacesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWorkspaceWithBody performs a POST /api/workspaces (the `CreateWorkspace` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) CreateWorkspaceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWorkspaceRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWorkspaceWithApplicationWildcardPlusJSONBody performs a POST /api/workspaces (the `CreateWorkspace` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) CreateWorkspaceWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateWorkspaceApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWorkspaceRequestWithApplicationWildcardPlusJSONBody(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWorkspace performs a POST /api/workspaces (the `CreateWorkspace` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) CreateWorkspace(ctx context.Context, body CreateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWorkspaceRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteWorkspace performs a DELETE /api/workspaces/{idOrSlug} (the `DeleteWorkspace` operationId) request.
+func (c *Client) DeleteWorkspace(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteWorkspaceRequest(c.Server, idOrSlug)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkspace performs a GET /api/workspaces/{idOrSlug} (the `GetWorkspace` operationId) request.
+func (c *Client) GetWorkspace(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkspaceRequest(c.Server, idOrSlug)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateWorkspaceWithBody performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) UpdateWorkspaceWithBody(ctx context.Context, idOrSlug string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateWorkspaceRequestWithBody(c.Server, idOrSlug, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateWorkspaceWithApplicationWildcardPlusJSONBody performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) UpdateWorkspaceWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrSlug string, body UpdateWorkspaceApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateWorkspaceRequestWithApplicationWildcardPlusJSONBody(c.Server, idOrSlug, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateWorkspace performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) UpdateWorkspace(ctx context.Context, idOrSlug string, body UpdateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateWorkspaceRequest(c.Server, idOrSlug, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWorkspaceMembers performs a GET /api/workspaces/{idOrSlug}/members (the `ListWorkspaceMembers` operationId) request.
+func (c *Client) ListWorkspaceMembers(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWorkspaceMembersRequest(c.Server, idOrSlug)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveWorkspaceMember performs a DELETE /api/workspaces/{idOrSlug}/members/{principalId} (the `RemoveWorkspaceMember` operationId) request.
+func (c *Client) RemoveWorkspaceMember(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveWorkspaceMemberRequest(c.Server, idOrSlug, principalId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpsertWorkspaceMemberWithBody performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) UpsertWorkspaceMemberWithBody(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpsertWorkspaceMemberRequestWithBody(c.Server, idOrSlug, principalId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBody performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpsertWorkspaceMemberRequestWithApplicationWildcardPlusJSONBody(c.Server, idOrSlug, principalId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpsertWorkspaceMember performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) UpsertWorkspaceMember(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpsertWorkspaceMemberRequest(c.Server, idOrSlug, principalId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -4834,6 +5244,350 @@ func NewListWorkflowsRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewListWorkspacesRequest constructs an http.Request for the ListWorkspaces method
+func NewListWorkspacesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/workspaces"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateWorkspaceRequestWithApplicationWildcardPlusJSONBody calls the generic CreateWorkspace builder with application/*+json body
+func NewCreateWorkspaceRequestWithApplicationWildcardPlusJSONBody(server string, body CreateWorkspaceApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateWorkspaceRequestWithBody(server, "application/*+json", bodyReader)
+}
+
+// NewCreateWorkspaceRequest calls the generic CreateWorkspace builder with application/json body
+func NewCreateWorkspaceRequest(server string, body CreateWorkspaceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateWorkspaceRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateWorkspaceRequestWithBody constructs an http.Request for the CreateWorkspace method, with any body, and a specified content type
+func NewCreateWorkspaceRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/workspaces"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteWorkspaceRequest constructs an http.Request for the DeleteWorkspace method
+func NewDeleteWorkspaceRequest(server string, idOrSlug string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrSlug", idOrSlug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/workspaces/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetWorkspaceRequest constructs an http.Request for the GetWorkspace method
+func NewGetWorkspaceRequest(server string, idOrSlug string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrSlug", idOrSlug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/workspaces/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateWorkspaceRequestWithApplicationWildcardPlusJSONBody calls the generic UpdateWorkspace builder with application/*+json body
+func NewUpdateWorkspaceRequestWithApplicationWildcardPlusJSONBody(server string, idOrSlug string, body UpdateWorkspaceApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateWorkspaceRequestWithBody(server, idOrSlug, "application/*+json", bodyReader)
+}
+
+// NewUpdateWorkspaceRequest calls the generic UpdateWorkspace builder with application/json body
+func NewUpdateWorkspaceRequest(server string, idOrSlug string, body UpdateWorkspaceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateWorkspaceRequestWithBody(server, idOrSlug, "application/json", bodyReader)
+}
+
+// NewUpdateWorkspaceRequestWithBody constructs an http.Request for the UpdateWorkspace method, with any body, and a specified content type
+func NewUpdateWorkspaceRequestWithBody(server string, idOrSlug string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrSlug", idOrSlug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/workspaces/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListWorkspaceMembersRequest constructs an http.Request for the ListWorkspaceMembers method
+func NewListWorkspaceMembersRequest(server string, idOrSlug string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrSlug", idOrSlug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/workspaces/" + pathParam0 + "/members"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRemoveWorkspaceMemberRequest constructs an http.Request for the RemoveWorkspaceMember method
+func NewRemoveWorkspaceMemberRequest(server string, idOrSlug string, principalId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrSlug", idOrSlug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "principalId", principalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/workspaces/" + pathParam0 + "/members/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpsertWorkspaceMemberRequestWithApplicationWildcardPlusJSONBody calls the generic UpsertWorkspaceMember builder with application/*+json body
+func NewUpsertWorkspaceMemberRequestWithApplicationWildcardPlusJSONBody(server string, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpsertWorkspaceMemberRequestWithBody(server, idOrSlug, principalId, "application/*+json", bodyReader)
+}
+
+// NewUpsertWorkspaceMemberRequest calls the generic UpsertWorkspaceMember builder with application/json body
+func NewUpsertWorkspaceMemberRequest(server string, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpsertWorkspaceMemberRequestWithBody(server, idOrSlug, principalId, "application/json", bodyReader)
+}
+
+// NewUpsertWorkspaceMemberRequestWithBody constructs an http.Request for the UpsertWorkspaceMember method, with any body, and a specified content type
+func NewUpsertWorkspaceMemberRequestWithBody(server string, idOrSlug string, principalId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrSlug", idOrSlug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "principalId", principalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/workspaces/" + pathParam0 + "/members/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -5206,6 +5960,73 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	ListWorkflowsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListWorkflowsResponse, error)
+
+	// ListWorkspacesWithResponse performs a GET /api/workspaces (the `ListWorkspaces` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ListWorkspacesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListWorkspacesResponse, error)
+
+	// CreateWorkspaceWithBodyWithResponse performs a POST /api/workspaces (the `CreateWorkspace` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	CreateWorkspaceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWorkspaceResponse, error)
+
+	// CreateWorkspaceWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/workspaces (the `CreateWorkspace` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	CreateWorkspaceWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateWorkspaceApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkspaceResponse, error)
+
+	// CreateWorkspaceWithResponse performs a POST /api/workspaces (the `CreateWorkspace` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	CreateWorkspaceWithResponse(ctx context.Context, body CreateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkspaceResponse, error)
+
+	// DeleteWorkspaceWithResponse performs a DELETE /api/workspaces/{idOrSlug} (the `DeleteWorkspace` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	DeleteWorkspaceWithResponse(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*DeleteWorkspaceResponse, error)
+
+	// GetWorkspaceWithResponse performs a GET /api/workspaces/{idOrSlug} (the `GetWorkspace` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetWorkspaceWithResponse(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*GetWorkspaceResponse, error)
+
+	// UpdateWorkspaceWithBodyWithResponse performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	UpdateWorkspaceWithBodyWithResponse(ctx context.Context, idOrSlug string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error)
+
+	// UpdateWorkspaceWithApplicationWildcardPlusJSONBodyWithResponse performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	UpdateWorkspaceWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrSlug string, body UpdateWorkspaceApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error)
+
+	// UpdateWorkspaceWithResponse performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	UpdateWorkspaceWithResponse(ctx context.Context, idOrSlug string, body UpdateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error)
+
+	// ListWorkspaceMembersWithResponse performs a GET /api/workspaces/{idOrSlug}/members (the `ListWorkspaceMembers` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ListWorkspaceMembersWithResponse(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*ListWorkspaceMembersResponse, error)
+
+	// RemoveWorkspaceMemberWithResponse performs a DELETE /api/workspaces/{idOrSlug}/members/{principalId} (the `RemoveWorkspaceMember` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	RemoveWorkspaceMemberWithResponse(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemoveWorkspaceMemberResponse, error)
+
+	// UpsertWorkspaceMemberWithBodyWithResponse performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	UpsertWorkspaceMemberWithBodyWithResponse(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error)
+
+	// UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBodyWithResponse performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error)
+
+	// UpsertWorkspaceMemberWithResponse performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	UpsertWorkspaceMemberWithResponse(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error)
 }
 
 type ListAttachmentsResponse struct {
@@ -5724,6 +6545,10 @@ type ListCyclesResponse struct {
 	JSON200 *[]CycleResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -5734,6 +6559,16 @@ func (r ListCyclesResponse) GetJSON200() *[]CycleResponse {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r ListCyclesResponse) GetJSON401() *ApiErrorResponse {
 	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListCyclesResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ListCyclesResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
 }
 
 // GetBody returns the raw response body bytes
@@ -5774,6 +6609,10 @@ type CreateCycleResponse struct {
 	JSON400 *ApiErrorResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
@@ -5789,6 +6628,16 @@ func (r CreateCycleResponse) GetJSON400() *ApiErrorResponse {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r CreateCycleResponse) GetJSON401() *ApiErrorResponse {
 	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateCycleResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r CreateCycleResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
 }
 
 // GetBody returns the raw response body bytes
@@ -5823,12 +6672,19 @@ func (r CreateCycleResponse) ContentType() string {
 type AddTaskToCycleResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
 	// JSON403 the response for an HTTP 403 `application/json` response
 	JSON403 *ApiErrorResponse
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *ApiErrorResponse
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AddTaskToCycleResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
 }
 
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
@@ -5878,12 +6734,19 @@ func (r AddTaskToCycleResponse) ContentType() string {
 type RemoveTaskFromCycleResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
 	// JSON403 the response for an HTTP 403 `application/json` response
 	JSON403 *ApiErrorResponse
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *ApiErrorResponse
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r RemoveTaskFromCycleResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
 }
 
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
@@ -6040,6 +6903,10 @@ type ListPrincipalsResponse struct {
 	JSON200 *[]PrincipalItemResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -6050,6 +6917,16 @@ func (r ListPrincipalsResponse) GetJSON200() *[]PrincipalItemResponse {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r ListPrincipalsResponse) GetJSON401() *ApiErrorResponse {
 	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListPrincipalsResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ListPrincipalsResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
 }
 
 // GetBody returns the raw response body bytes
@@ -6090,6 +6967,10 @@ type CreateAgentResponse struct {
 	JSON400 *ApiErrorResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
 	// JSON409 the response for an HTTP 409 `application/json` response
 	JSON409 *ApiErrorResponse
 }
@@ -6107,6 +6988,16 @@ func (r CreateAgentResponse) GetJSON400() *ApiErrorResponse {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r CreateAgentResponse) GetJSON401() *ApiErrorResponse {
 	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateAgentResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r CreateAgentResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
 }
 
 // GetJSON409 returns the response for an HTTP 409 `application/json` response
@@ -6150,6 +7041,10 @@ type ListProjectsResponse struct {
 	JSON200 *[]ProjectResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -6160,6 +7055,16 @@ func (r ListProjectsResponse) GetJSON200() *[]ProjectResponse {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r ListProjectsResponse) GetJSON401() *ApiErrorResponse {
 	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListProjectsResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ListProjectsResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
 }
 
 // GetBody returns the raw response body bytes
@@ -6354,6 +7259,8 @@ type ListTasksResponse struct {
 	JSON401 *ApiErrorResponse
 	// JSON403 the response for an HTTP 403 `application/json` response
 	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -6374,6 +7281,11 @@ func (r ListTasksResponse) GetJSON401() *ApiErrorResponse {
 // GetJSON403 returns the response for an HTTP 403 `application/json` response
 func (r ListTasksResponse) GetJSON403() *ApiErrorResponse {
 	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ListTasksResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
 }
 
 // GetBody returns the raw response body bytes
@@ -6904,12 +7816,19 @@ func (r UnmountTaskProjectResponse) ContentType() string {
 type MountTaskProjectResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
 	// JSON403 the response for an HTTP 403 `application/json` response
 	JSON403 *ApiErrorResponse
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *ApiErrorResponse
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r MountTaskProjectResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
 }
 
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
@@ -7142,6 +8061,10 @@ type ListViewsResponse struct {
 	JSON200 *[]SavedViewResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -7152,6 +8075,16 @@ func (r ListViewsResponse) GetJSON200() *[]SavedViewResponse {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r ListViewsResponse) GetJSON401() *ApiErrorResponse {
 	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListViewsResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ListViewsResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
 }
 
 // GetBody returns the raw response body bytes
@@ -7192,6 +8125,10 @@ type CreateViewResponse struct {
 	JSON400 *SavedViewJqlErrorResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
@@ -7207,6 +8144,16 @@ func (r CreateViewResponse) GetJSON400() *SavedViewJqlErrorResponse {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r CreateViewResponse) GetJSON401() *ApiErrorResponse {
 	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateViewResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r CreateViewResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
 }
 
 // GetBody returns the raw response body bytes
@@ -7293,6 +8240,10 @@ type ListWorkflowsResponse struct {
 	JSON200 *[]WorkflowResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -7303,6 +8254,16 @@ func (r ListWorkflowsResponse) GetJSON200() *[]WorkflowResponse {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r ListWorkflowsResponse) GetJSON401() *ApiErrorResponse {
 	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListWorkflowsResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ListWorkflowsResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
 }
 
 // GetBody returns the raw response body bytes
@@ -7328,6 +8289,509 @@ func (r ListWorkflowsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListWorkflowsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListWorkspacesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]WorkspaceResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWorkspacesResponse) GetJSON200() *[]WorkspaceResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListWorkspacesResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWorkspacesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWorkspacesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWorkspacesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWorkspacesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateWorkspaceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *WorkspaceResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateWorkspaceResponse) GetJSON201() *WorkspaceResponse {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CreateWorkspaceResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateWorkspaceResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CreateWorkspaceResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateWorkspaceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateWorkspaceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateWorkspaceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateWorkspaceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteWorkspaceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r DeleteWorkspaceResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteWorkspaceResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r DeleteWorkspaceResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r DeleteWorkspaceResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteWorkspaceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteWorkspaceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteWorkspaceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteWorkspaceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWorkspaceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkspaceResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkspaceResponse) GetJSON200() *WorkspaceResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetWorkspaceResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetWorkspaceResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetWorkspaceResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkspaceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkspaceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkspaceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkspaceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateWorkspaceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkspaceResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateWorkspaceResponse) GetJSON200() *WorkspaceResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r UpdateWorkspaceResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r UpdateWorkspaceResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r UpdateWorkspaceResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r UpdateWorkspaceResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r UpdateWorkspaceResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateWorkspaceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateWorkspaceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateWorkspaceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateWorkspaceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListWorkspaceMembersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]WorkspaceMemberResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWorkspaceMembersResponse) GetJSON200() *[]WorkspaceMemberResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListWorkspaceMembersResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListWorkspaceMembersResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ListWorkspaceMembersResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWorkspaceMembersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWorkspaceMembersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWorkspaceMembersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWorkspaceMembersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveWorkspaceMemberResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r RemoveWorkspaceMemberResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r RemoveWorkspaceMemberResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r RemoveWorkspaceMemberResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r RemoveWorkspaceMemberResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveWorkspaceMemberResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveWorkspaceMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveWorkspaceMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveWorkspaceMemberResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpsertWorkspaceMemberResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkspaceMemberResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpsertWorkspaceMemberResponse) GetJSON200() *WorkspaceMemberResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r UpsertWorkspaceMemberResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r UpsertWorkspaceMemberResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r UpsertWorkspaceMemberResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r UpsertWorkspaceMemberResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r UpsertWorkspaceMemberResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpsertWorkspaceMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpsertWorkspaceMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpsertWorkspaceMemberResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8077,6 +9541,157 @@ func (c *ClientWithResponses) ListWorkflowsWithResponse(ctx context.Context, req
 	return ParseListWorkflowsResponse(rsp)
 }
 
+// ListWorkspacesWithResponse performs a GET /api/workspaces (the `ListWorkspaces` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListWorkspacesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListWorkspacesResponse, error) {
+	rsp, err := c.ListWorkspaces(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWorkspacesResponse(rsp)
+}
+
+// CreateWorkspaceWithBodyWithResponse performs a POST /api/workspaces (the `CreateWorkspace` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateWorkspaceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWorkspaceResponse, error) {
+	rsp, err := c.CreateWorkspaceWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWorkspaceResponse(rsp)
+}
+
+// CreateWorkspaceWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/workspaces (the `CreateWorkspace` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateWorkspaceWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateWorkspaceApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkspaceResponse, error) {
+	rsp, err := c.CreateWorkspaceWithApplicationWildcardPlusJSONBody(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWorkspaceResponse(rsp)
+}
+
+// CreateWorkspaceWithResponse performs a POST /api/workspaces (the `CreateWorkspace` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateWorkspaceWithResponse(ctx context.Context, body CreateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkspaceResponse, error) {
+	rsp, err := c.CreateWorkspace(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWorkspaceResponse(rsp)
+}
+
+// DeleteWorkspaceWithResponse performs a DELETE /api/workspaces/{idOrSlug} (the `DeleteWorkspace` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) DeleteWorkspaceWithResponse(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*DeleteWorkspaceResponse, error) {
+	rsp, err := c.DeleteWorkspace(ctx, idOrSlug, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteWorkspaceResponse(rsp)
+}
+
+// GetWorkspaceWithResponse performs a GET /api/workspaces/{idOrSlug} (the `GetWorkspace` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetWorkspaceWithResponse(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*GetWorkspaceResponse, error) {
+	rsp, err := c.GetWorkspace(ctx, idOrSlug, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkspaceResponse(rsp)
+}
+
+// UpdateWorkspaceWithBodyWithResponse performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateWorkspaceWithBodyWithResponse(ctx context.Context, idOrSlug string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error) {
+	rsp, err := c.UpdateWorkspaceWithBody(ctx, idOrSlug, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateWorkspaceResponse(rsp)
+}
+
+// UpdateWorkspaceWithApplicationWildcardPlusJSONBodyWithResponse performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateWorkspaceWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrSlug string, body UpdateWorkspaceApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error) {
+	rsp, err := c.UpdateWorkspaceWithApplicationWildcardPlusJSONBody(ctx, idOrSlug, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateWorkspaceResponse(rsp)
+}
+
+// UpdateWorkspaceWithResponse performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateWorkspaceWithResponse(ctx context.Context, idOrSlug string, body UpdateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error) {
+	rsp, err := c.UpdateWorkspace(ctx, idOrSlug, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateWorkspaceResponse(rsp)
+}
+
+// ListWorkspaceMembersWithResponse performs a GET /api/workspaces/{idOrSlug}/members (the `ListWorkspaceMembers` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListWorkspaceMembersWithResponse(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*ListWorkspaceMembersResponse, error) {
+	rsp, err := c.ListWorkspaceMembers(ctx, idOrSlug, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWorkspaceMembersResponse(rsp)
+}
+
+// RemoveWorkspaceMemberWithResponse performs a DELETE /api/workspaces/{idOrSlug}/members/{principalId} (the `RemoveWorkspaceMember` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) RemoveWorkspaceMemberWithResponse(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemoveWorkspaceMemberResponse, error) {
+	rsp, err := c.RemoveWorkspaceMember(ctx, idOrSlug, principalId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveWorkspaceMemberResponse(rsp)
+}
+
+// UpsertWorkspaceMemberWithBodyWithResponse performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpsertWorkspaceMemberWithBodyWithResponse(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error) {
+	rsp, err := c.UpsertWorkspaceMemberWithBody(ctx, idOrSlug, principalId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpsertWorkspaceMemberResponse(rsp)
+}
+
+// UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBodyWithResponse performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error) {
+	rsp, err := c.UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBody(ctx, idOrSlug, principalId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpsertWorkspaceMemberResponse(rsp)
+}
+
+// UpsertWorkspaceMemberWithResponse performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpsertWorkspaceMemberWithResponse(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error) {
+	rsp, err := c.UpsertWorkspaceMember(ctx, idOrSlug, principalId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpsertWorkspaceMemberResponse(rsp)
+}
+
 // ParseListAttachmentsResponse parses an HTTP response from a ListAttachmentsWithResponse call
 func ParseListAttachmentsResponse(rsp *http.Response) (*ListAttachmentsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -8569,10 +10184,30 @@ func ParseListCyclesResponse(rsp *http.Response) (*ListCyclesResponse, error) {
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
 	case rsp.StatusCode == 200:
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
 		// Content-type (text/plain) unsupported
 
 	}
@@ -8615,6 +10250,20 @@ func ParseCreateCycleResponse(rsp *http.Response) (*CreateCycleResponse, error) 
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
 	case rsp.StatusCode == 201:
 	// Content-type (text/plain) unsupported
 
@@ -8622,6 +10271,12 @@ func ParseCreateCycleResponse(rsp *http.Response) (*CreateCycleResponse, error) 
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
 		// Content-type (text/plain) unsupported
 
 	}
@@ -8646,6 +10301,13 @@ func ParseAddTaskToCycleResponse(rsp *http.Response) (*AddTaskToCycleResponse, e
 	case rsp.StatusCode == 204:
 		break // No content-type
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest ApiErrorResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -8666,6 +10328,9 @@ func ParseAddTaskToCycleResponse(rsp *http.Response) (*AddTaskToCycleResponse, e
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
 	// Content-type (text/plain) unsupported
@@ -8698,6 +10363,13 @@ func ParseRemoveTaskFromCycleResponse(rsp *http.Response) (*RemoveTaskFromCycleR
 	case rsp.StatusCode == 204:
 		break // No content-type
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest ApiErrorResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -8718,6 +10390,9 @@ func ParseRemoveTaskFromCycleResponse(rsp *http.Response) (*RemoveTaskFromCycleR
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
 	// Content-type (text/plain) unsupported
@@ -8849,10 +10524,30 @@ func ParseListPrincipalsResponse(rsp *http.Response) (*ListPrincipalsResponse, e
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
 	case rsp.StatusCode == 200:
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
 		// Content-type (text/plain) unsupported
 
 	}
@@ -8895,6 +10590,20 @@ func ParseCreateAgentResponse(rsp *http.Response) (*CreateAgentResponse, error) 
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
 		var dest ApiErrorResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -8909,6 +10618,12 @@ func ParseCreateAgentResponse(rsp *http.Response) (*CreateAgentResponse, error) 
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 409:
@@ -8947,10 +10662,30 @@ func ParseListProjectsResponse(rsp *http.Response) (*ListProjectsResponse, error
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
 	case rsp.StatusCode == 200:
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
 		// Content-type (text/plain) unsupported
 
 	}
@@ -9158,6 +10893,13 @@ func ParseListTasksResponse(rsp *http.Response) (*ListTasksResponse, error) {
 		}
 		response.JSON403 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
 	case rsp.StatusCode == 200:
 	// Content-type (text/plain) unsupported
 
@@ -9168,6 +10910,9 @@ func ParseListTasksResponse(rsp *http.Response) (*ListTasksResponse, error) {
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
 		// Content-type (text/plain) unsupported
 
 	}
@@ -9673,6 +11418,13 @@ func ParseMountTaskProjectResponse(rsp *http.Response) (*MountTaskProjectRespons
 	case rsp.StatusCode == 204:
 		break // No content-type
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest ApiErrorResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -9693,6 +11445,9 @@ func ParseMountTaskProjectResponse(rsp *http.Response) (*MountTaskProjectRespons
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
 	// Content-type (text/plain) unsupported
@@ -9906,10 +11661,30 @@ func ParseListViewsResponse(rsp *http.Response) (*ListViewsResponse, error) {
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
 	case rsp.StatusCode == 200:
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
 		// Content-type (text/plain) unsupported
 
 	}
@@ -9952,6 +11727,20 @@ func ParseCreateViewResponse(rsp *http.Response) (*CreateViewResponse, error) {
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
 	case rsp.StatusCode == 201:
 	// Content-type (text/plain) unsupported
 
@@ -9959,6 +11748,12 @@ func ParseCreateViewResponse(rsp *http.Response) (*CreateViewResponse, error) {
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
 		// Content-type (text/plain) unsupported
 
 	}
@@ -10036,10 +11831,518 @@ func ParseListWorkflowsResponse(rsp *http.Response) (*ListWorkflowsResponse, err
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
 	case rsp.StatusCode == 200:
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseListWorkspacesResponse parses an HTTP response from a ListWorkspacesWithResponse call
+func ParseListWorkspacesResponse(rsp *http.Response) (*ListWorkspacesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWorkspacesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []WorkspaceResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateWorkspaceResponse parses an HTTP response from a CreateWorkspaceWithResponse call
+func ParseCreateWorkspaceResponse(rsp *http.Response) (*CreateWorkspaceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateWorkspaceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest WorkspaceResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case rsp.StatusCode == 201:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteWorkspaceResponse parses an HTTP response from a DeleteWorkspaceWithResponse call
+func ParseDeleteWorkspaceResponse(rsp *http.Response) (*DeleteWorkspaceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteWorkspaceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkspaceResponse parses an HTTP response from a GetWorkspaceWithResponse call
+func ParseGetWorkspaceResponse(rsp *http.Response) (*GetWorkspaceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkspaceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkspaceResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateWorkspaceResponse parses an HTTP response from a UpdateWorkspaceWithResponse call
+func ParseUpdateWorkspaceResponse(rsp *http.Response) (*UpdateWorkspaceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateWorkspaceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkspaceResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseListWorkspaceMembersResponse parses an HTTP response from a ListWorkspaceMembersWithResponse call
+func ParseListWorkspaceMembersResponse(rsp *http.Response) (*ListWorkspaceMembersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWorkspaceMembersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []WorkspaceMemberResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveWorkspaceMemberResponse parses an HTTP response from a RemoveWorkspaceMemberWithResponse call
+func ParseRemoveWorkspaceMemberResponse(rsp *http.Response) (*RemoveWorkspaceMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveWorkspaceMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseUpsertWorkspaceMemberResponse parses an HTTP response from a UpsertWorkspaceMemberWithResponse call
+func ParseUpsertWorkspaceMemberResponse(rsp *http.Response) (*UpsertWorkspaceMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpsertWorkspaceMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkspaceMemberResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
 		// Content-type (text/plain) unsupported
 
 	}

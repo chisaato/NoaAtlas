@@ -49,7 +49,7 @@ func newExportCmd(profileFlag *string) *cobra.Command {
 				return fmt.Errorf("请指定要导出的任务 Key、项目或视图名称")
 			}
 
-			client, err := resolveClient(*profileFlag)
+			client, err := resolveClient(cmd, *profileFlag)
 			if err != nil {
 				return err
 			}

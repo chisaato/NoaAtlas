@@ -59,6 +59,7 @@ type PKCELoginOptions struct {
 	FrontendURL string
 	ClientName  string
 	NoBrowser   bool
+	Headless    bool
 	HTTPClient  *http.Client
 	OpenURL     func(string) error
 	In          io.Reader
@@ -190,12 +191,16 @@ func LoginPKCE(ctx context.Context, opts PKCELoginOptions) (*Credentials, error)
 			_ = srv.Shutdown(context.Background())
 		}()
 
-		_, _ = fmt.Fprintf(out, "正在打开浏览器进行授权...\n如果浏览器未自动打开，请手动访问:\n  %s\n", authURL)
-		opener := opts.OpenURL
-		if opener == nil {
-			opener = OpenBrowser
+		if opts.Headless {
+			_, _ = fmt.Fprintf(out, "Headless 模式：请在浏览器中打开以下地址完成登录与授权:\n%s\n等待授权回调...\n", authURL)
+		} else {
+			_, _ = fmt.Fprintf(out, "正在打开浏览器进行授权...\n如果浏览器未自动打开，请手动访问:\n  %s\n", authURL)
+			opener := opts.OpenURL
+			if opener == nil {
+				opener = OpenBrowser
+			}
+			_ = opener(authURL)
 		}
-		_ = opener(authURL)
 
 		select {
 		case code = <-codeCh:

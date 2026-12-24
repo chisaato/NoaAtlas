@@ -58,7 +58,7 @@ func newEditCmd(profileFlag *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			client, err := resolveClient(*profileFlag)
+			client, err := resolveClient(cmd, *profileFlag)
 			if err != nil {
 				return err
 			}

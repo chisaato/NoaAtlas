@@ -32,16 +32,25 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("HTTP %d", e.StatusCode)
 }
 
-// AtlasClient 封装生成的 ClientWithResponses，统一处理 Bearer 认证头与错误映射。
+// WorkspaceHeaderName 是向后端传递当前工作区上下文（ID 或 Slug）的 HTTP 请求头名。
+const WorkspaceHeaderName = "X-Workspace-Id"
+
+// AtlasClient 封装生成的 ClientWithResponses，统一处理 Bearer 认证头、工作区头与错误映射。
 type AtlasClient struct {
 	raw        *ClientWithResponses
 	baseURL    string
 	token      string
+	workspace  string
 	httpClient *http.Client
 }
 
 // NewAtlasClient 创建指向指定 NoaAtlas API 基址的类型化客户端。
 func NewAtlasClient(baseURL, token string, httpClient *http.Client) (*AtlasClient, error) {
+	return NewAtlasClientWithWorkspace(baseURL, token, "", httpClient)
+}
+
+// NewAtlasClientWithWorkspace 创建指向指定 NoaAtlas API 基址并绑定可选工作区上下文的类型化客户端。
+func NewAtlasClientWithWorkspace(baseURL, token, workspace string, httpClient *http.Client) (*AtlasClient, error) {
 	trimmedURL := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if trimmedURL == "" {
 		return nil, fmt.Errorf("未指定 API 服务地址，请设置 ATLAS_API_URL 环境变量")
@@ -53,10 +62,16 @@ func NewAtlasClient(baseURL, token string, httpClient *http.Client) (*AtlasClien
 	}
 
 	trimmedToken := strings.TrimSpace(token)
+	trimmedWorkspace := strings.TrimSpace(workspace)
 	opts := []ClientOption{WithHTTPClient(effectiveClient)}
-	if trimmedToken != "" {
+	if trimmedToken != "" || trimmedWorkspace != "" {
 		opts = append(opts, WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
-			req.Header.Set("Authorization", "Bearer "+trimmedToken)
+			if trimmedToken != "" {
+				req.Header.Set("Authorization", "Bearer "+trimmedToken)
+			}
+			if trimmedWorkspace != "" {
+				req.Header.Set(WorkspaceHeaderName, trimmedWorkspace)
+			}
 			return nil
 		}))
 	}
@@ -70,6 +85,7 @@ func NewAtlasClient(baseURL, token string, httpClient *http.Client) (*AtlasClien
 		raw:        raw,
 		baseURL:    trimmedURL,
 		token:      trimmedToken,
+		workspace:  trimmedWorkspace,
 		httpClient: effectiveClient,
 	}, nil
 }
@@ -87,6 +103,11 @@ func (c *AtlasClient) HTTPClient() *http.Client {
 // BearerToken 返回构造客户端时显式传入的静态 Bearer Token（若有）。
 func (c *AtlasClient) BearerToken() string {
 	return c.token
+}
+
+// Workspace 返回客户端绑定的工作区上下文（ID 或 Slug，若有）。
+func (c *AtlasClient) Workspace() string {
+	return c.workspace
 }
 
 // Raw 返回底层 oapi-codegen 生成的 ClientWithResponses 供高级或后续命令复用。
@@ -107,6 +128,57 @@ func (c *AtlasClient) GetMe(ctx context.Context) (*PrincipalContext, error) {
 		return nil, fmt.Errorf("服务端返回空的 /api/me 响应")
 	}
 	return resp.JSON200, nil
+}
+
+// ListWorkspaces 获取当前认证主体所属的工作区列表。
+func (c *AtlasClient) ListWorkspaces(ctx context.Context) ([]WorkspaceResponse, error) {
+	resp, err := c.raw.ListWorkspacesWithResponse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode() < 200 || resp.StatusCode() >= 300 {
+		return nil, parseAPIError(resp.StatusCode(), resp.Body)
+	}
+	if resp.JSON200 == nil {
+		return []WorkspaceResponse{}, nil
+	}
+	return *resp.JSON200, nil
+}
+
+// GetWorkspace 按 ID 或 Slug 获取工作区详情。
+func (c *AtlasClient) GetWorkspace(ctx context.Context, idOrSlug string) (*WorkspaceResponse, error) {
+	resp, err := c.raw.GetWorkspaceWithResponse(ctx, idOrSlug)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode() < 200 || resp.StatusCode() >= 300 {
+		return nil, parseAPIError(resp.StatusCode(), resp.Body)
+	}
+	if resp.JSON200 == nil {
+		return nil, fmt.Errorf("服务端返回空的工作区响应")
+	}
+	return resp.JSON200, nil
+}
+
+// CreateWorkspace 创建新工作区。
+func (c *AtlasClient) CreateWorkspace(ctx context.Context, body CreateWorkspaceRequest) (*WorkspaceResponse, error) {
+	resp, err := c.raw.CreateWorkspaceWithResponse(ctx, body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode() < 200 || resp.StatusCode() >= 300 {
+		return nil, parseAPIError(resp.StatusCode(), resp.Body)
+	}
+	if resp.JSON201 != nil {
+		return resp.JSON201, nil
+	}
+	if len(resp.Body) > 0 {
+		var parsed WorkspaceResponse
+		if err := json.Unmarshal(resp.Body, &parsed); err == nil {
+			return &parsed, nil
+		}
+	}
+	return nil, fmt.Errorf("服务端返回空的创建工作区响应")
 }
 
 // ListProjects 获取当前主体可访问的项目列表。
@@ -416,6 +488,9 @@ func (c *AtlasClient) UploadAttachment(ctx context.Context, filePath string, pro
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	if c.workspace != "" {
+		req.Header.Set(WorkspaceHeaderName, c.workspace)
 	}
 
 	httpClient := c.httpClient
