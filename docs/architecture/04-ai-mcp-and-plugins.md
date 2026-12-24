@@ -9,10 +9,10 @@
    - 所有外部或独立插件模块只依赖 `Abstractions`，严禁反向引用业务模块内部实现。
 2. **`Noa.Atlas.Modules.Issues`（核心业务模块，按 Vertical Slice 组织）**
    - 保持 `OrchardCore.Module.Targets` 模块身份（`Startup.cs` + `Manifest.cs`），内部按功能垂直切片重构目录：
-     - `Features/AuthAcl/`（Principals、Token、Project ACL 校验）
+     - `Features/AuthAcl/`（Principals、Token、Workspaces 成员与 Project ACL 双层校验）
      - `Features/Projects/`（`ltree` 项目树、隐性项目、短 ID 原子发号与别名）
      - `Features/Tasks/`（任务 CRUD、WBS 父子拆解、状态流转与门禁、速记收件箱）
-     - `Features/Cycles/`（全局跨项目周期）
+     - `Features/Cycles/`（Workspace 级跨项目周期）
      - `Features/StarMap/`（DAG `task_links`、递归 CTE 防环、拓扑图谱与进度聚合 API）
      - `Features/Jql/`（Parser + AST + `Expression<Func<...>>` 编译器 + `saved_views`）
      - `Features/Mcp/`（原生 MCP Server 端点与工具暴露）
@@ -30,7 +30,7 @@
 
 * **核心界面区块**：
   1. **随手速记板（Quick Capture）**：全局快捷键/顶部入口/移动端首屏直达，支持预设多个个人隐性项目切换，回车即建单。
-  2. **多维工作台（桌面端）**：同一套数据源在 `List`、`Board`、`Swimlane`、`Backlog`、`Cycle` 间无缝切换；提供可视化筛选器并支持一键切出 JQL 输入栏。
+  2. **多维工作台（桌面端）**：支持 **Workspace 切换**（集合/创建类 API 统一注入 `X-Workspace-Id` Header，缺省回退默认空间；单资源直链如 `/api/tasks/{idOrKey}` 由服务端反查所属 Workspace 并校验权限），同一套数据源在 `List`、`Board`、`Swimlane`、`Backlog`、`Cycle` 间无缝切换；提供可视化筛选器与 `Personal` / `Workspace` 共享视图，并支持一键切出 JQL 输入栏。
   3. **星图视图（Constellation）**：基于任务 `parent_task_id` 与 `task_links` 绘制网格化拓扑图，节点直接显示短 ID、标题、状态色标、子任务/前置阻塞进度及责任人（Human/Agent）。
   4. **Live Markdown 编辑器**：集成即时语法高亮所见即所得编辑器（类似 Obsidian / Joplin 体验），配合受控的附件/图片上传与 `#短ID`、`@成员` 引用卡片。
   5. **移动端极简模式**：自适应简化为**速记入口 + 传统素净列表**，专注随手记录与快速核对勾选。
@@ -40,7 +40,10 @@
 
 ## 3. AI 原生协同：MCP + CLI
 
-原则：**人能读取、编辑、串联的核心能力，AI Agent 通过 `api_tokens`（带独立 `Agent` 账号与 Project ACL 边界）均可等价参与，并全量记入 `task_activities` 审计日志。**
+原则：**人能读取、编辑、串联的核心能力，AI Agent 通过 `api_tokens`（带独立 `Agent` 账号）均可等价参与，并全量记入 `task_activities` 审计日志。**
+
+* **双层权限约束**：Agent 账号与人类用户遵循完全一致的 Workspace + Project 双层权限模型——Agent 必须先作为成员加入目标 **Workspace**（按 `WorkspaceRole` 受限，例如以 `Guest` 身份接入时默认无权访问任何项目），并满足目标项目的 `ProjectVisibility` / Project ACL 授权，方可读取或操作对应任务；Agent 同样无法越权访问未加入的 Workspace 或他人的 `Private` 项目。
+* **Workspace 上下文传递**：集合/创建类 MCP Tool 与 HTTP API / CLI 一致，支持通过 `X-Workspace-Id` Header（UUID 或 `slug`）指定目标 **Workspace** 上下文，缺省自动回退至该账号的默认 Workspace；单资源直链操作（如按任务短 ID/UUID 读取或更新）由服务端根据资源反查所属 Workspace 并执行双层权限校验。
 
 | 能力域 | MCP Tool / CLI 能力 | 说明 |
 | :--- | :--- | :--- |
@@ -56,6 +59,6 @@
 
 1. **Phase 0（工程就绪）**：初始化 Git 仓库；固化本规范；补齐 `Noa.Atlas.Abstractions` 与 `IDesignTimeDbContextFactory`，用 EF Core Migrations 替代 `EnsureCreated()`。
 2. **Phase 1（可用最小闭环）**：
-   - 后端：落地 `principals`（Human/Agent）、`projects`（`ltree` 嵌套 + 隐性项目 + `workflow_id` 继承 + ACL + 原子发号/短 ID 别名）、`workflows` / `workflow_states`（内置二态/三态/多态预设）、`tasks`（全局数字 ID + 3 阶段状态/`resolution` + WBS）、`task_links`（DAG 防环）、全局 `cycles`、`saved_views` 基础接口，以及第一版 JQL 核心解析器与基础 MCP 端点。
+   - 后端：落地 `principals`（全局 Human/Agent 身份）、`workspaces` / `workspace_members`（含三段式无损迁移 Expand → Backfill `Default Workspace` → Contract `NOT NULL`）、`projects`（`workspace_id` + `ltree` 嵌套 + 隐性项目 + `workflow_id` 继承 + 双层权限 + 原子发号/短 ID 别名）、`workflows` / `workflow_states`（内置二态/三态/多态预设 + Workspace 自定义）、`tasks`（全局数字 ID + 3 阶段状态/`resolution` + WBS）、`task_links`（DAG 防环）、Workspace 级 `cycles`、`saved_views`（`workspace_id` + `Personal`/`Workspace` 作用域）基础接口，以及第一版 JQL 核心解析器与基础 MCP 端点。
    - 前端：迁移至 Nuxt 4 + `@nuxt/ui` v4，跑通 **速记板 + 桌面清单/看板/泳道切换 + 基础星图预览 + Live Markdown 详情 + 移动端极简列表**。
 3. **Phase 2（协同深化与跨库 SSOT）**：`initiatives`、`repositories` / `domain_repositories`、`issue_git_links`（GitHub / 自建 GitLab 联动）、可视化自定义工作流编辑器（`workflow_transitions` + `JSONB` 门禁）、`WAS`/`CHANGED` 时态 JQL、独立 CLI 工具与插件扩展机制。

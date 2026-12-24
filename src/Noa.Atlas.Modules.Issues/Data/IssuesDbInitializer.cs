@@ -7,16 +7,90 @@ namespace Noa.Atlas.Modules.Issues.Data;
 
 public static class IssuesDbInitializer
 {
-    public static void EnsureInitialized(IssuesDbContext db, bool seedDevAgentToken = false)
+    public static void EnsureInitialized(
+        IssuesDbContext db,
+        bool seedDevAgentToken = false,
+        bool seedDemoData = true)
     {
         db.Database.Migrate();
 
-        if (db.Workflows.Any())
+        // 1. 三套内置可复用工作流预设（所有环境均初始化）
+        if (!db.Workflows.Any())
+        {
+            var wfTodoSeed = new Workflow
+            {
+                Key = "todo",
+                Name = "极简二态（ToDo）",
+                Description = "个人杂事与速记默认方案：仅「未完成 / 已完成」开关两态。",
+                StrictTransitions = false,
+                IsSystem = true,
+                States =
+                [
+                    new WorkflowState { Id = Guid.CreateVersion7(), Name = "未完成", Category = StateCategory.Open, Color = "#64748b", SortOrder = 10, IsDefault = true },
+                    new WorkflowState { Id = Guid.CreateVersion7(), Name = "已完成", Category = StateCategory.Closed, Color = "#10b981", SortOrder = 20, IsDefault = true }
+                ]
+            };
+
+            var wfSimpleSeed = new Workflow
+            {
+                Key = "simple",
+                Name = "标准三态（Simple）",
+                Description = "通用默认方案：待办 → 进行中 → 已结束。",
+                StrictTransitions = false,
+                IsSystem = true,
+                States =
+                [
+                    new WorkflowState { Id = Guid.CreateVersion7(), Name = "待办", Category = StateCategory.Open, Color = "#3b82f6", SortOrder = 10, IsDefault = true },
+                    new WorkflowState { Id = Guid.CreateVersion7(), Name = "进行中", Category = StateCategory.Active, Color = "#f59e0b", SortOrder = 20, IsDefault = true },
+                    new WorkflowState { Id = Guid.CreateVersion7(), Name = "已结束", Category = StateCategory.Closed, Color = "#10b981", SortOrder = 30, IsDefault = true }
+                ]
+            };
+
+            var wfEngineeringSeed = new Workflow
+            {
+                Key = "engineering",
+                Name = "研发多态（Engineering）",
+                Description = "研发项目可选方案：待办 → 开发中 → 评审中 → 已结束。",
+                StrictTransitions = false,
+                IsSystem = true,
+                States =
+                [
+                    new WorkflowState { Id = Guid.CreateVersion7(), Name = "待办", Category = StateCategory.Open, Color = "#3b82f6", SortOrder = 10, IsDefault = true },
+                    new WorkflowState { Id = Guid.CreateVersion7(), Name = "开发中", Category = StateCategory.Active, Color = "#f59e0b", SortOrder = 20, IsDefault = true },
+                    new WorkflowState { Id = Guid.CreateVersion7(), Name = "评审中", Category = StateCategory.Active, Color = "#8b5cf6", SortOrder = 30, IsDefault = false },
+                    new WorkflowState { Id = Guid.CreateVersion7(), Name = "已结束", Category = StateCategory.Closed, Color = "#10b981", SortOrder = 40, IsDefault = true }
+                ]
+            };
+
+            db.Workflows.AddRange(wfTodoSeed, wfSimpleSeed, wfEngineeringSeed);
+            db.SaveChanges();
+        }
+
+        if (!seedDemoData)
         {
             return;
         }
 
-        // 1. 主体（默认人类所有者 + 协同 Agent + 协作示例成员）
+        if (db.Principals.Any(p => p.Id == HttpCurrentPrincipalAccessor.DefaultOwnerPrincipalId))
+        {
+            return;
+        }
+
+        var wfTodo = db.Workflows
+            .Include(w => w.States)
+            .First(w => w.WorkspaceId == null && w.Key == "todo");
+        var wfEngineering = db.Workflows
+            .Include(w => w.States)
+            .First(w => w.WorkspaceId == null && w.Key == "engineering");
+
+        var todoOpenId = wfTodo.States.First(s => s.Category == StateCategory.Open).Id;
+        var todoClosedId = wfTodo.States.First(s => s.Category == StateCategory.Closed).Id;
+        var engOpenId = wfEngineering.States.First(s => s.Category == StateCategory.Open).Id;
+        var engDevId = wfEngineering.States.First(s => s.Category == StateCategory.Active && s.IsDefault).Id;
+        var engReviewId = wfEngineering.States.First(s => s.Category == StateCategory.Active && !s.IsDefault).Id;
+        var engClosedId = wfEngineering.States.First(s => s.Category == StateCategory.Closed).Id;
+
+        // 2. 示例主体（默认人类所有者 + 协同 Agent + 协作示例成员）
         var owner = new Principal
         {
             Id = HttpCurrentPrincipalAccessor.DefaultOwnerPrincipalId,
@@ -58,6 +132,29 @@ public static class IssuesDbInitializer
 
         db.Principals.AddRange(owner, agent, alice);
 
+        // 2.5 默认工作空间及成员关系（若已由 BootstrapAdminSeeder 创建则复用）
+        var defaultWorkspace = db.Workspaces.FirstOrDefault(w => w.IsDefault)
+            ?? db.Workspaces.FirstOrDefault(w => w.Slug == "default");
+        if (defaultWorkspace is null)
+        {
+            defaultWorkspace = new Workspace
+            {
+                Id = Guid.CreateVersion7(),
+                Slug = "default",
+                Name = "Default Workspace",
+                Description = "默认工作空间",
+                IsDefault = true,
+                OwnerPrincipalId = owner.Id
+            };
+            db.Workspaces.Add(defaultWorkspace);
+        }
+
+        db.WorkspaceMembers.AddRange(
+            new WorkspaceMember { WorkspaceId = defaultWorkspace.Id, PrincipalId = owner.Id, Role = WorkspaceRole.Owner },
+            new WorkspaceMember { WorkspaceId = defaultWorkspace.Id, PrincipalId = agent.Id, Role = WorkspaceRole.Member },
+            new WorkspaceMember { WorkspaceId = defaultWorkspace.Id, PrincipalId = alice.Id, Role = WorkspaceRole.Member }
+        );
+
         // 仅在 Development 且显式开启 DevMock 时写入默认 Agent Token
         if (seedDevAgentToken)
         {
@@ -70,68 +167,12 @@ public static class IssuesDbInitializer
             });
         }
 
-        // 2. 三套内置可复用工作流预设
-        var todoOpenId = Guid.CreateVersion7();
-        var todoClosedId = Guid.CreateVersion7();
-        var wfTodo = new Workflow
-        {
-            Key = "todo",
-            Name = "极简二态（ToDo）",
-            Description = "个人杂事与速记默认方案：仅「未完成 / 已完成」开关两态。",
-            StrictTransitions = false,
-            IsSystem = true,
-            States =
-            [
-                new WorkflowState { Id = todoOpenId, Name = "未完成", Category = StateCategory.Open, Color = "#64748b", SortOrder = 10, IsDefault = true },
-                new WorkflowState { Id = todoClosedId, Name = "已完成", Category = StateCategory.Closed, Color = "#10b981", SortOrder = 20, IsDefault = true }
-            ]
-        };
-
-        var simpleOpenId = Guid.CreateVersion7();
-        var simpleActiveId = Guid.CreateVersion7();
-        var simpleClosedId = Guid.CreateVersion7();
-        var wfSimple = new Workflow
-        {
-            Key = "simple",
-            Name = "标准三态（Simple）",
-            Description = "通用默认方案：待办 → 进行中 → 已结束。",
-            StrictTransitions = false,
-            IsSystem = true,
-            States =
-            [
-                new WorkflowState { Id = simpleOpenId, Name = "待办", Category = StateCategory.Open, Color = "#3b82f6", SortOrder = 10, IsDefault = true },
-                new WorkflowState { Id = simpleActiveId, Name = "进行中", Category = StateCategory.Active, Color = "#f59e0b", SortOrder = 20, IsDefault = true },
-                new WorkflowState { Id = simpleClosedId, Name = "已结束", Category = StateCategory.Closed, Color = "#10b981", SortOrder = 30, IsDefault = true }
-            ]
-        };
-
-        var engOpenId = Guid.CreateVersion7();
-        var engDevId = Guid.CreateVersion7();
-        var engReviewId = Guid.CreateVersion7();
-        var engClosedId = Guid.CreateVersion7();
-        var wfEngineering = new Workflow
-        {
-            Key = "engineering",
-            Name = "研发多态（Engineering）",
-            Description = "研发项目可选方案：待办 → 开发中 → 评审中 → 已结束。",
-            StrictTransitions = false,
-            IsSystem = true,
-            States =
-            [
-                new WorkflowState { Id = engOpenId, Name = "待办", Category = StateCategory.Open, Color = "#3b82f6", SortOrder = 10, IsDefault = true },
-                new WorkflowState { Id = engDevId, Name = "开发中", Category = StateCategory.Active, Color = "#f59e0b", SortOrder = 20, IsDefault = true },
-                new WorkflowState { Id = engReviewId, Name = "评审中", Category = StateCategory.Active, Color = "#8b5cf6", SortOrder = 30, IsDefault = false },
-                new WorkflowState { Id = engClosedId, Name = "已结束", Category = StateCategory.Closed, Color = "#10b981", SortOrder = 40, IsDefault = true }
-            ]
-        };
-
-        db.Workflows.AddRange(wfTodo, wfSimple, wfEngineering);
-
         // 3. 项目树（含个人隐性项目 + 多层嵌套工程项目）
         var lifeId = Guid.CreateVersion7();
         var lifeProject = new Project
         {
             Id = lifeId,
+            WorkspaceId = defaultWorkspace.Id,
             Path = new LTree(Project.ToLTreeLabel(lifeId)),
             Name = "生活杂事",
             Description = "默认个人隐性速记项目：无前缀，使用全局 #数字编号与极简二态。",
@@ -147,6 +188,7 @@ public static class IssuesDbInitializer
         var noteProject = new Project
         {
             Id = noteId,
+            WorkspaceId = defaultWorkspace.Id,
             Path = new LTree(Project.ToLTreeLabel(noteId)),
             Name = "开发速记",
             Description = "随手记下的技术灵感与待核查事项。",
@@ -162,6 +204,7 @@ public static class IssuesDbInitializer
         var atlasRoot = new Project
         {
             Id = atlasRootId,
+            WorkspaceId = defaultWorkspace.Id,
             Path = new LTree(Project.ToLTreeLabel(atlasRootId)),
             Name = "NoaAtlas 核心",
             Description = "主工作台与跨仓库调度平台（已授权 Agent 协同）。",
@@ -177,6 +220,7 @@ public static class IssuesDbInitializer
         var coreChild = new Project
         {
             Id = coreChildId,
+            WorkspaceId = defaultWorkspace.Id,
             ParentId = atlasRootId,
             Path = new LTree($"{Project.ToLTreeLabel(atlasRootId)}.{Project.ToLTreeLabel(coreChildId)}"),
             Name = "后端引擎",
@@ -193,6 +237,7 @@ public static class IssuesDbInitializer
         var webChild = new Project
         {
             Id = webChildId,
+            WorkspaceId = defaultWorkspace.Id,
             ParentId = atlasRootId,
             Path = new LTree($"{Project.ToLTreeLabel(atlasRootId)}.{Project.ToLTreeLabel(webChildId)}"),
             Name = "Nuxt 工作台",
@@ -215,6 +260,7 @@ public static class IssuesDbInitializer
         // 4. 全局跨项目 Cycle
         var cycle = new Cycle
         {
+            WorkspaceId = defaultWorkspace.Id,
             OwnerPrincipalId = owner.Id,
             Name = "W52 跨项目冲刺",
             Goal = "跑通 Phase 1 数据基石、星图可视化与速记列表",

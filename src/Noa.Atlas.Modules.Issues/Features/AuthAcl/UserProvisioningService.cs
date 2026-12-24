@@ -48,10 +48,64 @@ public sealed class UserProvisioningService(
         profile.PrincipalId = principal.Id;
 
         db.Principals.Add(principal);
-        await EnsureDefaultScratchpadAsync(principal.Id, now, ct);
+
+        var defaultWorkspace = await EnsureDefaultWorkspaceAsync(principal.Id, now, ct);
+
+        var role = isInstanceAdmin || defaultWorkspace.OwnerPrincipalId == principal.Id
+            ? WorkspaceRole.Owner
+            : await ResolveDefaultWorkspaceRoleAsync(ct);
+
+        var hasMembership = await db.WorkspaceMembers
+            .AnyAsync(m => m.WorkspaceId == defaultWorkspace.Id && m.PrincipalId == principal.Id, ct);
+        if (!hasMembership)
+        {
+            db.WorkspaceMembers.Add(new WorkspaceMember
+            {
+                WorkspaceId = defaultWorkspace.Id,
+                PrincipalId = principal.Id,
+                Role = role,
+                JoinedAt = now
+            });
+        }
+
+        await EnsureDefaultScratchpadAsync(principal.Id, defaultWorkspace.Id, now, ct);
         await db.SaveChangesAsync(ct);
 
         return principal;
+    }
+
+    public async Task<Workspace> EnsureDefaultWorkspaceAsync(
+        Guid fallbackOwnerPrincipalId,
+        DateTimeOffset now,
+        CancellationToken ct = default)
+    {
+        var workspace = await db.Workspaces
+            .FirstOrDefaultAsync(w => w.IsDefault, ct)
+            ?? await db.Workspaces.FirstOrDefaultAsync(w => w.Slug == "default", ct);
+
+        if (workspace is not null)
+        {
+            if (!workspace.IsDefault)
+            {
+                workspace.IsDefault = true;
+                workspace.UpdatedAt = now;
+            }
+            return workspace;
+        }
+
+        workspace = new Workspace
+        {
+            Id = Guid.CreateVersion7(),
+            Slug = "default",
+            Name = "Default Workspace",
+            Description = "默认工作空间",
+            IsDefault = true,
+            OwnerPrincipalId = fallbackOwnerPrincipalId,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        db.Workspaces.Add(workspace);
+        return workspace;
     }
 
     public async Task EnsureDefaultScratchpadAsync(
@@ -59,8 +113,18 @@ public sealed class UserProvisioningService(
         DateTimeOffset now,
         CancellationToken ct = default)
     {
+        var defaultWorkspace = await EnsureDefaultWorkspaceAsync(ownerPrincipalId, now, ct);
+        await EnsureDefaultScratchpadAsync(ownerPrincipalId, defaultWorkspace.Id, now, ct);
+    }
+
+    public async Task EnsureDefaultScratchpadAsync(
+        Guid ownerPrincipalId,
+        Guid workspaceId,
+        DateTimeOffset now,
+        CancellationToken ct = default)
+    {
         var hasScratchpad = await db.Projects
-            .AnyAsync(p => p.OwnerPrincipalId == ownerPrincipalId && p.IsImplicit, ct);
+            .AnyAsync(p => p.WorkspaceId == workspaceId && p.OwnerPrincipalId == ownerPrincipalId && p.IsImplicit, ct);
         if (hasScratchpad)
         {
             return;
@@ -68,12 +132,13 @@ public sealed class UserProvisioningService(
 
         var todoWorkflow = await db.Workflows
             .AsNoTracking()
-            .FirstOrDefaultAsync(w => w.Key == "todo", ct);
+            .FirstOrDefaultAsync(w => w.WorkspaceId == null && w.Key == "todo", ct);
 
         var projectId = Guid.CreateVersion7();
         db.Projects.Add(new Project
         {
             Id = projectId,
+            WorkspaceId = workspaceId,
             Path = new LTree(Project.ToLTreeLabel(projectId)),
             Name = "速记本",
             Description = "个人默认私有速记本：无前缀，使用全局 #数字编号与极简二态。",
@@ -84,6 +149,23 @@ public sealed class UserProvisioningService(
             OwnerPrincipalId = ownerPrincipalId,
             CreatedAt = now
         });
+    }
+
+    private async Task<WorkspaceRole> ResolveDefaultWorkspaceRoleAsync(CancellationToken ct)
+    {
+        var defaultRoleRaw = await db.InstanceSettings
+            .AsNoTracking()
+            .Where(s => s.Id == 1)
+            .Select(s => s.DefaultRole)
+            .FirstOrDefaultAsync(ct);
+
+        if (!string.IsNullOrWhiteSpace(defaultRoleRaw) &&
+            Enum.TryParse<WorkspaceRole>(defaultRoleRaw.Trim(), ignoreCase: true, out var parsed))
+        {
+            return parsed;
+        }
+
+        return WorkspaceRole.Member;
     }
 
     public static string NormalizeUsername(string username) => username.Trim().ToLowerInvariant();

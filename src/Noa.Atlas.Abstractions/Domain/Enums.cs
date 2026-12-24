@@ -26,6 +26,14 @@ public enum AclRole
     Admin = 2
 }
 
+public enum WorkspaceRole
+{
+    Guest = 0,
+    Member = 1,
+    Admin = 2,
+    Owner = 3
+}
+
 public enum StateCategory
 {
     Open = 0,

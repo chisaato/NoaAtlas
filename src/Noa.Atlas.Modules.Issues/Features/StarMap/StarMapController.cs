@@ -7,6 +7,7 @@ using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Tasks;
+using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
 namespace Noa.Atlas.Modules.Issues.Features.StarMap;
 
@@ -15,6 +16,7 @@ namespace Noa.Atlas.Modules.Issues.Features.StarMap;
 public sealed class StarMapController(
     IssuesDbContext db,
     ICurrentPrincipalAccessor principalAccessor,
+    WorkspaceContextAccessor workspaceContext,
     ProjectAccessService accessService,
     TaskIdentifierResolver resolver,
     StarMapService starMapService) : ControllerBase
@@ -41,7 +43,23 @@ public sealed class StarMapController(
         }
 
         var current = await principalAccessor.GetCurrentAsync(ct);
-        var accessible = await accessService.GetAccessibleProjectIdsAsync(current.PrincipalId, AclRole.Viewer, ct);
+        var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        if (wsResult.NotFound)
+        {
+            return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
+        }
+        if (wsResult.Forbidden)
+        {
+            return Forbid();
+        }
+        if (wsResult.Workspace is null)
+        {
+            return Ok(new StarMapConstellationResponse([], []));
+        }
+
+        var currentWorkspaceId = wsResult.Workspace.Id;
+        var accessible = await accessService.GetAccessibleProjectIdsAsync(
+            current.PrincipalId, AclRole.Viewer, currentWorkspaceId, ct);
 
         // 显式指定的项目必须可见，否则返回 403 而非静默空图
         if (projectId.HasValue && !accessible.Contains(projectId.Value))
@@ -49,8 +67,8 @@ public sealed class StarMapController(
             return Forbid();
         }
 
-        // 显式指定的 Cycle 必须存在，否则返回 404 而非静默空图
-        if (cycleId.HasValue && !await db.Cycles.AnyAsync(c => c.Id == cycleId.Value, ct))
+        // 显式指定的 Cycle 必须存在且属于当前 Workspace，否则返回 404 而非静默空图
+        if (cycleId.HasValue && !await db.Cycles.AnyAsync(c => c.Id == cycleId.Value && c.WorkspaceId == currentWorkspaceId, ct))
         {
             return NotFound(new ApiErrorResponse("cycle_not_found", "指定的 Cycle 不存在。"));
         }

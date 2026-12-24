@@ -8,6 +8,7 @@ using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Workflows;
+using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
 namespace Noa.Atlas.Modules.Issues.Features.Projects;
 
@@ -16,6 +17,8 @@ namespace Noa.Atlas.Modules.Issues.Features.Projects;
 public sealed class ProjectsController(
     IssuesDbContext db,
     ICurrentPrincipalAccessor principalAccessor,
+    WorkspaceContextAccessor workspaceContext,
+    WorkspaceAccessService workspaceAccess,
     ProjectAccessService accessService,
     ProjectsService projectsService,
     WorkflowService workflowService) : ControllerBase
@@ -71,6 +74,7 @@ public sealed class ProjectsController(
 
     public sealed record ProjectResponse(
         Guid Id,
+        Guid WorkspaceId,
         Guid? ParentId,
         string Path,
         string Name,
@@ -91,10 +95,27 @@ public sealed class ProjectsController(
     [EndpointName("listProjects")]
     [ProducesResponseType(typeof(IReadOnlyList<ProjectResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<ProjectResponse>>> List(CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        var accessibleIds = await accessService.GetAccessibleProjectIdsAsync(current.PrincipalId, AclRole.Viewer, ct);
+        var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        if (wsResult.NotFound)
+        {
+            return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
+        }
+        if (wsResult.Forbidden)
+        {
+            return Forbid();
+        }
+        if (wsResult.Workspace is null)
+        {
+            return Ok(Array.Empty<ProjectResponse>());
+        }
+
+        var accessibleIds = await accessService.GetAccessibleProjectIdsAsync(
+            current.PrincipalId, AclRole.Viewer, wsResult.Workspace.Id, ct);
 
         var projects = await db.Projects
             .AsNoTracking()
@@ -105,6 +126,7 @@ public sealed class ProjectsController(
             .Select(p => new
             {
                 p.Id,
+                p.WorkspaceId,
                 p.ParentId,
                 Path = p.Path.ToString(),
                 p.Name,
@@ -128,6 +150,7 @@ public sealed class ProjectsController(
             var wf = await workflowService.ResolveProjectWorkflowAsync(p.Id, ct);
             result.Add(new ProjectResponse(
                 p.Id,
+                p.WorkspaceId,
                 p.ParentId,
                 p.Path,
                 p.Name,
@@ -178,20 +201,14 @@ public sealed class ProjectsController(
 
         var current = await principalAccessor.GetCurrentAsync(ct);
 
+        Guid targetWorkspaceId;
         string? parentPath = null;
         if (req.ParentId.HasValue)
         {
-            var canAccessParent = await accessService.HasProjectAccessAsync(
-                current.PrincipalId, req.ParentId.Value, AclRole.Member, ct);
-            if (!canAccessParent)
-            {
-                return Forbid();
-            }
-
             var parent = await db.Projects
                 .AsNoTracking()
                 .Where(p => p.Id == req.ParentId.Value)
-                .Select(p => new { p.Id, Path = p.Path.ToString() })
+                .Select(p => new { p.Id, p.WorkspaceId, Path = p.Path.ToString() })
                 .FirstOrDefaultAsync(ct);
 
             if (parent is null)
@@ -199,7 +216,53 @@ public sealed class ProjectsController(
                 return NotFound(new ApiErrorResponse("parent_project_not_found", "未找到指定的父级项目。"));
             }
 
+            var canAccessParent = await accessService.HasProjectAccessAsync(
+                current.PrincipalId, req.ParentId.Value, AclRole.Member, ct);
+            if (!canAccessParent)
+            {
+                return Forbid();
+            }
+
+            // 如果显式指定了其他 Workspace，校验子项目与父项目必须同属一个 Workspace
+            var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+            if (wsResult.ExplicitRequested)
+            {
+                if (wsResult.NotFound)
+                {
+                    return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
+                }
+                if (wsResult.Forbidden)
+                {
+                    return Forbid();
+                }
+                if (wsResult.Workspace!.Id != parent.WorkspaceId)
+                {
+                    return BadRequest(new ApiErrorResponse("cross_workspace_parent", "子项目必须与父项目属于同一个工作空间。"));
+                }
+            }
+
+            targetWorkspaceId = parent.WorkspaceId;
             parentPath = parent.Path;
+        }
+        else
+        {
+            var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+            if (wsResult.NotFound)
+            {
+                return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
+            }
+            if (wsResult.Forbidden || wsResult.Workspace is null || wsResult.Role is null)
+            {
+                return Forbid();
+            }
+
+            // Guest 不可创建顶层项目
+            if (wsResult.Role.Value < WorkspaceRole.Member)
+            {
+                return Forbid();
+            }
+
+            targetWorkspaceId = wsResult.Workspace.Id;
         }
 
         string? normalizedPrefix = null;
@@ -225,6 +288,7 @@ public sealed class ProjectsController(
         var project = new Project
         {
             Id = projectId,
+            WorkspaceId = targetWorkspaceId,
             ParentId = req.ParentId,
             Path = new LTree(pathStr),
             Name = req.Name.Trim(),
@@ -385,12 +449,19 @@ public sealed class ProjectsController(
     [HttpPut("{id:guid}/acl")]
     [EndpointName("upsertProjectAcl")]
     [ProducesResponseType<ProjectAclUpsertResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ProjectAclUpsertResponse>> UpsertAcl(Guid id, [FromBody] UpsertAclRequest req, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null)
+        {
+            return NotFound(new ApiErrorResponse("project_not_found", "未找到指定的项目。"));
+        }
+
         if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
         {
             return Forbid();
@@ -399,6 +470,11 @@ public sealed class ProjectsController(
         if (!await db.Principals.AnyAsync(p => p.Id == req.PrincipalId, ct))
         {
             return NotFound(new ApiErrorResponse("principal_not_found", "未找到授权主体。"));
+        }
+
+        if (!await workspaceAccess.HasWorkspaceAccessAsync(req.PrincipalId, project.WorkspaceId, WorkspaceRole.Guest, ct))
+        {
+            return BadRequest(new ApiErrorResponse("principal_not_in_workspace", "目标主体尚未加入该项目所属的工作空间。"));
         }
 
         var entry = await db.AclEntries
@@ -420,8 +496,7 @@ public sealed class ProjectsController(
             entry.Role = req.Role;
         }
 
-        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
-        if (project is not null && project.Visibility == ProjectVisibility.Private)
+        if (project.Visibility == ProjectVisibility.Private)
         {
             project.Visibility = ProjectVisibility.Shared;
         }
@@ -466,6 +541,7 @@ public sealed class ProjectsController(
             .Select(x => new
             {
                 x.Id,
+                x.WorkspaceId,
                 x.ParentId,
                 Path = x.Path.ToString(),
                 x.Name,
@@ -487,6 +563,7 @@ public sealed class ProjectsController(
 
         return new ProjectResponse(
             p.Id,
+            p.WorkspaceId,
             p.ParentId,
             p.Path,
             p.Name,

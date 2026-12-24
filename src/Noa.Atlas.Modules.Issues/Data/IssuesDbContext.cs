@@ -22,6 +22,9 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
     public DbSet<PendingLinkTicket> PendingLinkTickets => Set<PendingLinkTicket>();
     public DbSet<CliAuthRequest> CliAuthRequests => Set<CliAuthRequest>();
 
+    public DbSet<Workspace> Workspaces => Set<Workspace>();
+    public DbSet<WorkspaceMember> WorkspaceMembers => Set<WorkspaceMember>();
+
     public DbSet<Workflow> Workflows => Set<Workflow>();
     public DbSet<WorkflowState> WorkflowStates => Set<WorkflowState>();
     public DbSet<Project> Projects => Set<Project>();
@@ -262,6 +265,43 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<Workspace>(e =>
+        {
+            e.ToTable("workspaces");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Slug).HasMaxLength(64).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(128).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(512);
+            e.Property(x => x.IsDefault).HasDefaultValue(false);
+            e.HasIndex(x => x.Slug).IsUnique();
+            e.HasIndex(x => x.IsDefault).IsUnique().HasFilter("is_default = true");
+            e.HasIndex(x => x.OwnerPrincipalId);
+            e.HasOne(x => x.OwnerPrincipal)
+                .WithMany()
+                .HasForeignKey(x => x.OwnerPrincipalId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<WorkspaceMember>(e =>
+        {
+            e.ToTable("workspace_members");
+            e.HasKey(x => new { x.WorkspaceId, x.PrincipalId });
+            e.Property(x => x.Role).HasConversion<string>().HasMaxLength(16).IsRequired();
+            e.HasIndex(x => x.PrincipalId);
+            e.HasOne(x => x.Workspace)
+                .WithMany(x => x.Members)
+                .HasForeignKey(x => x.WorkspaceId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Principal)
+                .WithMany()
+                .HasForeignKey(x => x.PrincipalId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.InvitedByPrincipal)
+                .WithMany()
+                .HasForeignKey(x => x.InvitedByPrincipalId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
         modelBuilder.Entity<Workflow>(e =>
         {
             e.ToTable("workflows");
@@ -269,7 +309,18 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
             e.Property(x => x.Key).HasMaxLength(64).IsRequired();
             e.Property(x => x.Name).HasMaxLength(128).IsRequired();
             e.Property(x => x.Description).HasMaxLength(512);
-            e.HasIndex(x => x.Key).IsUnique();
+            e.HasIndex(x => x.Key)
+                .IsUnique()
+                .HasFilter("workspace_id IS NULL")
+                .HasDatabaseName("ix_workflows_key_system");
+            e.HasIndex(x => new { x.WorkspaceId, x.Key })
+                .IsUnique()
+                .HasFilter("workspace_id IS NOT NULL")
+                .HasDatabaseName("ix_workflows_workspace_id_key");
+            e.HasOne(x => x.Workspace)
+                .WithMany(x => x.Workflows)
+                .HasForeignKey(x => x.WorkspaceId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<WorkflowState>(e =>
@@ -299,6 +350,12 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
             e.HasIndex(x => x.Path).HasMethod("gist");
             e.HasIndex(x => x.KeyPrefix).IsUnique().HasFilter("key_prefix IS NOT NULL");
             e.HasIndex(x => x.OwnerPrincipalId);
+            e.HasIndex(x => x.WorkspaceId);
+
+            e.HasOne(x => x.Workspace)
+                .WithMany(x => x.Projects)
+                .HasForeignKey(x => x.WorkspaceId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             e.HasOne(x => x.Parent)
                 .WithMany(x => x.Children)
@@ -434,6 +491,11 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
             e.Property(x => x.Name).HasMaxLength(128).IsRequired();
             e.Property(x => x.Goal).HasMaxLength(512);
             e.HasIndex(x => x.OwnerPrincipalId);
+            e.HasIndex(x => x.WorkspaceId);
+            e.HasOne(x => x.Workspace)
+                .WithMany(x => x.Cycles)
+                .HasForeignKey(x => x.WorkspaceId)
+                .OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.OwnerPrincipal)
                 .WithMany()
                 .HasForeignKey(x => x.OwnerPrincipalId)
@@ -465,6 +527,11 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
             e.Property(x => x.SwimlaneAxis).HasMaxLength(32).IsRequired();
             e.Property(x => x.Density).HasMaxLength(24).IsRequired();
             e.HasIndex(x => new { x.OwnerPrincipalId, x.SortOrder });
+            e.HasIndex(x => x.WorkspaceId);
+            e.HasOne(x => x.Workspace)
+                .WithMany(x => x.SavedViews)
+                .HasForeignKey(x => x.WorkspaceId)
+                .OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.OwnerPrincipal)
                 .WithMany()
                 .HasForeignKey(x => x.OwnerPrincipalId)

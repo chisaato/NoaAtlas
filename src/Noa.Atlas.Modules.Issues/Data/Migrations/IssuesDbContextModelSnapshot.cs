@@ -322,11 +322,18 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("starts_at");
 
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.HasKey("Id")
                         .HasName("pk_cycles");
 
                     b.HasIndex("OwnerPrincipalId")
                         .HasDatabaseName("ix_cycles_owner_principal_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_cycles_workspace_id");
 
                     b.ToTable("cycles", "issues");
                 });
@@ -886,6 +893,10 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("workflow_id");
 
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.HasKey("Id")
                         .HasName("pk_projects");
 
@@ -907,6 +918,9 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
 
                     b.HasIndex("WorkflowId")
                         .HasDatabaseName("ix_projects_workflow_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_projects_workspace_id");
 
                     b.ToTable("projects", "issues");
                 });
@@ -1069,8 +1083,15 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("swimlane_axis");
 
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.HasKey("Id")
                         .HasName("pk_saved_views");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_saved_views_workspace_id");
 
                     b.HasIndex("OwnerPrincipalId", "SortOrder")
                         .HasDatabaseName("ix_saved_views_owner_principal_id_sort_order");
@@ -1417,12 +1438,22 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("strict_transitions");
 
+                    b.Property<Guid?>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.HasKey("Id")
                         .HasName("pk_workflows");
 
                     b.HasIndex("Key")
                         .IsUnique()
-                        .HasDatabaseName("ix_workflows_key");
+                        .HasDatabaseName("ix_workflows_key_system")
+                        .HasFilter("workspace_id IS NULL");
+
+                    b.HasIndex("WorkspaceId", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("ix_workflows_workspace_id_key")
+                        .HasFilter("workspace_id IS NOT NULL");
 
                     b.ToTable("workflows", "issues");
                 });
@@ -1471,6 +1502,102 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasDatabaseName("ix_workflow_states_workflow_id_sort_order");
 
                     b.ToTable("workflow_states", "issues");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.Workspace", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsDefault")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_default");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("OwnerPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_principal_id");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("slug");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_workspaces");
+
+                    b.HasIndex("IsDefault")
+                        .IsUnique()
+                        .HasDatabaseName("ix_workspaces_is_default")
+                        .HasFilter("is_default = true");
+
+                    b.HasIndex("OwnerPrincipalId")
+                        .HasDatabaseName("ix_workspaces_owner_principal_id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("ix_workspaces_slug");
+
+                    b.ToTable("workspaces", "issues");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.WorkspaceMember", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<Guid>("PrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("principal_id");
+
+                    b.Property<Guid?>("InvitedByPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invited_by_principal_id");
+
+                    b.Property<DateTimeOffset>("JoinedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("joined_at");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("role");
+
+                    b.HasKey("WorkspaceId", "PrincipalId")
+                        .HasName("pk_workspace_members");
+
+                    b.HasIndex("InvitedByPrincipalId")
+                        .HasDatabaseName("ix_workspace_members_invited_by_principal_id");
+
+                    b.HasIndex("PrincipalId")
+                        .HasDatabaseName("ix_workspace_members_principal_id");
+
+                    b.ToTable("workspace_members", "issues");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.AclEntry", b =>
@@ -1545,7 +1672,16 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_cycles_principals_owner_principal_id");
 
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Workspace", "Workspace")
+                        .WithMany("Cycles")
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_cycles_workspaces_workspace_id");
+
                     b.Navigation("OwnerPrincipal");
+
+                    b.Navigation("Workspace");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.CycleTask", b =>
@@ -1687,11 +1823,20 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_projects_workflows_workflow_id");
 
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Workspace", "Workspace")
+                        .WithMany("Projects")
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_projects_workspaces_workspace_id");
+
                     b.Navigation("OwnerPrincipal");
 
                     b.Navigation("Parent");
 
                     b.Navigation("Workflow");
+
+                    b.Navigation("Workspace");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.ProjectTask", b =>
@@ -1736,7 +1881,16 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_saved_views_principals_owner_principal_id");
 
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Workspace", "Workspace")
+                        .WithMany("SavedViews")
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_saved_views_workspaces_workspace_id");
+
                     b.Navigation("OwnerPrincipal");
+
+                    b.Navigation("Workspace");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.TaskActivity", b =>
@@ -1860,6 +2014,17 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.Navigation("Principal");
                 });
 
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.Workflow", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Workspace", "Workspace")
+                        .WithMany("Workflows")
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_workflows_workspaces_workspace_id");
+
+                    b.Navigation("Workspace");
+                });
+
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.WorkflowState", b =>
                 {
                     b.HasOne("Noa.Atlas.Modules.Issues.Domain.Workflow", "Workflow")
@@ -1870,6 +2035,47 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasConstraintName("fk_workflow_states_workflows_workflow_id");
 
                     b.Navigation("Workflow");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.Workspace", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "OwnerPrincipal")
+                        .WithMany()
+                        .HasForeignKey("OwnerPrincipalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_workspaces_principals_owner_principal_id");
+
+                    b.Navigation("OwnerPrincipal");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.WorkspaceMember", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "InvitedByPrincipal")
+                        .WithMany()
+                        .HasForeignKey("InvitedByPrincipalId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_workspace_members_principals_invited_by_principal_id");
+
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "Principal")
+                        .WithMany()
+                        .HasForeignKey("PrincipalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_workspace_members_principals_principal_id");
+
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Workspace", "Workspace")
+                        .WithMany("Members")
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_workspace_members_workspaces_workspace_id");
+
+                    b.Navigation("InvitedByPrincipal");
+
+                    b.Navigation("Principal");
+
+                    b.Navigation("Workspace");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.Cycle", b =>
@@ -1912,6 +2118,19 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.Workflow", b =>
                 {
                     b.Navigation("States");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.Workspace", b =>
+                {
+                    b.Navigation("Cycles");
+
+                    b.Navigation("Members");
+
+                    b.Navigation("Projects");
+
+                    b.Navigation("SavedViews");
+
+                    b.Navigation("Workflows");
                 });
 #pragma warning restore 612, 618
         }

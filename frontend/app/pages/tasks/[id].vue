@@ -10,7 +10,8 @@ import {
   type TaskDetail,
   type TaskItem,
   type TaskLinkType,
-  type TaskPriority
+  type TaskPriority,
+  type WorkspaceItem
 } from '~/types/atlas'
 import type { ScopeKind } from '~/composables/useAtlasWorkspace'
 
@@ -40,6 +41,8 @@ const projectModalMode = ref<'create' | 'edit'>('create')
 const editingProject = ref<ProjectItem | null>(null)
 const editingProjectAcl = ref<ProjectAclItem[]>([])
 const projectSubmitting = ref(false)
+const workspaceModalOpen = ref(false)
+const workspaceModalMode = ref<'create' | 'manage'>('create')
 
 const backLabel = computed(() => {
   if (ws.scopeKind.value === 'cycle' && ws.activeCycle.value) return ws.activeCycle.value.name
@@ -378,12 +381,53 @@ async function handleSwitchPrincipal(id: string) {
   await ws.refreshMetadata()
   await loadTask()
 }
+
+function openCreateWorkspace() {
+  workspaceModalMode.value = 'create'
+  workspaceModalOpen.value = true
+}
+
+function openManageWorkspace() {
+  workspaceModalMode.value = 'manage'
+  workspaceModalOpen.value = true
+}
+
+async function handleSwitchWorkspace(workspaceId: string) {
+  try {
+    await ws.switchWorkspace(workspaceId)
+    await router.push('/')
+  } catch (err) {
+    toast.add({
+      title: '切换工作区失败',
+      description: err instanceof Error ? err.message : '未知错误',
+      color: 'error'
+    })
+  }
+}
+
+async function handleWorkspaceCreated(created: WorkspaceItem) {
+  await handleSwitchWorkspace(created.id)
+}
+
+async function handleWorkspaceUpdated() {
+  await ws.refreshMetadata()
+}
+
+async function handleWorkspaceDeleted() {
+  ws.activeWorkspaceId.value = null
+  ws.clearFilter()
+  ws.scopeId.value = undefined
+  await ws.refreshMetadata()
+  await router.push('/')
+}
 </script>
 
 <template>
   <UDashboardGroup storage-key="noa-atlas-v2" unit="rem">
     <WorkspaceSidebar
       :me="ws.meta.value.me"
+      :workspaces="ws.meta.value.workspaces"
+      :active-workspace="ws.activeWorkspace.value"
       :principals="ws.meta.value.principals"
       :formal-projects="ws.formalProjects.value"
       :implicit-projects="ws.implicitProjects.value"
@@ -393,6 +437,9 @@ async function handleSwitchPrincipal(id: string) {
       :scope-id="ws.scopeId.value"
       :active-view-id="ws.activeViewId.value"
       in-detail-page
+      @switch-workspace="handleSwitchWorkspace"
+      @create-workspace="openCreateWorkspace"
+      @manage-workspace="openManageWorkspace"
       @select-scope="handleSelectScope"
       @open-issues="handleOpenIssues"
       @toggle-view="handleToggleView"
@@ -474,6 +521,17 @@ async function handleSwitchPrincipal(id: string) {
       @update="handleUpdateProject"
       @upsert-acl="handleUpsertAcl"
       @delete-acl="handleDeleteAcl"
+    />
+
+    <WorkspaceModal
+      v-model:open="workspaceModalOpen"
+      :mode="workspaceModalMode"
+      :workspace="ws.activeWorkspace.value"
+      :principals="ws.meta.value.principals"
+      :current-principal-id="ws.meta.value.me?.principalId"
+      @created="handleWorkspaceCreated"
+      @updated="handleWorkspaceUpdated"
+      @deleted="handleWorkspaceDeleted"
     />
   </UDashboardGroup>
 </template>

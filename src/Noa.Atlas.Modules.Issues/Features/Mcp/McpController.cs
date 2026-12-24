@@ -11,6 +11,7 @@ using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Jql;
 using Noa.Atlas.Modules.Issues.Features.StarMap;
 using Noa.Atlas.Modules.Issues.Features.Tasks;
+using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
 namespace Noa.Atlas.Modules.Issues.Features.Mcp;
 
@@ -19,6 +20,7 @@ namespace Noa.Atlas.Modules.Issues.Features.Mcp;
 public sealed class McpController(
     IssuesDbContext db,
     ICurrentPrincipalAccessor principalAccessor,
+    WorkspaceContextAccessor workspaceContext,
     ProjectAccessService accessService,
     TaskIdentifierResolver resolver,
     TaskService taskService,
@@ -145,7 +147,20 @@ public sealed class McpController(
     private async Task<object> ExecuteToolAsync(string toolName, JsonElement args, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        var accessible = await accessService.GetAccessibleProjectIdsAsync(current.PrincipalId, AclRole.Viewer, ct);
+        var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        if (wsResult.NotFound)
+        {
+            throw new InvalidOperationException("未找到指定的工作空间");
+        }
+        if (wsResult.Forbidden)
+        {
+            throw new InvalidOperationException("无权限访问指定的工作空间");
+        }
+
+        Guid? currentWorkspaceId = wsResult.Workspace?.Id;
+        var accessible = currentWorkspaceId.HasValue
+            ? await accessService.GetAccessibleProjectIdsAsync(current.PrincipalId, AclRole.Viewer, currentWorkspaceId.Value, ct)
+            : [];
 
         switch (toolName)
         {
@@ -153,7 +168,7 @@ public sealed class McpController(
             {
                 var jql = GetString(args, "jql");
                 var limit = GetInt(args, "limit") ?? 25;
-                var expr = await jqlCompiler.CompileAsync(jql, current.PrincipalId, ct);
+                var expr = await jqlCompiler.CompileAsync(jql, current.PrincipalId, currentWorkspaceId, ct);
 
                 var rows = await db.Tasks
                     .AsNoTracking()
@@ -230,8 +245,49 @@ public sealed class McpController(
                 var emoji = GetString(args, "emoji");
                 var desc = GetString(args, "descriptionMd");
 
+                if (!string.IsNullOrWhiteSpace(projectKey))
+                {
+                    var normKey = projectKey.Trim().ToUpperInvariant();
+                    var targetProjectId = await db.Projects
+                        .AsNoTracking()
+                        .Where(p => p.KeyPrefix == normKey && (!currentWorkspaceId.HasValue || p.WorkspaceId == currentWorkspaceId.Value))
+                        .Select(p => (Guid?)p.Id)
+                        .FirstOrDefaultAsync(ct)
+                        ?? await db.Projects
+                            .AsNoTracking()
+                            .Where(p => p.KeyPrefix == normKey)
+                            .Select(p => (Guid?)p.Id)
+                            .FirstOrDefaultAsync(ct);
+
+                    if (!targetProjectId.HasValue)
+                    {
+                        throw new InvalidOperationException("未找到目标项目");
+                    }
+
+                    if (!await accessService.HasProjectAccessAsync(current.PrincipalId, targetProjectId.Value, AclRole.Member, ct))
+                    {
+                        throw new InvalidOperationException("无写入权限");
+                    }
+                }
+                else if (currentWorkspaceId.HasValue)
+                {
+                    var fallbackProjectId = await db.Projects
+                        .AsNoTracking()
+                        .Where(p => p.WorkspaceId == currentWorkspaceId.Value && p.OwnerPrincipalId == current.PrincipalId)
+                        .OrderBy(p => p.IsImplicit ? 0 : 1)
+                        .ThenBy(p => p.CreatedAt)
+                        .Select(p => (Guid?)p.Id)
+                        .FirstOrDefaultAsync(ct);
+
+                    if (fallbackProjectId.HasValue &&
+                        !await accessService.HasProjectAccessAsync(current.PrincipalId, fallbackProjectId.Value, AclRole.Member, ct))
+                    {
+                        throw new InvalidOperationException("无写入权限");
+                    }
+                }
+
                 var created = await taskService.CreateTaskAsync(new CreateTaskInput(
-                    null, projectKey, title, desc, emoji), current.PrincipalId, ct);
+                    null, projectKey, title, desc, emoji, WorkspaceId: currentWorkspaceId), current.PrincipalId, ct);
 
                 return new
                 {
@@ -315,6 +371,12 @@ public sealed class McpController(
 
                 var src = await resolver.ResolveAsync(srcRef, ct) ?? throw new InvalidOperationException("未找到源任务");
                 var dst = await resolver.ResolveAsync(dstRef, ct) ?? throw new InvalidOperationException("未找到目标任务");
+
+                if (!await accessService.HasTaskAccessAsync(current.PrincipalId, src, AclRole.Member, ct) ||
+                    !await accessService.HasTaskAccessAsync(current.PrincipalId, dst, AclRole.Member, ct))
+                {
+                    throw new InvalidOperationException("无权限关联该任务");
+                }
 
                 var (ok, error) = await starMapService.AddLinkAsync(src.Id, dst.Id, linkType, current.PrincipalId, ct);
                 if (!ok)

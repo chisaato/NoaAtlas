@@ -19,7 +19,8 @@ public sealed record CreateTaskInput(
     TaskPriority Priority = TaskPriority.Medium,
     Guid? ParentTaskId = null,
     Guid? AssigneePrincipalId = null,
-    Guid? CycleId = null);
+    Guid? CycleId = null,
+    Guid? WorkspaceId = null);
 
 public sealed record UpdateTaskInput(
     string? Title = null,
@@ -56,15 +57,25 @@ public sealed class TaskService(
         else if (!string.IsNullOrWhiteSpace(input.ProjectKey))
         {
             var key = input.ProjectKey.Trim().ToUpperInvariant();
-            targetProject = await db.Projects.FirstOrDefaultAsync(p => p.KeyPrefix == key, ct);
+            var projectQuery = db.Projects.AsQueryable();
+            if (input.WorkspaceId.HasValue)
+            {
+                projectQuery = projectQuery.Where(p => p.WorkspaceId == input.WorkspaceId.Value);
+            }
+            targetProject = await projectQuery.FirstOrDefaultAsync(p => p.KeyPrefix == key, ct);
         }
         else
         {
-            // 速记兜底：优先找当前用户的隐性项目
-            targetProject = await db.Projects
+            // 速记兜底：优先找当前用户在当前 Workspace 下的隐性项目
+            var projectQuery = db.Projects.Where(p => p.OwnerPrincipalId == actorPrincipalId);
+            if (input.WorkspaceId.HasValue)
+            {
+                projectQuery = projectQuery.Where(p => p.WorkspaceId == input.WorkspaceId.Value);
+            }
+            targetProject = await projectQuery
                 .OrderBy(p => p.IsImplicit ? 0 : 1)
                 .ThenBy(p => p.CreatedAt)
-                .FirstOrDefaultAsync(p => p.OwnerPrincipalId == actorPrincipalId, ct);
+                .FirstOrDefaultAsync(ct);
         }
 
         if (targetProject is null)
@@ -114,10 +125,19 @@ public sealed class TaskService(
 
         if (input.CycleId.HasValue)
         {
-            // 提前校验 Cycle 存在，避免外键违规落为 500；控制器会将该异常转为 400
-            if (!await db.Cycles.AnyAsync(c => c.Id == input.CycleId.Value, ct))
+            // 提前校验 Cycle 存在且与目标项目同属一个 Workspace，避免外键违规或跨 Workspace 挂载
+            var cycle = await db.Cycles
+                .AsNoTracking()
+                .Where(c => c.Id == input.CycleId.Value)
+                .Select(c => new { c.Id, c.WorkspaceId })
+                .FirstOrDefaultAsync(ct);
+            if (cycle is null)
             {
                 throw new InvalidOperationException("指定的 Cycle 不存在。");
+            }
+            if (cycle.WorkspaceId != targetProject.WorkspaceId)
+            {
+                throw new InvalidOperationException("不能将任务关联到其他工作空间的 Cycle。");
             }
 
             db.CycleTasks.Add(new CycleTask
@@ -155,10 +175,21 @@ public sealed class TaskService(
         // 1. 跨项目迁移与自动工作流映射
         if (input.MoveToProjectId.HasValue && input.MoveToProjectId.Value != task.ProjectId)
         {
+            var sourceWorkspaceId = await db.Projects
+                .AsNoTracking()
+                .Where(p => p.Id == task.ProjectId)
+                .Select(p => (Guid?)p.WorkspaceId)
+                .FirstOrDefaultAsync(ct);
+
             var targetProject = await db.Projects.FirstOrDefaultAsync(p => p.Id == input.MoveToProjectId.Value, ct);
             if (targetProject is null)
             {
                 return (false, "目标项目不存在。", null);
+            }
+
+            if (sourceWorkspaceId.HasValue && targetProject.WorkspaceId != sourceWorkspaceId.Value)
+            {
+                return (false, "不能跨工作空间移动任务。", null);
             }
 
             if (!string.IsNullOrWhiteSpace(task.ShortKey))

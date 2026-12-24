@@ -1,15 +1,21 @@
 <script setup lang="ts">
-import type {
-  CycleItem,
-  PrincipalContext,
-  PrincipalItem,
-  ProjectItem,
-  SavedViewItem
+import type { DropdownMenuItem } from '@nuxt/ui'
+import {
+  WORKSPACE_ROLE_META,
+  type CycleItem,
+  type PrincipalContext,
+  type PrincipalItem,
+  type ProjectItem,
+  type SavedViewItem,
+  type WorkspaceItem,
+  type WorkspaceRole
 } from '~/types/atlas'
 import type { ScopeKind } from '~/composables/useAtlasWorkspace'
 
 const props = defineProps<{
   me: PrincipalContext | null
+  workspaces: WorkspaceItem[]
+  activeWorkspace: WorkspaceItem | null
   principals: PrincipalItem[]
   formalProjects: Array<ProjectItem & { depth: number }>
   implicitProjects: ProjectItem[]
@@ -22,6 +28,9 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  switchWorkspace: [workspaceId: string]
+  createWorkspace: []
+  manageWorkspace: []
   selectScope: [kind: ScopeKind, id: string]
   openIssues: []
   toggleView: [view: SavedViewItem]
@@ -34,7 +43,60 @@ const emit = defineEmits<{
   switchPrincipal: [principalId: string]
 }>()
 
+const open = defineModel<boolean>('open', { default: false })
 const colorMode = useColorMode()
+const api = useAtlasApi()
+const router = useRouter()
+const loggingOut = ref(false)
+
+function closeMobileDrawer() {
+  open.value = false
+}
+
+function handleSelectScope(kind: ScopeKind, id: string) {
+  closeMobileDrawer()
+  emit('selectScope', kind, id)
+}
+
+function handleOpenIssues() {
+  closeMobileDrawer()
+  emit('openIssues')
+}
+
+function handleToggleView(view: SavedViewItem) {
+  closeMobileDrawer()
+  emit('toggleView', view)
+}
+
+function handleOpenCreateTask() {
+  closeMobileDrawer()
+  emit('openCreateTask')
+}
+
+function handleOpenCreateProject() {
+  closeMobileDrawer()
+  emit('openCreateProject')
+}
+
+function handleOpenEditProject(project: ProjectItem) {
+  closeMobileDrawer()
+  emit('openEditProject', project)
+}
+
+function handleOpenCreateCycle() {
+  closeMobileDrawer()
+  emit('openCreateCycle')
+}
+
+function handleOpenCreateView() {
+  closeMobileDrawer()
+  emit('openCreateView')
+}
+
+function handleSwitchPrincipal(principalId: string) {
+  closeMobileDrawer()
+  emit('switchPrincipal', principalId)
+}
 
 // 已保存视图二次确认删除状态
 const pendingDeleteViewId = ref<string | null>(null)
@@ -66,59 +128,204 @@ const principalSwitchItems = computed(() =>
       value: p.id
     }))
 )
+
+// 提取当前工作区名称与首字母徽章文案
+const workspaceName = computed(() => props.activeWorkspace?.name?.trim() || 'Noa.Atlas')
+
+const workspaceInitial = computed(() => {
+  const raw = props.activeWorkspace?.name?.trim()
+  if (!raw) return 'NA'
+  return Array.from(raw)[0]!.toUpperCase()
+})
+
+type WorkspaceSwitchItem = Omit<DropdownMenuItem, 'slot'> & {
+  slot: 'workspace'
+  workspaceRole: WorkspaceRole
+}
+
+type WorkspaceActionItem = Omit<DropdownMenuItem, 'slot'> & {
+  slot?: never
+}
+
+type WorkspaceMenuItem = WorkspaceSwitchItem | WorkspaceActionItem
+
+const workspaceMenuItems = computed<WorkspaceMenuItem[][]>(() => {
+  const workspaceItems: WorkspaceSwitchItem[] = props.workspaces.map((ws) => {
+    const isCurrent = ws.id === props.activeWorkspace?.id
+    return {
+      label: ws.name,
+      icon: isCurrent ? 'i-lucide-check' : 'i-lucide-building-2',
+      slot: 'workspace',
+      workspaceRole: ws.myRole,
+      onSelect: () => {
+        closeMobileDrawer()
+        if (!isCurrent) {
+          emit('switchWorkspace', ws.id)
+        }
+      }
+    }
+  })
+
+  const actionItems: WorkspaceActionItem[] = [
+    {
+      label: '工作区设置与成员',
+      icon: 'i-lucide-settings',
+      disabled: !props.activeWorkspace,
+      onSelect: () => {
+        closeMobileDrawer()
+        emit('manageWorkspace')
+      }
+    },
+    {
+      label: '新建工作区',
+      icon: 'i-lucide-plus',
+      onSelect: () => {
+        closeMobileDrawer()
+        emit('createWorkspace')
+      }
+    }
+  ]
+
+  return workspaceItems.length > 0 ? [workspaceItems, actionItems] : [actionItems]
+})
+
+// 提取用户首字符作为左下角头像徽章文案
+const avatarInitial = computed(() => {
+  const raw = (props.me?.displayName || props.me?.username || '').trim()
+  return raw ? Array.from(raw)[0]!.toUpperCase() : 'U'
+})
+
+async function handleLogout() {
+  if (loggingOut.value) return
+  loggingOut.value = true
+  closeMobileDrawer()
+  try {
+    await api.logout()
+  } finally {
+    loggingOut.value = false
+    await router.replace('/login')
+  }
+}
+
+const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
+  const primaryItems: DropdownMenuItem[] = [
+    {
+      label: '账号与安全',
+      icon: 'i-lucide-user-cog',
+      to: '/settings/account',
+      onSelect: () => {
+        closeMobileDrawer()
+      }
+    },
+    {
+      label: colorMode.value === 'dark' ? '切换浅色模式' : '切换深色模式',
+      icon: colorMode.value === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon',
+      onSelect: () => {
+        colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'
+      }
+    }
+  ]
+
+  if (props.me?.isInstanceAdmin) {
+    primaryItems.push({
+      label: '超管后台',
+      icon: 'i-lucide-shield',
+      to: '/admin',
+      onSelect: () => {
+        closeMobileDrawer()
+      }
+    })
+  }
+
+  return [
+    primaryItems,
+    [
+      {
+        label: '退出登录',
+        icon: 'i-lucide-log-out',
+        color: 'error',
+        disabled: loggingOut.value,
+        onSelect: () => {
+          void handleLogout()
+        }
+      }
+    ]
+  ]
+})
 </script>
 
 <template>
   <UDashboardSidebar
+    v-model:open="open"
     collapsible
     resizable
     :default-size="14.5"
     :min-size="12"
     :max-size="21"
-    :ui="{ header: 'h-12 px-3', body: 'px-2.5 py-3 overflow-x-hidden', footer: 'p-2.5' }"
+    :ui="{ header: 'min-h-12 pt-safe px-3', body: 'px-2.5 py-3 overflow-x-hidden', footer: 'p-2.5 pb-safe' }"
   >
     <template #header="{ collapsed }">
-      <div class="flex w-full items-center justify-between gap-1.5">
-        <div class="flex items-center gap-2 min-w-0">
-          <div class="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-white font-semibold text-xs">
-            NA
-          </div>
-          <span v-if="!collapsed" class="truncate text-sm font-semibold text-default">
-            Noa.Atlas
-          </span>
-        </div>
+      <div
+        class="flex w-full items-center gap-1.5"
+        :class="collapsed ? 'justify-center' : 'justify-between'"
+      >
+        <UDropdownMenu
+          :items="workspaceMenuItems"
+          size="md"
+          :content="{ side: 'bottom', align: 'start', sideOffset: 6, collisionPadding: 12 }"
+          :ui="{ content: 'w-64 min-w-(--reka-dropdown-menu-trigger-width)', item: 'py-2' }"
+        >
+          <UButton
+            v-if="collapsed"
+            color="neutral"
+            variant="ghost"
+            square
+            class="mx-auto flex size-10 items-center justify-center rounded-lg p-0"
+            :aria-label="`切换工作区：${workspaceName}`"
+          >
+            <span class="flex size-7 items-center justify-center rounded-md bg-primary text-white font-semibold text-xs">
+              {{ workspaceInitial }}
+            </span>
+          </UButton>
 
-        <div v-if="!collapsed" class="flex items-center gap-0.5 shrink-0">
+          <UButton
+            v-else
+            color="neutral"
+            variant="ghost"
+            class="min-h-10 min-w-0 flex-1 justify-start gap-2 rounded-lg px-1.5 text-left"
+            :aria-label="`切换工作区：${workspaceName}`"
+          >
+            <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-white font-semibold text-xs">
+              {{ workspaceInitial }}
+            </span>
+            <span class="truncate text-sm font-semibold text-default">
+              {{ workspaceName }}
+            </span>
+            <UIcon name="i-lucide-chevrons-up-down" class="ml-auto size-4 shrink-0 text-muted" />
+          </UButton>
+
+          <template #workspace-trailing="{ item }">
+            <UBadge
+              v-if="item.workspaceRole"
+              :color="WORKSPACE_ROLE_META[item.workspaceRole].color"
+              variant="subtle"
+              size="xs"
+              class="shrink-0"
+            >
+              {{ WORKSPACE_ROLE_META[item.workspaceRole].label }}
+            </UBadge>
+          </template>
+        </UDropdownMenu>
+
+        <div v-if="!collapsed" class="flex items-center shrink-0">
           <UButton
             size="sm"
             color="neutral"
             variant="ghost"
             icon="i-lucide-square-pen"
             aria-label="新建任务"
-            @click="emit('openCreateTask')"
+            @click="handleOpenCreateTask"
           />
-
-          <ClientOnly>
-            <UButton
-              size="sm"
-              color="neutral"
-              variant="ghost"
-              :icon="colorMode.value === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
-              aria-label="切换明暗主题"
-              @click="colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'"
-            />
-            <template #fallback>
-              <UButton
-                size="sm"
-                color="neutral"
-                variant="ghost"
-                icon="i-lucide-moon"
-                disabled
-                aria-hidden="true"
-                class="opacity-0 pointer-events-none"
-              />
-            </template>
-          </ClientOnly>
         </div>
       </div>
     </template>
@@ -135,7 +342,7 @@ const principalSwitchItems = computed(() =>
             icon="i-lucide-circle-dot"
             :label="collapsed ? undefined : 'Issues'"
             class="justify-start text-[13px]"
-            @click="emit('openIssues')"
+            @click="handleOpenIssues"
           />
         </div>
 
@@ -149,7 +356,7 @@ const principalSwitchItems = computed(() =>
               variant="ghost"
               icon="i-lucide-plus"
               aria-label="新建项目"
-              @click="emit('openCreateProject')"
+              @click="handleOpenCreateProject"
             />
           </div>
 
@@ -159,25 +366,25 @@ const principalSwitchItems = computed(() =>
               size="sm"
               :color="scopeKind === 'project' && scopeId === proj.id ? 'primary' : 'neutral'"
               :variant="scopeKind === 'project' && scopeId === proj.id ? 'soft' : 'ghost'"
-              class="min-w-0 flex-1 justify-start text-[13px]"
+              class="min-w-0 flex-1 justify-start text-[13px] pr-10 lg:pr-2.5"
               :style="{ paddingLeft: `${10 + proj.depth * 10}px` }"
-              @click="emit('selectScope', 'project', proj.id)"
+              @click="handleSelectScope('project', proj.id)"
             >
               <UIcon
                 :name="proj.depth > 0 ? 'i-lucide-corner-down-right' : 'i-lucide-box'"
                 class="size-4 shrink-0 text-muted"
               />
               <span class="truncate">{{ proj.keyPrefix ? `${proj.keyPrefix} · ` : '' }}{{ proj.name }}</span>
-              <span class="ml-auto font-mono text-xs text-muted tabular-nums group-hover:opacity-0 transition-opacity">{{ proj.taskCount }}</span>
+              <span class="ml-auto font-mono text-xs text-muted tabular-nums lg:group-hover:opacity-0 transition-opacity">{{ proj.taskCount }}</span>
             </UButton>
             <UButton
               size="xs"
               color="neutral"
               variant="ghost"
               icon="i-lucide-sliders-horizontal"
-              class="absolute right-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+              class="absolute right-0.5 min-h-9 min-w-9 lg:min-h-0 lg:min-w-0 justify-center opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 transition-opacity"
               aria-label="项目设置"
-              @click.stop="emit('openEditProject', proj)"
+              @click.stop="handleOpenEditProject(proj)"
             />
           </div>
 
@@ -191,21 +398,21 @@ const principalSwitchItems = computed(() =>
                 size="sm"
                 :color="scopeKind === 'project' && scopeId === proj.id ? 'primary' : 'neutral'"
                 :variant="scopeKind === 'project' && scopeId === proj.id ? 'soft' : 'ghost'"
-                class="min-w-0 flex-1 justify-start text-[13px]"
-                @click="emit('selectScope', 'project', proj.id)"
+                class="min-w-0 flex-1 justify-start text-[13px] pr-10 lg:pr-2.5"
+                @click="handleSelectScope('project', proj.id)"
               >
                 <UIcon name="i-lucide-notebook-pen" class="size-4 shrink-0 text-muted" />
                 <span class="truncate">{{ proj.name }}</span>
-                <span class="ml-auto font-mono text-xs text-muted tabular-nums group-hover:opacity-0 transition-opacity">{{ proj.taskCount }}</span>
+                <span class="ml-auto font-mono text-xs text-muted tabular-nums lg:group-hover:opacity-0 transition-opacity">{{ proj.taskCount }}</span>
               </UButton>
               <UButton
                 size="xs"
                 color="neutral"
                 variant="ghost"
                 icon="i-lucide-sliders-horizontal"
-                class="absolute right-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                class="absolute right-0.5 min-h-9 min-w-9 lg:min-h-0 lg:min-w-0 justify-center opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 transition-opacity"
                 aria-label="速记本设置"
-                @click.stop="emit('openEditProject', proj)"
+                @click.stop="handleOpenEditProject(proj)"
               />
             </div>
           </div>
@@ -221,7 +428,7 @@ const principalSwitchItems = computed(() =>
               variant="ghost"
               icon="i-lucide-plus"
               aria-label="新建 Cycle"
-              @click="emit('openCreateCycle')"
+              @click="handleOpenCreateCycle"
             />
           </div>
 
@@ -237,7 +444,7 @@ const principalSwitchItems = computed(() =>
             :color="scopeKind === 'cycle' && scopeId === c.id ? 'primary' : 'neutral'"
             :variant="scopeKind === 'cycle' && scopeId === c.id ? 'soft' : 'ghost'"
             class="justify-start text-[13px]"
-            @click="emit('selectScope', 'cycle', c.id)"
+            @click="handleSelectScope('cycle', c.id)"
           >
             <UIcon name="i-lucide-orbit" class="size-4 shrink-0 text-muted" />
             <span class="truncate">{{ c.name }}</span>
@@ -255,7 +462,7 @@ const principalSwitchItems = computed(() =>
               variant="ghost"
               icon="i-lucide-plus"
               aria-label="新建视图过滤器"
-              @click="emit('openCreateView')"
+              @click="handleOpenCreateView"
             />
           </div>
 
@@ -271,8 +478,8 @@ const principalSwitchItems = computed(() =>
               :variant="activeViewId === v.id ? 'soft' : 'ghost'"
               icon="i-lucide-filter"
               :label="v.name"
-              class="min-w-0 flex-1 justify-start text-[13px] pr-7"
-              @click="emit('toggleView', v)"
+              class="min-w-0 flex-1 justify-start text-[13px] pr-10 lg:pr-7"
+              @click="handleToggleView(v)"
             />
 
             <UButton
@@ -281,7 +488,7 @@ const principalSwitchItems = computed(() =>
               color="error"
               variant="soft"
               label="确认"
-              class="absolute right-1 shrink-0"
+              class="absolute right-0.5 shrink-0 min-h-9 lg:min-h-0"
               :aria-label="`确认删除视图 ${v.name}`"
               @click.stop="confirmDelete(v)"
             />
@@ -291,7 +498,7 @@ const principalSwitchItems = computed(() =>
               color="neutral"
               variant="ghost"
               icon="i-lucide-trash-2"
-              class="absolute right-1 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+              class="absolute right-0.5 shrink-0 min-h-9 min-w-9 lg:min-h-0 lg:min-w-0 justify-center opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 transition-opacity"
               :aria-label="`删除视图 ${v.name}`"
               @click.stop="pendingDeleteViewId = v.id"
             />
@@ -301,46 +508,59 @@ const principalSwitchItems = computed(() =>
     </template>
 
     <template #footer="{ collapsed }">
-      <div v-if="!collapsed && me" class="space-y-1.5">
-        <div class="flex items-center justify-between gap-2 px-1">
-          <div class="min-w-0">
-            <div class="truncate text-xs font-medium text-default">{{ me.displayName }}</div>
-            <div class="truncate text-[11px] text-muted">{{ me.username || me.authMethod }}</div>
-          </div>
-          <UBadge v-if="me.isInstanceAdmin" size="xs" color="primary" variant="soft" label="超管" />
-        </div>
-
-        <div class="flex flex-wrap gap-1">
-          <UButton
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-user-cog"
-            label="账号与安全"
-            class="flex-1 justify-start"
-            to="/settings/account"
-          />
-          <UButton
-            v-if="me.isInstanceAdmin"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-shield"
-            label="超管后台"
-            class="flex-1 justify-start"
-            to="/admin"
-          />
-        </div>
-
+      <div v-if="me" class="w-full space-y-2">
         <USelect
-          v-if="principals.length > 0 && me.authMethod === 'dev_mock'"
+          v-if="!collapsed && principals.length > 0 && me.authMethod === 'dev_mock'"
           :model-value="me.principalId"
           :items="principalSwitchItems"
           size="xs"
           class="w-full"
           aria-label="切换 DevMock 身份视角"
-          @update:model-value="emit('switchPrincipal', $event)"
+          @update:model-value="handleSwitchPrincipal"
         />
+
+        <UDropdownMenu
+          :items="accountMenuItems"
+          size="md"
+          :content="{ side: 'top', align: 'start', sideOffset: 8, collisionPadding: 12 }"
+          :ui="{ content: 'w-56 min-w-(--reka-dropdown-menu-trigger-width)', item: 'py-2' }"
+        >
+          <UButton
+            v-if="collapsed"
+            color="neutral"
+            variant="ghost"
+            square
+            class="mx-auto flex size-10 items-center justify-center rounded-lg p-0"
+            :aria-label="`${me.displayName || me.username} 账号与设置菜单`"
+          >
+            <span class="flex size-8 items-center justify-center rounded-full bg-primary/12 text-xs font-semibold text-primary ring-1 ring-inset ring-primary/20">
+              {{ avatarInitial }}
+            </span>
+          </UButton>
+
+          <UButton
+            v-else
+            color="neutral"
+            variant="ghost"
+            block
+            class="min-h-12 w-full justify-start gap-2.5 rounded-lg px-2 py-1.5 text-left"
+            :aria-label="`${me.displayName || me.username} 账号与设置菜单`"
+          >
+            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/12 text-xs font-semibold text-primary ring-1 ring-inset ring-primary/20">
+              {{ avatarInitial }}
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-sm font-medium leading-tight text-default">
+                {{ me.displayName || me.username }}
+              </span>
+              <span class="mt-0.5 flex min-w-0 items-center gap-1 text-xs leading-tight text-muted">
+                <span class="truncate">{{ me.username || me.authMethod }}</span>
+                <span v-if="me.isInstanceAdmin" class="shrink-0 font-medium text-primary">· 超管</span>
+              </span>
+            </span>
+            <UIcon name="i-lucide-chevrons-up-down" class="size-4 shrink-0 text-muted" />
+          </UButton>
+        </UDropdownMenu>
       </div>
     </template>
   </UDashboardSidebar>

@@ -13,12 +13,14 @@ import {
   type StarMapGraph,
   type StateCategory,
   type TaskItem,
-  type TaskPriority
+  type TaskPriority,
+  type WorkspaceItem
 } from '~/types/atlas'
 import type { ScopeKind } from '~/composables/useAtlasWorkspace'
 
 const STARMAP_SAFE_NODE_LIMIT = 80
 
+const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const api = useAtlasApi()
@@ -30,6 +32,11 @@ const starMap = ref<StarMapGraph>({ nodes: [], edges: [] })
 const loading = ref(false)
 const captureSubmitting = ref(false)
 const searchText = ref('')
+const mobileSidebarOpen = ref(false)
+const mobileSearchOpen = ref(false)
+const mobileSearchInputRef = ref<{ inputRef?: HTMLInputElement | null } | null>(null)
+const quickCaptureRef = ref<{ focus: () => void } | null>(null)
+const pendingCaptureFocus = ref(false)
 const showJqlEditor = ref(false)
 const jqlInput = ref('')
 const jqlError = ref<string | null>(null)
@@ -52,6 +59,9 @@ const projectModalMode = ref<'create' | 'edit'>('create')
 const editingProject = ref<ProjectItem | null>(null)
 const editingProjectAcl = ref<ProjectAclItem[]>([])
 const projectSubmitting = ref(false)
+
+const workspaceModalOpen = ref(false)
+const workspaceModalMode = ref<'create' | 'manage'>('create')
 
 // --- 当前标题与派生状态 ---
 const currentHeading = computed(() => {
@@ -233,6 +243,48 @@ async function refreshAll() {
     })
   }
 }
+
+function toggleMobileSearch() {
+  mobileSearchOpen.value = !mobileSearchOpen.value
+  if (mobileSearchOpen.value) {
+    void nextTick(() => {
+      mobileSearchInputRef.value?.inputRef?.focus()
+    })
+  }
+}
+
+function hasCaptureShortcutQuery() {
+  const raw = route.query.capture
+  return Array.isArray(raw) ? raw.includes('1') : raw === '1'
+}
+
+// PWA Shortcut（/?capture=1）：清理 query 参数并聚焦速记输入框
+async function consumeCaptureShortcut() {
+  if (!hasCaptureShortcutQuery()) return
+  pendingCaptureFocus.value = true
+  const nextQuery = { ...route.query }
+  delete nextQuery.capture
+  await router.replace({ query: nextQuery })
+}
+
+watch(
+  () => route.query.capture,
+  () => {
+    void consumeCaptureShortcut()
+  },
+  { immediate: true }
+)
+
+watch(
+  [pendingCaptureFocus, hasExplicitScope, quickCaptureRef],
+  ([pending, scoped, bar]) => {
+    if (!pending || !scoped || !bar) return
+    pendingCaptureFocus.value = false
+    void nextTick(() => {
+      bar.focus()
+    })
+  }
+)
 
 onMounted(() => {
   void refreshAll()
@@ -597,6 +649,46 @@ async function handleSwitchPrincipal(id: string) {
   await refreshAll()
 }
 
+function openCreateWorkspace() {
+  workspaceModalMode.value = 'create'
+  workspaceModalOpen.value = true
+}
+
+function openManageWorkspace() {
+  workspaceModalMode.value = 'manage'
+  workspaceModalOpen.value = true
+}
+
+async function handleSwitchWorkspace(workspaceId: string) {
+  try {
+    await ws.switchWorkspace(workspaceId)
+    jqlInput.value = ''
+    jqlError.value = null
+    await loadWorkspaceData()
+  } catch (err) {
+    toast.add({
+      title: '切换工作区失败',
+      description: err instanceof Error ? err.message : '未知错误',
+      color: 'error'
+    })
+  }
+}
+
+async function handleWorkspaceCreated(created: WorkspaceItem) {
+  await handleSwitchWorkspace(created.id)
+}
+
+async function handleWorkspaceUpdated() {
+  await ws.refreshMetadata()
+}
+
+async function handleWorkspaceDeleted() {
+  ws.activeWorkspaceId.value = null
+  ws.clearFilter()
+  ws.scopeId.value = undefined
+  await refreshAll()
+}
+
 const groupByItems: Array<{ label: string; value: SwimlaneAxis }> = [
   { label: '不分组', value: 'none' },
   { label: '按阶段分类', value: 'category' },
@@ -615,7 +707,10 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
 <template>
   <UDashboardGroup storage-key="noa-atlas-v2" unit="rem">
     <WorkspaceSidebar
+      v-model:open="mobileSidebarOpen"
       :me="ws.meta.value.me"
+      :workspaces="ws.meta.value.workspaces"
+      :active-workspace="ws.activeWorkspace.value"
       :principals="ws.meta.value.principals"
       :formal-projects="ws.formalProjects.value"
       :implicit-projects="ws.implicitProjects.value"
@@ -624,6 +719,9 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
       :scope-kind="ws.scopeKind.value"
       :scope-id="ws.scopeId.value"
       :active-view-id="ws.activeViewId.value"
+      @switch-workspace="handleSwitchWorkspace"
+      @create-workspace="openCreateWorkspace"
+      @manage-workspace="openManageWorkspace"
       @select-scope="handleSelectScope"
       @open-issues="handleOpenIssues"
       @toggle-view="handleToggleView"
@@ -639,125 +737,259 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
     <UDashboardPanel>
       <template #header>
         <!-- 第三层：常驻顶栏（搜索 + 三段展示 + 常驻显示设置 + 新建任务 + 刷新，位置永远稳定不跳动） -->
-        <UDashboardNavbar :title="currentHeading" :ui="{ root: 'h-12 px-4', title: 'text-sm font-semibold' }">
-          <template #leading>
-            <UDashboardSidebarToggle class="lg:hidden" />
-            <UDashboardSidebarCollapse class="hidden lg:flex" />
-          </template>
+        <div class="pt-safe">
+          <UDashboardNavbar
+            :title="currentHeading"
+            :toggle="false"
+            :ui="{ root: 'h-12 px-3 sm:px-4', left: 'min-w-0 flex-1', title: 'min-w-0 truncate text-sm font-semibold' }"
+          >
+            <template #leading>
+              <UDashboardSidebarToggle class="lg:hidden" />
+              <UDashboardSidebarCollapse class="hidden lg:flex" />
+            </template>
 
-          <template #right>
-            <div class="flex items-center gap-2">
-              <UInput
-                v-model="searchText"
-                icon="i-lucide-search"
-                size="sm"
-                placeholder="搜索编号或关键词"
-                class="w-36 sm:w-52"
-              />
+            <template #right>
+              <div class="flex items-center gap-1.5 sm:gap-2">
+                <!-- 移动端（< sm）：搜索收起为图标按钮，点击在顶栏下方展开紧凑搜索栏 -->
+                <UButton
+                  size="sm"
+                  :color="mobileSearchOpen || searchText.trim() ? 'primary' : 'neutral'"
+                  :variant="mobileSearchOpen || searchText.trim() ? 'soft' : 'ghost'"
+                  icon="i-lucide-search"
+                  aria-label="搜索任务"
+                  class="sm:hidden"
+                  @click="toggleMobileSearch"
+                />
 
-              <!-- 常驻三段展示切换：列表 | 看板 | 星图 -->
-              <div class="hidden md:flex items-center rounded-md border border-default bg-elevated/40 p-0.5">
-                <UButton
+                <UInput
+                  v-model="searchText"
+                  icon="i-lucide-search"
                   size="sm"
-                  :color="ws.displayMode.value === 'list' ? 'primary' : 'neutral'"
-                  :variant="ws.displayMode.value === 'list' ? 'soft' : 'ghost'"
-                  icon="i-lucide-list"
-                  label="列表"
-                  @click="ws.displayMode.value = 'list'"
+                  placeholder="搜索编号或关键词"
+                  class="hidden sm:block w-52"
                 />
+
+                <!-- 常驻三段展示切换：列表 | 看板 | 星图 -->
+                <div class="hidden md:flex items-center rounded-md border border-default bg-elevated/40 p-0.5">
+                  <UButton
+                    size="sm"
+                    :color="ws.displayMode.value === 'list' ? 'primary' : 'neutral'"
+                    :variant="ws.displayMode.value === 'list' ? 'soft' : 'ghost'"
+                    icon="i-lucide-list"
+                    label="列表"
+                    @click="ws.displayMode.value = 'list'"
+                  />
+                  <UButton
+                    size="sm"
+                    :color="ws.displayMode.value === 'board' ? 'primary' : 'neutral'"
+                    :variant="ws.displayMode.value === 'board' ? 'soft' : 'ghost'"
+                    icon="i-lucide-kanban"
+                    label="看板"
+                    @click="ws.displayMode.value = 'board'"
+                  />
+                  <UButton
+                    size="sm"
+                    :color="ws.displayMode.value === 'starmap' ? 'primary' : 'neutral'"
+                    :variant="ws.displayMode.value === 'starmap' ? 'soft' : 'ghost'"
+                    icon="i-lucide-sparkles"
+                    label="星图"
+                    @click="ws.displayMode.value = 'starmap'"
+                  />
+                </div>
+
+                <!-- 常驻「显示」设置按钮：所有展示模式下始终存在，不忽隐忽现 -->
+                <UPopover class="hidden md:block">
+                  <UButton
+                    size="sm"
+                    :color="displaySettingsActive ? 'primary' : 'neutral'"
+                    :variant="displaySettingsActive ? 'soft' : 'outline'"
+                    icon="i-lucide-sliders-horizontal"
+                    label="显示"
+                  />
+
+                  <template #content>
+                    <div class="w-76 p-4 space-y-3.5">
+                      <UFormField label="行分组 / 泳道">
+                        <USelect
+                          v-model="ws.groupBy.value"
+                          :items="groupByItems"
+                          size="sm"
+                          class="w-full"
+                        />
+                      </UFormField>
+
+                      <UFormField label="看板列轴">
+                        <USelect
+                          v-model="ws.columnAxis.value"
+                          :items="columnAxisItems"
+                          size="sm"
+                          class="w-full"
+                        />
+                        <p
+                          v-if="isCrossProjectWorkflowFallback"
+                          class="mt-1.5 text-xs text-warning"
+                        >
+                          当前为跨项目 Cycle，各项目工作流不同，看板已按阶段三态对齐。
+                        </p>
+                      </UFormField>
+
+                      <div class="flex items-center justify-between pt-2.5 border-t border-default">
+                        <UCheckbox
+                          v-model="ws.compactDensity.value"
+                          label="紧凑列表密度"
+                          size="sm"
+                        />
+                        <UButton
+                          v-if="displaySettingsActive"
+                          size="xs"
+                          color="neutral"
+                          variant="ghost"
+                          label="重置"
+                          @click="() => { ws.groupBy.value = 'none'; ws.columnAxis.value = 'category'; ws.compactDensity.value = false }"
+                        />
+                      </div>
+                    </div>
+                  </template>
+                </UPopover>
+
                 <UButton
                   size="sm"
-                  :color="ws.displayMode.value === 'board' ? 'primary' : 'neutral'"
-                  :variant="ws.displayMode.value === 'board' ? 'soft' : 'ghost'"
-                  icon="i-lucide-kanban"
-                  label="看板"
-                  @click="ws.displayMode.value = 'board'"
-                />
+                  color="primary"
+                  icon="i-lucide-plus"
+                  aria-label="新建任务"
+                  @click="createTaskOpen = true"
+                >
+                  <span class="hidden sm:inline">新建任务</span>
+                </UButton>
+
                 <UButton
                   size="sm"
-                  :color="ws.displayMode.value === 'starmap' ? 'primary' : 'neutral'"
-                  :variant="ws.displayMode.value === 'starmap' ? 'soft' : 'ghost'"
-                  icon="i-lucide-sparkles"
-                  label="星图"
-                  @click="ws.displayMode.value = 'starmap'"
+                  color="neutral"
+                  variant="ghost"
+                  icon="i-lucide-refresh-cw"
+                  :loading="loading"
+                  aria-label="刷新任务列表"
+                  @click="refreshAll"
                 />
               </div>
+            </template>
+          </UDashboardNavbar>
+        </div>
 
-              <!-- 常驻「显示」设置按钮：所有展示模式下始终存在，不忽隐忽现 -->
-              <UPopover class="hidden md:block">
-                <UButton
-                  size="sm"
-                  :color="displaySettingsActive ? 'primary' : 'neutral'"
-                  :variant="displaySettingsActive ? 'soft' : 'outline'"
-                  icon="i-lucide-sliders-horizontal"
-                  label="显示"
-                />
+        <!-- 移动端可展开搜索栏（< sm） -->
+        <div
+          v-if="mobileSearchOpen"
+          class="sm:hidden flex items-center gap-1.5 border-b border-default bg-default px-3 py-2"
+        >
+          <UInput
+            ref="mobileSearchInputRef"
+            v-model="searchText"
+            icon="i-lucide-search"
+            size="sm"
+            placeholder="搜索编号或关键词"
+            :ui="{ base: 'text-base sm:text-sm' }"
+            class="min-w-0 flex-1"
+          />
+          <UButton
+            v-if="searchText"
+            size="sm"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-x"
+            aria-label="清空搜索"
+            @click="searchText = ''"
+          />
+          <UButton
+            size="sm"
+            color="neutral"
+            variant="ghost"
+            label="收起"
+            aria-label="收起搜索栏"
+            @click="mobileSearchOpen = false"
+          />
+        </div>
 
-                <template #content>
-                  <div class="w-76 p-4 space-y-3.5">
-                    <UFormField label="行分组 / 泳道">
-                      <USelect
-                        v-model="ws.groupBy.value"
-                        :items="groupByItems"
-                        size="sm"
-                        class="w-full"
-                      />
-                    </UFormField>
+        <!-- 移动端核心上下文与过滤条（< md）：保留全部/Ready、当前 View/JQL 取消芯片及 Cycle 进度与管理任务 -->
+        <div
+          v-if="hasExplicitScope"
+          class="md:hidden flex flex-wrap items-center justify-between gap-1.5 border-b border-default bg-elevated/20 px-3 py-1.5"
+        >
+          <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+            <UButton
+              size="xs"
+              :color="ws.quickFilter.value === 'all' && !ws.activeView.value && !ws.appliedJql.value ? 'primary' : 'neutral'"
+              :variant="ws.quickFilter.value === 'all' && !ws.activeView.value && !ws.appliedJql.value ? 'soft' : 'ghost'"
+              label="全部"
+              @click="ws.clearFilter()"
+            />
+            <UButton
+              size="xs"
+              :color="ws.quickFilter.value === 'ready' ? 'primary' : 'neutral'"
+              :variant="ws.quickFilter.value === 'ready' ? 'soft' : 'ghost'"
+              icon="i-lucide-zap"
+              label="Ready"
+              @click="ws.quickFilter.value = ws.quickFilter.value === 'ready' ? 'all' : 'ready'"
+            />
 
-                    <UFormField label="看板列轴">
-                      <USelect
-                        v-model="ws.columnAxis.value"
-                        :items="columnAxisItems"
-                        size="sm"
-                        class="w-full"
-                      />
-                      <p
-                        v-if="isCrossProjectWorkflowFallback"
-                        class="mt-1.5 text-xs text-warning"
-                      >
-                        当前为跨项目 Cycle，各项目工作流不同，看板已按阶段三态对齐。
-                      </p>
-                    </UFormField>
+            <UBadge
+              v-if="ws.activeView.value"
+              color="primary"
+              variant="soft"
+              size="xs"
+              class="gap-1 max-w-44"
+            >
+              <span class="truncate">{{ ws.activeView.value.name }}</span>
+              <button
+                type="button"
+                class="shrink-0 hover:text-default"
+                aria-label="取消视图过滤"
+                @click="ws.clearFilter()"
+              >
+                <UIcon name="i-lucide-x" class="size-3" />
+              </button>
+            </UBadge>
 
-                    <div class="flex items-center justify-between pt-2.5 border-t border-default">
-                      <UCheckbox
-                        v-model="ws.compactDensity.value"
-                        label="紧凑列表密度"
-                        size="sm"
-                      />
-                      <UButton
-                        v-if="displaySettingsActive"
-                        size="xs"
-                        color="neutral"
-                        variant="ghost"
-                        label="重置"
-                        @click="() => { ws.groupBy.value = 'none'; ws.columnAxis.value = 'category'; ws.compactDensity.value = false }"
-                      />
-                    </div>
-                  </div>
-                </template>
-              </UPopover>
+            <UBadge
+              v-else-if="ws.appliedJql.value"
+              color="primary"
+              variant="soft"
+              size="xs"
+              class="gap-1 font-mono max-w-44"
+            >
+              <span class="truncate">JQL</span>
+              <button
+                type="button"
+                class="shrink-0 hover:text-default"
+                aria-label="清空 JQL"
+                @click="ws.clearFilter()"
+              >
+                <UIcon name="i-lucide-x" class="size-3" />
+              </button>
+            </UBadge>
+          </div>
 
-              <UButton
-                size="sm"
-                color="primary"
-                icon="i-lucide-plus"
-                label="新建任务"
-                @click="createTaskOpen = true"
-              />
-
-              <UButton
-                size="sm"
-                color="neutral"
-                variant="ghost"
-                icon="i-lucide-refresh-cw"
-                :loading="loading"
-                aria-label="刷新任务列表"
-                @click="refreshAll"
-              />
+          <div v-if="ws.activeCycle.value" class="flex items-center gap-2 shrink-0">
+            <div class="flex items-center gap-1.5">
+              <div class="h-1.5 w-14 rounded-full bg-elevated overflow-hidden">
+                <div class="h-full bg-primary transition-all" :style="{ width: `${cycleProgress}%` }" />
+              </div>
+              <span class="font-mono text-xs text-muted tabular-nums">
+                {{ ws.activeCycle.value.closedCount }}/{{ ws.activeCycle.value.taskCount }}
+              </span>
             </div>
-          </template>
-        </UDashboardNavbar>
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-list-plus"
+              label="管理任务"
+              @click="cycleTasksModalOpen = true"
+            />
+          </div>
+          <span v-else class="font-mono text-xs text-muted tabular-nums shrink-0">
+            {{ tasks.length }} 条
+          </span>
+        </div>
 
         <!-- 第二层：过滤条（View 与 JQL 叠加到当前范围，不绑定死展示形态） -->
         <div
@@ -923,7 +1155,7 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
           <UButton size="sm" color="primary" icon="i-lucide-plus" label="新建项目" @click="openCreateProject" />
         </div>
 
-        <div v-else class="space-y-3">
+        <div v-else class="space-y-3 pb-safe-4">
           <UAlert
             v-if="jqlError"
             color="error"
@@ -933,6 +1165,7 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
           />
 
           <QuickCaptureBar
+            ref="quickCaptureRef"
             :projects="ws.meta.value.projects"
             :default-project-id="ws.activeProject.value?.id"
             :active-cycle-id="ws.activeCycle.value?.id"
@@ -960,7 +1193,7 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
                 <div v-for="group in groupedList" :key="group.key" class="space-y-1.5">
                   <div v-if="group.label" class="flex items-center gap-2 px-1 text-xs font-medium text-muted">
                     <span>{{ group.label }}</span>
-                    <span class="font-mono text-[11px]">{{ group.tasks.length }}</span>
+                    <span class="font-mono text-xs">{{ group.tasks.length }}</span>
                   </div>
                   <TaskListView
                     :tasks="group.tasks"
@@ -1076,6 +1309,17 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
       @update="handleUpdateProject"
       @upsert-acl="handleUpsertAcl"
       @delete-acl="handleDeleteAcl"
+    />
+
+    <WorkspaceModal
+      v-model:open="workspaceModalOpen"
+      :mode="workspaceModalMode"
+      :workspace="ws.activeWorkspace.value"
+      :principals="ws.meta.value.principals"
+      :current-principal-id="ws.meta.value.me?.principalId"
+      @created="handleWorkspaceCreated"
+      @updated="handleWorkspaceUpdated"
+      @deleted="handleWorkspaceDeleted"
     />
   </UDashboardGroup>
 </template>

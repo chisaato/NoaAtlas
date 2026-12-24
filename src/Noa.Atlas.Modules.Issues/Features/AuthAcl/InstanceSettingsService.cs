@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 
@@ -275,6 +276,7 @@ public sealed class BootstrapAdminSeeder(
 
         if (existing is not null)
         {
+            var now = timeProvider.GetUtcNow();
             var changed = false;
             if (!existing.IsInstanceAdmin)
             {
@@ -295,9 +297,30 @@ public sealed class BootstrapAdminSeeder(
                 changed = true;
             }
 
+            // 幂等确保默认 Workspace 存在且引导超管为 Owner
+            var defaultWorkspace = await userProvisioningService.EnsureDefaultWorkspaceAsync(existing.PrincipalId, now, ct);
+            var existingMember = await db.WorkspaceMembers
+                .FirstOrDefaultAsync(m => m.WorkspaceId == defaultWorkspace.Id && m.PrincipalId == existing.PrincipalId, ct);
+            if (existingMember is null)
+            {
+                db.WorkspaceMembers.Add(new WorkspaceMember
+                {
+                    WorkspaceId = defaultWorkspace.Id,
+                    PrincipalId = existing.PrincipalId,
+                    Role = WorkspaceRole.Owner,
+                    JoinedAt = now
+                });
+                changed = true;
+            }
+            else if (existingMember.Role != WorkspaceRole.Owner)
+            {
+                existingMember.Role = WorkspaceRole.Owner;
+                changed = true;
+            }
+
             if (changed)
             {
-                existing.UpdatedAt = timeProvider.GetUtcNow();
+                existing.UpdatedAt = now;
                 await db.SaveChangesAsync(ct);
                 logger.LogInformation("已幂等同步启动超管账号：{Username}", username);
             }

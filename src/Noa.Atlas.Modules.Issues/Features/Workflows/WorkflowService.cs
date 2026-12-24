@@ -39,7 +39,7 @@ public sealed class WorkflowService(IssuesDbContext db)
         return await db.Workflows
             .AsNoTracking()
             .Include(w => w.States.OrderBy(s => s.SortOrder))
-            .FirstAsync(w => w.Key == fallbackKey, ct);
+            .FirstAsync(w => w.WorkspaceId == null && w.Key == fallbackKey, ct);
     }
 
     public async Task<WorkflowState> GetDefaultStateForCategoryAsync(

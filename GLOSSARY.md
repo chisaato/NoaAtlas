@@ -23,8 +23,33 @@ _Avoid_: 不要在未完成显式选择或未满足准入策略前直接创建 *
 
 ## Instance Admin Console
 
-仅面向实例级超级管理员开放的全局管理区域（类似 Plane God Mode 或 Jira 系统管理区），用于管理实例级准入策略与系统配置。
-_Avoid_: 不要与单个项目的管理员角色混淆。
+仅面向实例级超级管理员（`Instance Admin`）开放的全局管理区域（类似 Plane God Mode 或 Jira 系统管理区），用于管理实例级准入策略与系统配置。
+_Avoid_: 不要与 **Workspace** 的 `Owner` / `Admin` 或单个项目的 `Project Admin` 混淆；实例超管负责全局系统治理，不自动享有具体空间内的业务项目读写权，也不可窥探个人 `Private` 项目。
+
+## Workspace
+
+组织或团队级的协作边界容器，用于统一承载成员池、项目集合、跨项目 Cycle、空间级共享视图与空间级自定义工作流；单个 **Local User** 可同时加入多个 **Workspace**，且成员身份是访问空间内一切资源的前置门槛。
+_Avoid_: 不要与 **Instance Admin Console** 管理的实例级边界混淆，也不要把 **Workspace** 等同于“空间内所有项目默认全员公开”。
+
+## WorkspaceRole
+
+成员在特定 **Workspace** 内的空间级角色（`Guest`、`Member`、`Admin`、`Owner`），决定其空间管理权限以及对 `Workspace` 可见性项目的默认基础权限（`Guest` 默认无项目权限，仅见显式授权项目）。
+_Avoid_: 不要与实例级超管（见 **Instance Admin Console**）或单项目级的显式 ACL 角色混淆；`Owner` 与 `Admin` 同样无权查看他人的 `Private` 项目。
+
+## ProjectVisibility
+
+项目面向所属 **Workspace** 成员的可见性策略，分为 `Private`（绝对私有，含个人隐性速记本，仅项目所有者可见，Workspace `Owner` / `Admin` 亦不可窥探）、`Shared`（仅项目所有者与显式获授项目 ACL / 子树继承的空间成员可见）与 `Workspace`（对空间 `Owner` / `Admin` 默认映射 `Admin`、对 `Member` 默认映射 `Member`、对 `Guest` 默认 `None`）。
+_Avoid_: 不要将 `Workspace` 可见性误解为对 `Guest` 或未加入该空间的实例全局用户开放，也不要认为高阶 **WorkspaceRole** 可以穿透 `Private` 边界。
+
+## Dual-Layer ACL
+
+由 **Workspace** 成员门槛与 **ProjectVisibility** / 项目级显式授权（含子树继承）共同组成的双层访问控制模型；在满足空间成员前提下，有效项目权限取所有者角色、空间基础角色与项目显式授权中的最高值，移出空间时级联清理该成员在本空间非所有者项目的显式授权。
+_Avoid_: 不要跳过 Workspace 成员校验而仅凭残留的项目级授权放行访问。
+
+## Saved View Scope
+
+已保存视图的可见范围，分为仅创建者私有的 `Personal` 与面向所属 **Workspace** 成员共享的 `Workspace`；共享视图内的任务结果仍按访问者的 **Dual-Layer ACL** 动态过滤。
+_Avoid_: 不要在共享视图中绕过项目级权限向无权成员泄露任务数据。
 
 ## OIDC Exchange Code
 

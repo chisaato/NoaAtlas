@@ -24,6 +24,7 @@ using Noa.Atlas.Modules.Issues.Features.Projects;
 using Noa.Atlas.Modules.Issues.Features.StarMap;
 using Noa.Atlas.Modules.Issues.Features.Tasks;
 using Noa.Atlas.Modules.Issues.Features.Workflows;
+using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
 namespace Noa.Atlas.Modules.Issues;
 
@@ -78,6 +79,8 @@ public sealed class Startup : StartupBase
         services.AddScoped<BootstrapAdminSeeder>();
         services.AddScoped<OidcClientService>();
 
+        services.AddScoped<WorkspaceAccessService>();
+        services.AddScoped<WorkspaceContextAccessor>();
         services.AddScoped<ProjectAccessService>();
         services.AddScoped<WorkflowService>();
         services.AddScoped<ProjectsService>();
@@ -235,7 +238,11 @@ public sealed class Startup : StartupBase
         // 模块租户启动时执行 EF Core Migrations、确保基础种子数据以及幂等超管/动态策略初始化
         using var scope = serviceProvider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IssuesDbContext>();
-        IssuesDbInitializer.EnsureInitialized(db, seedDevAgentToken: environment.IsDevelopment() && devMockEnabled);
+        var seedDemoData = configuration.GetValue<bool?>("Database:SeedDemoData") ?? environment.IsDevelopment();
+        IssuesDbInitializer.EnsureInitialized(
+            db,
+            seedDevAgentToken: environment.IsDevelopment() && devMockEnabled,
+            seedDemoData: seedDemoData);
 
         var bootstrap = scope.ServiceProvider.GetRequiredService<BootstrapAdminSeeder>();
         bootstrap.SeedAsync().GetAwaiter().GetResult();

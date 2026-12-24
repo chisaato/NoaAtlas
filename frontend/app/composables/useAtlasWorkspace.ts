@@ -5,15 +5,42 @@ import type {
   PrincipalItem,
   ProjectItem,
   SavedViewItem,
-  WorkflowItem
+  WorkflowItem,
+  WorkspaceItem
 } from '~/types/atlas'
 
 export type ScopeKind = 'project' | 'cycle'
 export type DisplayMode = 'list' | 'board' | 'starmap'
 export type QuickFilter = 'all' | 'ready'
 
+const WORKSPACE_STORAGE_KEY = 'noa_atlas_workspace_id'
+
+function readStoredWorkspaceId(): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const val = window.localStorage.getItem(WORKSPACE_STORAGE_KEY)?.trim()
+    return val || null
+  } catch {
+    return null
+  }
+}
+
+function writeStoredWorkspaceId(workspaceId: string | null) {
+  if (typeof window === 'undefined') return
+  try {
+    if (workspaceId) {
+      window.localStorage.setItem(WORKSPACE_STORAGE_KEY, workspaceId)
+    } else {
+      window.localStorage.removeItem(WORKSPACE_STORAGE_KEY)
+    }
+  } catch {
+    // 忽略受限存储模式异常
+  }
+}
+
 export interface WorkspaceMetadata {
   me: PrincipalContext | null
+  workspaces: WorkspaceItem[]
   principals: PrincipalItem[]
   workflows: WorkflowItem[]
   projects: ProjectItem[]
@@ -25,9 +52,16 @@ export interface WorkspaceMetadata {
 export function useAtlasWorkspace() {
   const api = useAtlasApi()
 
+  // 与 useAtlasApi 共享当前工作区 ID，确保 X-Workspace-Id 自动注入保持一致
+  const activeWorkspaceId = api.activeWorkspaceId
+  if (!activeWorkspaceId.value) {
+    activeWorkspaceId.value = readStoredWorkspaceId()
+  }
+
   // 共享元数据（在 `/` 工作台与 `/tasks/[id]` 详情页之间复用，避免切页反复空闪烁）
   const meta = useState<WorkspaceMetadata>('atlas-meta', () => ({
     me: null,
+    workspaces: [],
     principals: [],
     workflows: [],
     projects: [],
@@ -50,6 +84,13 @@ export function useAtlasWorkspace() {
   const groupBy = useState<SwimlaneAxis>('atlas-group-by', () => 'none')
   const columnAxis = useState<ColumnAxis>('atlas-column-axis', () => 'category')
   const compactDensity = useState<boolean>('atlas-compact-density', () => false)
+
+  const activeWorkspace = computed<WorkspaceItem | null>(() =>
+    meta.value.workspaces.find(w => w.id === activeWorkspaceId.value)
+    ?? meta.value.workspaces.find(w => w.isDefault)
+    ?? meta.value.workspaces[0]
+    ?? null
+  )
 
   const formalProjects = computed(() => {
     const list = meta.value.projects.filter(p => !p.isImplicit)
@@ -107,8 +148,22 @@ export function useAtlasWorkspace() {
   }
 
   async function refreshMetadata() {
-    const [meRes, principalList, workflowList, projectList, cycleList, viewList] = await Promise.all([
+    // 先拉取当前身份与已加入工作区，校正 activeWorkspaceId 后再以正确的 X-Workspace-Id 拉取业务元数据
+    const [meRes, workspaceList] = await Promise.all([
       api.getMe(),
+      api.listWorkspaces()
+    ])
+
+    const candidateId = activeWorkspaceId.value || readStoredWorkspaceId()
+    const resolvedWorkspace = (candidateId ? workspaceList.find(w => w.id === candidateId) : undefined)
+      ?? workspaceList.find(w => w.isDefault)
+      ?? workspaceList[0]
+      ?? null
+
+    activeWorkspaceId.value = resolvedWorkspace?.id ?? null
+    writeStoredWorkspaceId(activeWorkspaceId.value)
+
+    const [principalList, workflowList, projectList, cycleList, viewList] = await Promise.all([
       api.listPrincipals(),
       api.listWorkflows(),
       api.listProjects(),
@@ -117,6 +172,7 @@ export function useAtlasWorkspace() {
     ])
     meta.value = {
       me: meRes,
+      workspaces: workspaceList,
       principals: principalList,
       workflows: workflowList,
       projects: projectList,
@@ -129,6 +185,17 @@ export function useAtlasWorkspace() {
       activeViewId.value = undefined
       appliedJql.value = ''
     }
+  }
+
+  async function switchWorkspace(workspaceId: string) {
+    if (!workspaceId) return
+    activeWorkspaceId.value = workspaceId
+    writeStoredWorkspaceId(workspaceId)
+    scopeId.value = undefined
+    activeViewId.value = undefined
+    appliedJql.value = ''
+    quickFilter.value = 'all'
+    await refreshMetadata()
   }
 
   function selectScope(kind: ScopeKind, id: string, opts?: { resetDisplayToList?: boolean }) {
@@ -158,6 +225,8 @@ export function useAtlasWorkspace() {
 
   return {
     meta,
+    activeWorkspaceId,
+    activeWorkspace,
     scopeKind,
     scopeId,
     quickFilter,
@@ -174,6 +243,7 @@ export function useAtlasWorkspace() {
     activeView,
     ensureValidScope,
     refreshMetadata,
+    switchWorkspace,
     selectScope,
     toggleViewFilter,
     clearFilter

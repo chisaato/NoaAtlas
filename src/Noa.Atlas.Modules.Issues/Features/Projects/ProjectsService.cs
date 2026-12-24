@@ -59,7 +59,7 @@ public sealed class ProjectsService(IssuesDbContext db)
     {
         return await db.Workflows
             .AsNoTracking()
-            .Where(w => w.Key == key)
+            .Where(w => w.WorkspaceId == null && w.Key == key)
             .Select(w => w.Id)
             .FirstAsync(ct);
     }

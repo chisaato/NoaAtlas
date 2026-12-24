@@ -6,6 +6,7 @@ namespace Noa.Atlas.Modules.Issues.Domain;
 public sealed class Project
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
     public Guid? ParentId { get; set; }
 
     // PostgreSQL ltree 物化路径（节点使用无横杠 32 位 hex，确保符合 [A-Za-z0-9_] 约束）
@@ -27,6 +28,7 @@ public sealed class Project
     public Guid OwnerPrincipalId { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
+    public Workspace? Workspace { get; set; }
     public Project? Parent { get; set; }
     public List<Project> Children { get; set; } = [];
     public Workflow? Workflow { get; set; }

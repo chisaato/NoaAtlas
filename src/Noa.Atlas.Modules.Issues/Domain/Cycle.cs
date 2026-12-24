@@ -5,6 +5,7 @@ namespace Noa.Atlas.Modules.Issues.Domain;
 public sealed class Cycle
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
     public Guid OwnerPrincipalId { get; set; }
     public required string Name { get; set; }
     public string? Goal { get; set; }
@@ -13,6 +14,7 @@ public sealed class Cycle
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
+    public Workspace? Workspace { get; set; }
     public Principal? OwnerPrincipal { get; set; }
     public List<CycleTask> Tasks { get; set; } = [];
 }
@@ -30,6 +32,7 @@ public sealed class CycleTask
 public sealed class SavedView
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
     public Guid OwnerPrincipalId { get; set; }
     public required string Name { get; set; }
     public string Jql { get; set; } = string.Empty;
@@ -41,5 +44,6 @@ public sealed class SavedView
     public int SortOrder { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
+    public Workspace? Workspace { get; set; }
     public Principal? OwnerPrincipal { get; set; }
 }

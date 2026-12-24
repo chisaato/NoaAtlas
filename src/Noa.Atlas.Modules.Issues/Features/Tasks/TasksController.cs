@@ -8,6 +8,7 @@ using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Jql;
+using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
 namespace Noa.Atlas.Modules.Issues.Features.Tasks;
 
@@ -16,6 +17,7 @@ namespace Noa.Atlas.Modules.Issues.Features.Tasks;
 public sealed class TasksController(
     IssuesDbContext db,
     ICurrentPrincipalAccessor principalAccessor,
+    WorkspaceContextAccessor workspaceContext,
     ProjectAccessService accessService,
     TaskIdentifierResolver resolver,
     TaskService taskService,
@@ -188,6 +190,7 @@ public sealed class TasksController(
     [ProducesResponseType(typeof(JqlErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<TaskListItemResponse>>> List(
         [FromQuery] string? jql,
         [FromQuery] Guid? projectId,
@@ -201,7 +204,23 @@ public sealed class TasksController(
         CancellationToken ct = default)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        var accessibleIds = await accessService.GetAccessibleProjectIdsAsync(current.PrincipalId, AclRole.Viewer, ct);
+        var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        if (wsResult.NotFound)
+        {
+            return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
+        }
+        if (wsResult.Forbidden)
+        {
+            return Forbid();
+        }
+        if (wsResult.Workspace is null)
+        {
+            return Ok(Array.Empty<TaskListItemResponse>());
+        }
+
+        var currentWorkspaceId = wsResult.Workspace.Id;
+        var accessibleIds = await accessService.GetAccessibleProjectIdsAsync(
+            current.PrincipalId, AclRole.Viewer, currentWorkspaceId, ct);
 
         var query = db.Tasks
             .AsNoTracking()
@@ -212,7 +231,7 @@ public sealed class TasksController(
         {
             try
             {
-                var expr = await jqlCompiler.CompileAsync(jql, current.PrincipalId, ct);
+                var expr = await jqlCompiler.CompileAsync(jql, current.PrincipalId, currentWorkspaceId, ct);
                 query = query.Where(expr);
             }
             catch (JqlParseException ex)
@@ -441,10 +460,60 @@ public sealed class TasksController(
         }
 
         var current = await principalAccessor.GetCurrentAsync(ct);
-        if (req.ProjectId.HasValue &&
-            !await accessService.HasProjectAccessAsync(current.PrincipalId, req.ProjectId.Value, AclRole.Member, ct))
+        var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        if (wsResult.NotFound)
+        {
+            return BadRequest(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
+        }
+        if (wsResult.Forbidden)
         {
             return Forbid();
+        }
+
+        Guid? resolvedWorkspaceId = wsResult.Workspace?.Id;
+
+        if (req.ProjectId.HasValue)
+        {
+            if (!await accessService.HasProjectAccessAsync(current.PrincipalId, req.ProjectId.Value, AclRole.Member, ct))
+            {
+                return Forbid();
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(req.ProjectKey))
+        {
+            var key = req.ProjectKey.Trim().ToUpperInvariant();
+            var targetProjectId = await db.Projects
+                .AsNoTracking()
+                .Where(p => p.KeyPrefix == key && (!resolvedWorkspaceId.HasValue || p.WorkspaceId == resolvedWorkspaceId.Value))
+                .Select(p => (Guid?)p.Id)
+                .FirstOrDefaultAsync(ct)
+                ?? await db.Projects
+                    .AsNoTracking()
+                    .Where(p => p.KeyPrefix == key)
+                    .Select(p => (Guid?)p.Id)
+                    .FirstOrDefaultAsync(ct);
+
+            if (targetProjectId.HasValue &&
+                !await accessService.HasProjectAccessAsync(current.PrincipalId, targetProjectId.Value, AclRole.Member, ct))
+            {
+                return Forbid();
+            }
+        }
+        else if (resolvedWorkspaceId.HasValue)
+        {
+            var fallbackProjectId = await db.Projects
+                .AsNoTracking()
+                .Where(p => p.WorkspaceId == resolvedWorkspaceId.Value && p.OwnerPrincipalId == current.PrincipalId)
+                .OrderBy(p => p.IsImplicit ? 0 : 1)
+                .ThenBy(p => p.CreatedAt)
+                .Select(p => (Guid?)p.Id)
+                .FirstOrDefaultAsync(ct);
+
+            if (fallbackProjectId.HasValue &&
+                !await accessService.HasProjectAccessAsync(current.PrincipalId, fallbackProjectId.Value, AclRole.Member, ct))
+            {
+                return Forbid();
+            }
         }
 
         try
@@ -460,7 +529,8 @@ public sealed class TasksController(
                 req.Priority,
                 req.ParentTaskId,
                 req.AssigneePrincipalId,
-                req.CycleId), current.PrincipalId, ct);
+                req.CycleId,
+                resolvedWorkspaceId), current.PrincipalId, ct);
 
             return await GetByIdOrKey(created.Id.ToString(), ct);
         }
@@ -576,6 +646,7 @@ public sealed class TasksController(
     [HttpPost("{idOrKey}/projects/{projectId:guid}")]
     [EndpointName("mountTaskProject")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -592,6 +663,22 @@ public sealed class TasksController(
             !await accessService.HasProjectAccessAsync(current.PrincipalId, projectId, AclRole.Member, ct))
         {
             return Forbid();
+        }
+
+        var targetProjectWorkspaceId = await db.Projects
+            .AsNoTracking()
+            .Where(p => p.Id == projectId)
+            .Select(p => (Guid?)p.WorkspaceId)
+            .FirstOrDefaultAsync(ct);
+
+        if (!targetProjectWorkspaceId.HasValue)
+        {
+            return NotFound(new ApiErrorResponse("project_not_found", "未找到目标项目。"));
+        }
+
+        if (task.Project is not null && task.Project.WorkspaceId != targetProjectWorkspaceId.Value)
+        {
+            return BadRequest(new ApiErrorResponse("cross_workspace_mount_not_allowed", "不能将任务挂载到其他工作空间的项目。"));
         }
 
         if (task.ProjectId != projectId &&

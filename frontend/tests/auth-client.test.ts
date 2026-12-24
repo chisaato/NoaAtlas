@@ -313,4 +313,41 @@ describe('authClient recovery and multi-tab sync', () => {
 
     client.dispose()
   })
+
+  it('injects X-Workspace-Id header from getWorkspaceId unless explicitly provided', async () => {
+    const nowMs = Date.parse('2026-12-24T00:00:00Z')
+    const storage = createMemoryStorage()
+    let currentWorkspaceId: string | null = 'ws-primary'
+    const capturedHeaders: Array<string | null> = []
+
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      capturedHeaders.push(new Headers(init?.headers).get('X-Workspace-Id'))
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    })
+
+    const client = createAtlasAuthClient({
+      apiBaseUrl: 'https://api.noa.test',
+      fetchImpl,
+      storage,
+      locks: null,
+      createChannel: () => null,
+      now: () => nowMs,
+      getWorkspaceId: () => currentWorkspaceId
+    })
+
+    client.applySession(makeSession(1, nowMs))
+
+    // 默认自动注入 getWorkspaceId 返回值
+    await client.authFetch('/api/projects')
+    // 显式传入 X-Workspace-Id 时不覆盖
+    await client.authFetch('/api/projects', {
+      headers: { 'X-Workspace-Id': 'ws-explicit' }
+    })
+    // 返回 null 时不注入
+    currentWorkspaceId = null
+    await client.authFetch('/api/projects')
+
+    expect(capturedHeaders).toEqual(['ws-primary', 'ws-explicit', null])
+    client.dispose()
+  })
 })

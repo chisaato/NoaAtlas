@@ -6,6 +6,7 @@ export type PrincipalType = Schemas['PrincipalType']
 export type PrincipalKind = Schemas['PrincipalKind']
 export type ProjectVisibility = Schemas['ProjectVisibility']
 export type AclRole = Schemas['AclRole']
+export type WorkspaceRole = Schemas['WorkspaceRole']
 export type StateCategory = Schemas['StateCategory']
 export type TaskResolution = Schemas['TaskResolution']
 export type TaskPriority = Schemas['TaskPriority']
@@ -112,6 +113,15 @@ export interface CliAuthApproveResponse extends Omit<Schemas['CliAuthApproveResp
 
 export type SavedViewItem = Schemas['SavedViewResponse']
 export type AttachmentItem = Schemas['AttachmentResponse']
+export type WorkspaceItem = Schemas['WorkspaceResponse']
+export type WorkspaceMemberItem = Schemas['WorkspaceMemberResponse']
+
+export const WORKSPACE_ROLE_META: Record<WorkspaceRole, { label: string; color: 'primary' | 'warning' | 'info' | 'neutral' }> = {
+  Owner: { label: '所有者', color: 'primary' },
+  Admin: { label: '管理员', color: 'warning' },
+  Member: { label: '成员', color: 'info' },
+  Guest: { label: '访客', color: 'neutral' }
+}
 
 export const CATEGORY_META: Record<StateCategory, { label: string; color: 'info' | 'warning' | 'success'; icon: string }> = {
   Open: { label: '待处理', color: 'info', icon: 'i-lucide-circle' },

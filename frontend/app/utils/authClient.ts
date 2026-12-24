@@ -49,6 +49,7 @@ export interface AuthClientOptions {
   onSessionCleared?: () => void
   onSessionUpdated?: (user: AuthUserInfo | null) => void
   devMockPrincipalId?: () => string | null
+  getWorkspaceId?: () => string | null
 }
 
 const REFRESH_TOKEN_STORAGE_KEY = 'noa_atlas_refresh_token'
@@ -418,6 +419,10 @@ export function createAtlasAuthClient(options: AuthClientOptions = {}) {
         headers.set('X-Principal-Id', devPrincipal)
       } else if (accessToken && !headers.has('Authorization')) {
         headers.set('Authorization', `Bearer ${accessToken}`)
+      }
+      const workspaceId = options.getWorkspaceId?.()?.trim()
+      if (workspaceId && !headers.has('X-Workspace-Id')) {
+        headers.set('X-Workspace-Id', workspaceId)
       }
       return await fetchImpl(resolveUrl(path), {
         ...fetchInit,

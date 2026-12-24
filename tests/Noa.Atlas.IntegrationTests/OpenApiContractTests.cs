@@ -130,6 +130,15 @@ public sealed class OpenApiContractTests
             // StarMapController & McpController
             ("/api/starmap", "get", "getStarMapConstellation"),
             ("/api/mcp", "post", "handleMcpJsonRpc"),
+            // WorkspacesController
+            ("/api/workspaces", "get", "listWorkspaces"),
+            ("/api/workspaces", "post", "createWorkspace"),
+            ("/api/workspaces/{idOrSlug}", "get", "getWorkspace"),
+            ("/api/workspaces/{idOrSlug}", "patch", "updateWorkspace"),
+            ("/api/workspaces/{idOrSlug}", "delete", "deleteWorkspace"),
+            ("/api/workspaces/{idOrSlug}/members", "get", "listWorkspaceMembers"),
+            ("/api/workspaces/{idOrSlug}/members/{principalId}", "put", "upsertWorkspaceMember"),
+            ("/api/workspaces/{idOrSlug}/members/{principalId}", "delete", "removeWorkspaceMember"),
             // AttachmentsController
             ("/api/attachments", "post", "uploadAttachment"),
             ("/api/attachments", "get", "listAttachments"),
@@ -197,6 +206,8 @@ public sealed class OpenApiContractTests
             "McpJsonRpcResponse",
             "ProjectAclItemResponse",
             "ProjectAclUpsertResponse",
+            "WorkspaceResponse",
+            "WorkspaceMemberResponse",
             "AttachmentResponse"
         };
         foreach (var schemaName in expectedSchemas)
@@ -240,7 +251,8 @@ public sealed class OpenApiContractTests
             "TaskPriority",
             "TaskResolution",
             "TaskLinkType",
-            "ViewDisplayType"
+            "ViewDisplayType",
+            "WorkspaceRole"
         })
         {
             Assert.True(schemas.ContainsKey(enumName), $"缺少枚举 schema: {enumName}");

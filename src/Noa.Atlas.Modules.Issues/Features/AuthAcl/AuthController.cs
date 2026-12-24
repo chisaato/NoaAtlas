@@ -7,6 +7,7 @@ using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.Common;
+using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
 namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 
@@ -14,7 +15,8 @@ namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 [Route("api")]
 public sealed class AuthController(
     IssuesDbContext db,
-    ICurrentPrincipalAccessor principalAccessor) : ControllerBase
+    ICurrentPrincipalAccessor principalAccessor,
+    WorkspaceContextAccessor workspaceContext) : ControllerBase
 {
     public sealed record CreateAgentRequest(string Username, string DisplayName, string? Email);
     public sealed record CreateTokenRequest(Guid? PrincipalId, string Name, int? ExpiresInDays);
@@ -67,12 +69,38 @@ public sealed class AuthController(
     [EndpointName("listPrincipals")]
     [ProducesResponseType(typeof(IReadOnlyList<PrincipalItemResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<PrincipalItemResponse>>> ListPrincipals(CancellationToken ct)
     {
-        var items = await db.Principals
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        if (wsResult.NotFound)
+        {
+            return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
+        }
+        if (wsResult.Forbidden)
+        {
+            return Forbid();
+        }
+
+        IQueryable<Principal> query = db.Principals
             .AsNoTracking()
             .Include(p => p.UserProfile)
-            .Include(p => p.GroupProfile)
+            .Include(p => p.GroupProfile);
+
+        if (wsResult.Workspace is not null)
+        {
+            var wsId = wsResult.Workspace.Id;
+            var memberIds = await db.WorkspaceMembers
+                .AsNoTracking()
+                .Where(m => m.WorkspaceId == wsId)
+                .Select(m => m.PrincipalId)
+                .ToListAsync(ct);
+            query = query.Where(p => memberIds.Contains(p.Id));
+        }
+
+        var items = await query
             .OrderBy(p => p.Type)
             .ThenBy(p => p.DisplayName)
             .Select(p => new PrincipalItemResponse(
@@ -93,12 +121,29 @@ public sealed class AuthController(
     [ProducesResponseType(typeof(AgentPrincipalResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<AgentPrincipalResponse>> CreateAgent([FromBody] CreateAgentRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Username) || string.IsNullOrWhiteSpace(req.DisplayName))
         {
             return BadRequest(new ApiErrorResponse("invalid_request", "Username 和 DisplayName 不能为空。"));
+        }
+
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        if (wsResult.NotFound)
+        {
+            return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
+        }
+        if (wsResult.Forbidden)
+        {
+            return Forbid();
+        }
+        if (wsResult.Workspace is not null && wsResult.Role.HasValue && wsResult.Role.Value < WorkspaceRole.Member)
+        {
+            return Forbid();
         }
 
         var username = req.Username.Trim().ToLowerInvariant();
@@ -110,6 +155,7 @@ public sealed class AuthController(
         var email = string.IsNullOrWhiteSpace(req.Email) ? $"{username}@agent.local" : req.Email.Trim();
         var principal = new Principal
         {
+            Id = Guid.CreateVersion7(),
             Type = PrincipalType.User,
             DisplayName = req.DisplayName.Trim(),
             UserProfile = new UserProfile
@@ -119,8 +165,21 @@ public sealed class AuthController(
                 Kind = PrincipalKind.Agent
             }
         };
+        principal.UserProfile.PrincipalId = principal.Id;
 
         db.Principals.Add(principal);
+        if (wsResult.Workspace is not null)
+        {
+            db.WorkspaceMembers.Add(new WorkspaceMember
+            {
+                WorkspaceId = wsResult.Workspace.Id,
+                PrincipalId = principal.Id,
+                Role = WorkspaceRole.Member,
+                InvitedByPrincipalId = current.PrincipalId,
+                JoinedAt = DateTimeOffset.UtcNow
+            });
+        }
+
         await db.SaveChangesAsync(ct);
 
         return Created($"/api/principals/{principal.Id}", new AgentPrincipalResponse(

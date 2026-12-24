@@ -29,7 +29,10 @@ import type {
   TaskPriority,
   TaskResolution,
   ViewDisplayType,
-  WorkflowItem
+  WorkflowItem,
+  WorkspaceItem,
+  WorkspaceMemberItem,
+  WorkspaceRole
 } from '~/types/atlas'
 
 export interface JqlValidationResult {
@@ -46,6 +49,7 @@ export function useAtlasApi() {
   const nuxtApp = useNuxtApp()
   const config = useRuntimeConfig()
   const activePrincipalId = useState<string | null>('atlas-principal-id', () => null)
+  const activeWorkspaceId = useState<string | null>('atlas-active-workspace-id', () => null)
   const authUser = useState<AuthSessionResponse['user'] | null>('atlas-auth-user', () => null)
   const authTransientMessage = useState<string | null>('atlas-auth-transient-msg', () => null)
 
@@ -53,6 +57,7 @@ export function useAtlasApi() {
   const client = existingClient ?? createAtlasAuthClient({
     apiBaseUrl: config.public.apiBaseUrl,
     devMockPrincipalId: () => activePrincipalId.value,
+    getWorkspaceId: () => activeWorkspaceId.value,
     onSessionUpdated: (u) => {
       authUser.value = u
       authTransientMessage.value = null
@@ -82,6 +87,7 @@ export function useAtlasApi() {
 
   return {
     activePrincipalId,
+    activeWorkspaceId,
     authUser,
     authTransientMessage,
     authClient: client,
@@ -245,6 +251,45 @@ export function useAtlasApi() {
       }),
     revokeInvite: (id: string) =>
       request<void>(`/api/admin/invites/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+    // --- 工作区 ---
+    listWorkspaces: () => request<WorkspaceItem[]>('/api/workspaces'),
+    createWorkspace: (payload: { name: string; slug?: string | null; description?: string | null }) =>
+      request<WorkspaceItem>('/api/workspaces', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }),
+    getWorkspace: (idOrSlug: string) =>
+      request<WorkspaceItem>(`/api/workspaces/${encodeURIComponent(idOrSlug)}`),
+    updateWorkspace: (
+      idOrSlug: string,
+      payload: { name?: string | null; slug?: string | null; description?: string | null }
+    ) =>
+      request<WorkspaceItem>(`/api/workspaces/${encodeURIComponent(idOrSlug)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload)
+      }),
+    deleteWorkspace: (idOrSlug: string) =>
+      request<void>(`/api/workspaces/${encodeURIComponent(idOrSlug)}`, {
+        method: 'DELETE'
+      }),
+    listWorkspaceMembers: (idOrSlug: string) =>
+      request<WorkspaceMemberItem[]>(`/api/workspaces/${encodeURIComponent(idOrSlug)}/members`),
+    upsertWorkspaceMember: (idOrSlug: string, principalId: string, payload: { role: WorkspaceRole }) =>
+      request<WorkspaceMemberItem>(
+        `/api/workspaces/${encodeURIComponent(idOrSlug)}/members/${encodeURIComponent(principalId)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        }
+      ),
+    removeWorkspaceMember: (idOrSlug: string, principalId: string) =>
+      request<void>(
+        `/api/workspaces/${encodeURIComponent(idOrSlug)}/members/${encodeURIComponent(principalId)}`,
+        {
+          method: 'DELETE'
+        }
+      ),
 
     // --- 核心业务 ---
     getMe: () => request<PrincipalContext>('/api/me'),

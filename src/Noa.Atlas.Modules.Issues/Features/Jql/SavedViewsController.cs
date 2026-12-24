@@ -7,6 +7,7 @@ using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
 using Noa.Atlas.Modules.Issues.Features.Common;
+using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
 namespace Noa.Atlas.Modules.Issues.Features.Jql;
 
@@ -15,6 +16,7 @@ namespace Noa.Atlas.Modules.Issues.Features.Jql;
 public sealed class SavedViewsController(
     IssuesDbContext db,
     ICurrentPrincipalAccessor principalAccessor,
+    WorkspaceContextAccessor workspaceContext,
     JqlCompiler jqlCompiler) : ControllerBase
 {
     public sealed record ValidateJqlRequest(string? Jql);
@@ -46,6 +48,7 @@ public sealed class SavedViewsController(
 
     public sealed record SavedViewResponse(
         Guid Id,
+        Guid WorkspaceId,
         string Name,
         string Jql,
         ViewDisplayType DisplayType,
@@ -66,7 +69,8 @@ public sealed class SavedViewsController(
         try
         {
             var current = await principalAccessor.GetCurrentAsync(ct);
-            await jqlCompiler.CompileAsync(req.Jql, current.PrincipalId, ct);
+            var ws = await workspaceContext.ResolveCurrentWorkspaceAsync(current.PrincipalId, ct);
+            await jqlCompiler.CompileAsync(req.Jql, current.PrincipalId, ws?.Id, ct);
             return Ok(new JqlValidationResponse(true, JqlCompiler.SupportedFields));
         }
         catch (JqlParseException ex)
@@ -85,16 +89,34 @@ public sealed class SavedViewsController(
     [EndpointName("listViews")]
     [ProducesResponseType(typeof(IReadOnlyList<SavedViewResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<SavedViewResponse>>> ListViews(CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
+        var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        if (wsResult.NotFound)
+        {
+            return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
+        }
+        if (wsResult.Forbidden)
+        {
+            return Forbid();
+        }
+        if (wsResult.Workspace is null)
+        {
+            return Ok(Array.Empty<SavedViewResponse>());
+        }
+
+        var currentWorkspaceId = wsResult.Workspace.Id;
         var views = await db.SavedViews
             .AsNoTracking()
-            .Where(v => v.OwnerPrincipalId == current.PrincipalId)
+            .Where(v => v.OwnerPrincipalId == current.PrincipalId && v.WorkspaceId == currentWorkspaceId)
             .OrderBy(v => v.SortOrder)
             .ThenBy(v => v.CreatedAt)
             .Select(v => new SavedViewResponse(
                 v.Id,
+                v.WorkspaceId,
                 v.Name,
                 v.Jql,
                 v.DisplayType,
@@ -114,6 +136,8 @@ public sealed class SavedViewsController(
     [ProducesResponseType(typeof(SavedViewResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(SavedViewJqlErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SavedViewResponse>> CreateView([FromBody] UpsertViewRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Name))
@@ -122,9 +146,19 @@ public sealed class SavedViewsController(
         }
 
         var current = await principalAccessor.GetCurrentAsync(ct);
+        var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        if (wsResult.NotFound)
+        {
+            return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
+        }
+        if (wsResult.Forbidden || wsResult.Workspace is null)
+        {
+            return Forbid();
+        }
+
         try
         {
-            await jqlCompiler.CompileAsync(req.Jql, current.PrincipalId, ct);
+            await jqlCompiler.CompileAsync(req.Jql, current.PrincipalId, wsResult.Workspace.Id, ct);
         }
         catch (JqlParseException ex)
         {
@@ -133,6 +167,7 @@ public sealed class SavedViewsController(
 
         var view = new SavedView
         {
+            WorkspaceId = wsResult.Workspace.Id,
             OwnerPrincipalId = current.PrincipalId,
             Name = req.Name.Trim(),
             Jql = req.Jql?.Trim() ?? string.Empty,
@@ -148,6 +183,7 @@ public sealed class SavedViewsController(
 
         return Created($"/api/views/{view.Id}", new SavedViewResponse(
             view.Id,
+            view.WorkspaceId,
             view.Name,
             view.Jql,
             view.DisplayType,

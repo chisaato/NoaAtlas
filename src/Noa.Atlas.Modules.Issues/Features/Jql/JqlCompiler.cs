@@ -16,9 +16,16 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
         "isImplicit", "created", "updated", "closed"
     ];
 
+    public Task<Expression<Func<TaskItem, bool>>> CompileAsync(
+        string? jql,
+        Guid currentPrincipalId,
+        CancellationToken ct = default) =>
+        CompileAsync(jql, currentPrincipalId, workspaceId: null, ct);
+
     public async Task<Expression<Func<TaskItem, bool>>> CompileAsync(
         string? jql,
         Guid currentPrincipalId,
+        Guid? workspaceId,
         CancellationToken ct = default)
     {
         var ast = JqlParser.Parse(jql);
@@ -28,7 +35,7 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
         }
 
         var param = Expression.Parameter(typeof(TaskItem), "t");
-        var body = await BuildExprAsync(ast, param, currentPrincipalId, ct);
+        var body = await BuildExprAsync(ast, param, currentPrincipalId, workspaceId, ct);
         return Expression.Lambda<Func<TaskItem, bool>>(body, param);
     }
 
@@ -36,34 +43,35 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
         JqlExpr node,
         ParameterExpression param,
         Guid currentPrincipalId,
+        Guid? workspaceId,
         CancellationToken ct)
     {
         switch (node)
         {
             case JqlOrExpr orExpr:
                 return Expression.OrElse(
-                    await BuildExprAsync(orExpr.Left, param, currentPrincipalId, ct),
-                    await BuildExprAsync(orExpr.Right, param, currentPrincipalId, ct));
+                    await BuildExprAsync(orExpr.Left, param, currentPrincipalId, workspaceId, ct),
+                    await BuildExprAsync(orExpr.Right, param, currentPrincipalId, workspaceId, ct));
 
             case JqlAndExpr andExpr:
                 return Expression.AndAlso(
-                    await BuildExprAsync(andExpr.Left, param, currentPrincipalId, ct),
-                    await BuildExprAsync(andExpr.Right, param, currentPrincipalId, ct));
+                    await BuildExprAsync(andExpr.Left, param, currentPrincipalId, workspaceId, ct),
+                    await BuildExprAsync(andExpr.Right, param, currentPrincipalId, workspaceId, ct));
 
             case JqlNotExpr notExpr:
-                return Expression.Not(await BuildExprAsync(notExpr.Inner, param, currentPrincipalId, ct));
+                return Expression.Not(await BuildExprAsync(notExpr.Inner, param, currentPrincipalId, workspaceId, ct));
 
             case JqlFunctionPredicateExpr fn:
-                return await CompileFunctionPredicateAsync(fn, param, ct);
+                return await CompileFunctionPredicateAsync(fn, param, workspaceId, ct);
 
             case JqlIsEmptyExpr emptyExpr:
                 return CompileIsEmpty(emptyExpr, param);
 
             case JqlInExpr inExpr:
-                return await CompileInAsync(inExpr, param, currentPrincipalId, ct);
+                return await CompileInAsync(inExpr, param, currentPrincipalId, workspaceId, ct);
 
             case JqlCompareExpr cmpExpr:
-                return await CompileCompareAsync(cmpExpr, param, currentPrincipalId, ct);
+                return await CompileCompareAsync(cmpExpr, param, currentPrincipalId, workspaceId, ct);
 
             default:
                 throw new InvalidOperationException("未知的 JQL AST 节点。");
@@ -73,6 +81,7 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
     private async Task<Expression> CompileFunctionPredicateAsync(
         JqlFunctionPredicateExpr fn,
         ParameterExpression param,
+        Guid? workspaceId,
         CancellationToken ct)
     {
         var name = fn.Name.ToLowerInvariant();
@@ -101,8 +110,13 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
                     throw new JqlParseException("inSubtree(projectKey) 需要 1 个参数", fn.Line, fn.Column);
                 }
                 var key = fn.Args[0].Trim().ToUpperInvariant();
-                var rootPath = await db.Projects
-                    .AsNoTracking()
+                var projectQuery = db.Projects.AsNoTracking();
+                if (workspaceId.HasValue)
+                {
+                    projectQuery = projectQuery.Where(p => p.WorkspaceId == workspaceId.Value);
+                }
+
+                var rootPath = await projectQuery
                     .Where(p => p.KeyPrefix == key || p.Name.ToUpper() == key)
                     .Select(p => p.Path.ToString())
                     .FirstOrDefaultAsync(ct);
@@ -112,8 +126,7 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
                     return Expression.Constant(false);
                 }
 
-                var allProjects = await db.Projects
-                    .AsNoTracking()
+                var allProjects = await projectQuery
                     .Select(p => new { p.Id, Path = p.Path.ToString() })
                     .ToListAsync(ct);
 
@@ -209,6 +222,7 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
         JqlInExpr expr,
         ParameterExpression param,
         Guid currentPrincipalId,
+        Guid? workspaceId,
         CancellationToken ct)
     {
         if (expr.Values.Count == 0)
@@ -223,6 +237,7 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
                 new JqlCompareExpr(expr.Field, "=", val, expr.Line, expr.Column),
                 param,
                 currentPrincipalId,
+                workspaceId,
                 ct);
             combined = combined is null ? eq : Expression.OrElse(combined, eq);
         }
@@ -234,6 +249,7 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
         JqlCompareExpr expr,
         ParameterExpression param,
         Guid currentPrincipalId,
+        Guid? workspaceId,
         CancellationToken ct)
     {
         var field = expr.Field.ToLowerInvariant();
@@ -241,7 +257,7 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
 
         if (op == "!=")
         {
-            var eq = await CompileCompareAsync(expr with { Operator = "=" }, param, currentPrincipalId, ct);
+            var eq = await CompileCompareAsync(expr with { Operator = "=" }, param, currentPrincipalId, workspaceId, ct);
             return Expression.Not(eq);
         }
 
@@ -254,8 +270,12 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
                 var upper = raw.ToUpperInvariant();
                 if (!projectId.HasValue)
                 {
-                    projectId = await db.Projects
-                        .AsNoTracking()
+                    var pQuery = db.Projects.AsNoTracking();
+                    if (workspaceId.HasValue)
+                    {
+                        pQuery = pQuery.Where(p => p.WorkspaceId == workspaceId.Value);
+                    }
+                    projectId = await pQuery
                         .Where(p => p.KeyPrefix == upper || p.Name.ToUpper() == upper)
                         .Select(p => (Guid?)p.Id)
                         .FirstOrDefaultAsync(ct);
@@ -361,7 +381,7 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
 
             case "cycle":
             {
-                var cycleIds = await ResolveCycleIdsAsync(expr.Value, expr, ct);
+                var cycleIds = await ResolveCycleIdsAsync(expr.Value, expr, workspaceId, ct);
                 Expression<Func<TaskItem, bool>> pred = t => t.CycleLinks.Any(cl => cycleIds.Contains(cl.CycleId));
                 return Rebind(pred, param);
             }
@@ -471,25 +491,29 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
     private async Task<HashSet<Guid>> ResolveCycleIdsAsync(
         JqlValue value,
         JqlCompareExpr expr,
+        Guid? workspaceId,
         CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
+        var baseQuery = db.Cycles.AsNoTracking();
+        if (workspaceId.HasValue)
+        {
+            baseQuery = baseQuery.Where(c => c.WorkspaceId == workspaceId.Value);
+        }
+
         if (value is JqlFunctionValue fn)
         {
             return fn.Name.ToLowerInvariant() switch
             {
-                "currentcycle" or "opensprints" => (await db.Cycles
-                    .AsNoTracking()
+                "currentcycle" or "opensprints" => (await baseQuery
                     .Where(c => c.IsActive)
                     .Select(c => c.Id)
                     .ToListAsync(ct)).ToHashSet(),
-                "futuresprints" => (await db.Cycles
-                    .AsNoTracking()
+                "futuresprints" => (await baseQuery
                     .Where(c => c.StartsAt.HasValue && c.StartsAt.Value > now)
                     .Select(c => c.Id)
                     .ToListAsync(ct)).ToHashSet(),
-                "closedsprints" => (await db.Cycles
-                    .AsNoTracking()
+                "closedsprints" => (await baseQuery
                     .Where(c => !c.IsActive || (c.EndsAt.HasValue && c.EndsAt.Value < now))
                     .Select(c => c.Id)
                     .ToListAsync(ct)).ToHashSet(),
@@ -504,8 +528,7 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
         }
 
         var lower = raw.ToLowerInvariant();
-        var matched = await db.Cycles
-            .AsNoTracking()
+        var matched = await baseQuery
             .Where(c => c.Name.ToLower() == lower)
             .Select(c => c.Id)
             .ToListAsync(ct);
