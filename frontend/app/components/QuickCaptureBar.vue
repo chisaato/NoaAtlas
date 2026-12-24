@@ -16,6 +16,15 @@ const emit = defineEmits<{
 const title = ref('')
 const emoji = ref<string>('')
 const selectedProjectId = ref<string | undefined>(props.defaultProjectId)
+const inputRef = ref<HTMLInputElement | null>(null)
+
+function focus() {
+  inputRef.value?.focus()
+}
+
+defineExpose({
+  focus
+})
 
 // 仅在“真正切换”作用域项目时同步：defaultProjectId 变为有效值才覆盖当前选择
 watch(
@@ -107,7 +116,7 @@ function onTitleKeydown(e: KeyboardEvent) {
         color="neutral"
         variant="ghost"
         size="sm"
-        class="shrink-0 w-8 justify-center"
+        class="shrink-0 min-h-10 min-w-10 sm:min-h-0 sm:min-w-0 sm:w-8 justify-center"
         :aria-label="emoji ? `当前标记 ${emoji}` : '选择标记'"
       >
         <span v-if="emoji" class="text-base leading-none">{{ emoji }}</span>
@@ -119,22 +128,24 @@ function onTitleKeydown(e: KeyboardEvent) {
             v-for="opt in emojiOptions"
             :key="opt || 'none'"
             type="button"
-            class="flex size-7 items-center justify-center rounded text-sm hover:bg-elevated transition-colors"
+            class="flex size-10 sm:size-7 items-center justify-center rounded text-base sm:text-sm hover:bg-elevated transition-colors"
             :class="{ 'bg-primary/15 text-primary': emoji === opt }"
+            :aria-label="opt ? `标记为 ${opt}` : '清除标记'"
             @click="emoji = opt"
           >
             <span v-if="opt">{{ opt }}</span>
-            <UIcon v-else name="i-lucide-ban" class="size-3.5 text-muted" />
+            <UIcon v-else name="i-lucide-ban" class="size-4 sm:size-3.5 text-muted" />
           </button>
         </div>
       </template>
     </UPopover>
 
     <input
+      ref="inputRef"
       v-model="title"
       type="text"
       placeholder="快速记一条任务，回车即存..."
-      class="min-w-0 flex-1 bg-transparent text-sm text-default placeholder:text-muted focus:outline-none"
+      class="min-w-0 flex-1 bg-transparent text-base sm:text-sm text-default placeholder:text-muted focus:outline-none"
       @keydown.enter.exact="onTitleKeydown"
     >
 
@@ -147,7 +158,7 @@ function onTitleKeydown(e: KeyboardEvent) {
         size="xs"
         icon="i-lucide-folder-kanban"
         :label="mobileProjectLabel"
-        class="sm:hidden shrink-0 max-w-28 justify-start"
+        class="sm:hidden shrink-0 min-h-10 max-w-28 justify-start"
         :aria-label="`当前归属项目：${mobileProjectLabel}，点击切换`"
       />
       <template #content>
@@ -156,7 +167,7 @@ function onTitleKeydown(e: KeyboardEvent) {
             v-for="item in projectItems"
             :key="item.value"
             type="button"
-            class="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-xs hover:bg-elevated transition-colors"
+            class="flex w-full items-center gap-1.5 rounded px-2.5 py-2 sm:px-2 sm:py-1 text-left text-sm sm:text-xs hover:bg-elevated transition-colors"
             :class="{ 'bg-primary/10 text-primary': item.value === selectedProjectId }"
             @click="selectedProjectId = item.value"
           >
@@ -189,7 +200,8 @@ function onTitleKeydown(e: KeyboardEvent) {
       icon="i-lucide-corner-down-left"
       :loading="submitting"
       :disabled="!title.trim()"
-      class="shrink-0"
+      aria-label="录入任务"
+      class="shrink-0 min-h-10 min-w-10 sm:min-h-0 sm:min-w-0 justify-center"
     >
       <span class="hidden sm:inline">录入</span>
     </UButton>

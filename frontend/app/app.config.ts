@@ -4,18 +4,42 @@ export default defineAppConfig({
       primary: 'indigo',
       neutral: 'zinc'
     },
-    // Nuxt UI v4 默认 badge xs/sm 仅 8px/10px，中文界面难以辨认；统一抬升到清晰可读的 11px/12px
+    // Nuxt UI v4 默认 badge xs/sm 仅 8px/10px、select label 仅 10px，中文界面难以辨认；统一抬升至 >= 12px (text-xs)
     badge: {
       variants: {
         size: {
           xs: {
-            base: 'text-[11px]/4 px-1.5 py-0.5 gap-1 rounded'
+            base: 'text-xs/4 px-1.5 py-0.5 gap-1 rounded'
           },
           sm: {
             base: 'text-xs/4 px-2 py-0.5 gap-1 rounded'
           },
           md: {
-            base: 'text-xs/4 px-2.5 py-1 gap-1.5 rounded-md'
+            base: 'text-xs/5 px-2.5 py-1 gap-1.5 rounded-md'
+          }
+        }
+      }
+    },
+    select: {
+      variants: {
+        size: {
+          xs: {
+            label: 'p-1 text-xs/4 gap-1'
+          },
+          sm: {
+            label: 'p-1.5 text-xs/4 gap-1.5'
+          }
+        }
+      }
+    },
+    selectMenu: {
+      variants: {
+        size: {
+          xs: {
+            label: 'p-1 text-xs/4 gap-1'
+          },
+          sm: {
+            label: 'p-1.5 text-xs/4 gap-1.5'
           }
         }
       }

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Constellation lines -->
+  <g stroke="url(#accent)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.92">
+    <path d="M132 356 L132 160 L328 340 L380 156"/>
+    <path d="M132 160 L256 120 L380 156" stroke-width="12" opacity="0.45"/>
+    <path d="M132 356 L328 340" stroke-width="12" opacity="0.45"/>
+  </g>
+  <!-- Star nodes -->
+  <circle cx="132" cy="356" r="24" fill="#e2e8f0"/>
+  <circle cx="132" cy="160" r="28" fill="#38bdf8"/>
+  <circle cx="256" cy="120" r="16" fill="#94a3b8"/>
+  <circle cx="328" cy="340" r="28" fill="#818cf8"/>
+  <circle cx="380" cy="156" r="24" fill="#f8fafc"/>
+</svg>

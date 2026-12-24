@@ -32,7 +32,7 @@ const descriptionMd = ref('')
 const projectId = ref('')
 const priority = ref<TaskPriority>('Medium')
 const cycleId = ref('__NONE__')
-const emoji = ref('')
+const emoji = ref('__NONE__')
 
 const projectItems = computed(() =>
   props.projects.map(p => ({
@@ -52,10 +52,13 @@ const priorityItems = (['Urgent', 'High', 'Medium', 'Low', 'None'] as TaskPriori
   icon: PRIORITY_META[p].icon
 }))
 
-const emojiOptions = ['', '⚡', '💡', '🏠', '🐛', '📌', '🔌', '🎯'].map(e => ({
-  label: e || '无',
-  value: e
-}))
+const emojiOptions = [
+  { label: '无', value: '__NONE__' },
+  ...['⚡', '💡', '🏠', '🐛', '📌', '🔌', '🎯'].map(e => ({
+    label: e,
+    value: e
+  }))
+]
 
 watch(isOpen, (opened) => {
   if (!opened) return
@@ -64,7 +67,7 @@ watch(isOpen, (opened) => {
   projectId.value = props.defaultProjectId ?? props.projects[0]?.id ?? ''
   priority.value = 'Medium'
   cycleId.value = props.defaultCycleId ?? '__NONE__'
-  emoji.value = ''
+  emoji.value = '__NONE__'
 })
 
 function submit() {
@@ -74,7 +77,7 @@ function submit() {
     projectId: projectId.value || undefined,
     priority: priority.value,
     cycleId: cycleId.value === '__NONE__' ? undefined : cycleId.value,
-    emoji: emoji.value || undefined,
+    emoji: emoji.value === '__NONE__' ? undefined : emoji.value,
     descriptionMd: descriptionMd.value.trim() || undefined
   })
 }

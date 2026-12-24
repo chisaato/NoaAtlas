@@ -98,8 +98,9 @@ function startOidc(providerKey: string) {
 </script>
 
 <template>
-  <div class="flex min-h-screen items-center justify-center bg-default px-4 py-10">
-    <div class="w-full max-w-md space-y-6 rounded-xl border border-default bg-elevated/40 p-7 shadow-sm">
+  <div class="flex min-h-dvh flex-col bg-default pt-safe pb-safe-4">
+    <div class="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
+      <div class="w-full max-w-md space-y-6 rounded-xl border border-default bg-elevated/40 p-5 sm:p-7 shadow-sm">
       <div class="flex items-center gap-3">
         <div class="flex size-9 items-center justify-center rounded-lg bg-primary text-sm font-bold text-white">
           NA
@@ -242,6 +243,7 @@ function startOidc(providerKey: string) {
       >
         当前未开放公开自助注册，如需账号请联系实例管理员。
       </p>
+      </div>
     </div>
   </div>
 </template>

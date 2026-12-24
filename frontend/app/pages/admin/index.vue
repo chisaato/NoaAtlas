@@ -213,16 +213,28 @@ const overrideItems = [
 </script>
 
 <template>
-  <div class="min-h-screen bg-default">
-    <header class="sticky top-0 z-10 flex h-13 items-center justify-between border-b border-default bg-default/90 px-6 backdrop-blur">
-      <div class="flex items-center gap-3">
-        <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-arrow-left" label="返回工作台" @click="router.push('/')" />
-        <span class="text-sm font-semibold text-default">实例超管后台</span>
+  <div class="min-h-dvh bg-default pb-safe-4">
+    <header class="sticky top-0 z-10 border-b border-default bg-default/90 pt-safe backdrop-blur">
+      <div class="flex h-13 items-center justify-between gap-2 px-4 sm:px-6">
+        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+          <UButton
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-arrow-left"
+            aria-label="返回工作台"
+            class="shrink-0"
+            @click="router.push('/')"
+          >
+            <span class="hidden sm:inline">返回工作台</span>
+          </UButton>
+          <span class="text-sm font-semibold text-default truncate">实例超管后台</span>
+        </div>
+        <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-user-cog" label="账号与安全" class="shrink-0" @click="router.push('/settings/account')" />
       </div>
-      <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-user-cog" label="账号与安全" @click="router.push('/settings/account')" />
     </header>
 
-    <main class="mx-auto max-w-5xl space-y-6 p-6">
+    <main class="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
       <div v-if="loading" class="space-y-4">
         <USkeleton class="h-32 w-full" />
         <USkeleton class="h-48 w-full" />
@@ -238,19 +250,19 @@ const overrideItems = [
       <template v-else-if="settings">
         <!-- 注册与建号策略 -->
         <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="text-sm font-semibold text-default">注册与建号策略</h2>
               <p class="text-xs text-muted">修改后立即写入数据库并生效，无需重启后端。</p>
             </div>
-            <UButton size="sm" color="primary" :loading="savingSettings" label="保存策略" @click="handleSaveSettings" />
+            <UButton size="sm" color="primary" :loading="savingSettings" label="保存策略" class="shrink-0" @click="handleSaveSettings" />
           </div>
 
           <div class="grid gap-4 sm:grid-cols-2">
             <div class="flex items-center justify-between rounded-lg border border-default bg-default px-4 py-3">
               <div>
                 <div class="text-xs font-medium text-default">开放本地自助注册</div>
-                <div class="text-[11px] text-muted">允许匿名访问者通过用户名密码创建账号</div>
+                <div class="text-xs text-muted">允许匿名访问者通过用户名密码创建账号</div>
               </div>
               <USwitch v-model="settings.allowLocalRegistration" />
             </div>
@@ -258,7 +270,7 @@ const overrideItems = [
             <div class="flex items-center justify-between rounded-lg border border-default bg-default px-4 py-3">
               <div>
                 <div class="text-xs font-medium text-default">允许 OIDC 首次登录建号</div>
-                <div class="text-[11px] text-muted">未绑定的外部身份是否可自主新建本地用户</div>
+                <div class="text-xs text-muted">未绑定的外部身份是否可自主新建本地用户</div>
               </div>
               <USwitch v-model="settings.allowOidcCreateUser" />
             </div>
@@ -273,7 +285,7 @@ const overrideItems = [
             >
               <div class="sm:col-span-3">
                 <div class="text-xs font-medium text-default">{{ p.displayName }} <span class="font-mono text-muted">({{ p.key }})</span></div>
-                <div class="text-[11px] text-muted truncate">{{ p.authority }}</div>
+                <div class="text-xs text-muted truncate">{{ p.authority }}</div>
               </div>
               <div class="sm:col-span-3">
                 <UFormField label="建号覆盖">
@@ -297,16 +309,16 @@ const overrideItems = [
         <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
           <h2 class="text-sm font-semibold text-default">邀请码管理</h2>
           <form class="flex flex-wrap items-end gap-2" @submit.prevent="handleCreateInvite">
-            <UFormField label="备注" class="flex-1 min-w-48">
+            <UFormField label="备注" class="w-full sm:flex-1 sm:min-w-48">
               <UInput v-model="newInviteForm.note" size="sm" placeholder="例如 工程部首批开通" class="w-full" />
             </UFormField>
-            <UFormField label="最大次数" class="w-24">
+            <UFormField label="最大次数" class="w-[calc(50%-0.25rem)] sm:w-24">
               <UInput v-model.number="newInviteForm.maxUses" type="number" min="1" size="sm" class="w-full" />
             </UFormField>
-            <UFormField label="有效天数" class="w-24">
+            <UFormField label="有效天数" class="w-[calc(50%-0.25rem)] sm:w-24">
               <UInput v-model.number="newInviteForm.expiresInDays" type="number" min="1" size="sm" class="w-full" />
             </UFormField>
-            <UButton type="submit" size="sm" color="primary" :loading="creatingInvite" label="生成邀请码" />
+            <UButton type="submit" size="sm" color="primary" :loading="creatingInvite" label="生成邀请码" class="w-full sm:w-auto justify-center" />
           </form>
 
           <div v-if="revealedInvite" class="rounded-md border border-success/40 bg-success/10 p-3 text-xs space-y-1">
@@ -350,7 +362,12 @@ const overrideItems = [
             <UButton type="submit" size="xs" color="primary" :loading="creatingUser" label="创建用户" class="sm:col-span-1" />
           </form>
 
-          <div class="overflow-x-auto rounded-lg border border-default bg-default">
+          <div
+            tabindex="0"
+            role="region"
+            aria-label="用户列表"
+            class="overflow-x-auto rounded-lg border border-default bg-default focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
             <table class="w-full text-left text-xs">
               <thead class="border-b border-default bg-elevated/40 text-muted">
                 <tr>
@@ -365,7 +382,7 @@ const overrideItems = [
                 <tr v-for="u in users" :key="u.principalId">
                   <td class="px-3 py-2.5">
                     <div class="font-medium text-default">{{ u.displayName }} <span class="font-mono text-muted">(@{{ u.username }})</span></div>
-                    <div class="text-[11px] text-muted">{{ u.email || '无邮箱' }}</div>
+                    <div class="text-xs text-muted">{{ u.email || '无邮箱' }}</div>
                   </td>
                   <td class="px-3 py-2.5 text-muted">{{ u.kind }}</td>
                   <td class="px-3 py-2.5 text-muted">
@@ -376,7 +393,7 @@ const overrideItems = [
                     <UBadge v-if="u.isDisabled" size="xs" color="error" variant="soft" label="已停用" />
                     <UBadge v-else size="xs" color="success" variant="soft" label="正常" />
                   </td>
-                  <td class="px-3 py-2.5 text-right space-x-1.5">
+                  <td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1.5">
                     <UButton
                       v-if="u.kind === 'Human'"
                       size="xs"

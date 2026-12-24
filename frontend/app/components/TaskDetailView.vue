@@ -195,76 +195,85 @@ async function copyTaskLink() {
 <template>
   <div class="flex h-full min-h-0 flex-col bg-default">
     <!-- 顶部面包屑与动作栏 -->
-    <div class="sticky top-0 z-10 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-default bg-default/90 px-4 backdrop-blur-sm">
-      <div class="flex items-center gap-2 min-w-0">
-        <UDashboardSidebarToggle class="lg:hidden" />
-        <UDashboardSidebarCollapse class="hidden lg:flex" />
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-lucide-arrow-left"
-          :label="backLabel"
-          @click="emit('back')"
-        />
-        <span class="text-sm text-muted">/</span>
-        <span class="font-mono text-sm text-muted shrink-0 tabular-nums">#{{ task.number }}</span>
-        <span v-if="task.shortKey" class="font-mono text-sm font-semibold text-primary shrink-0">
-          {{ task.shortKey }}
-        </span>
-        <UBadge
-          v-if="task.aliases.length > 0"
-          color="neutral"
-          variant="outline"
-          size="sm"
-          class="hidden sm:inline-flex font-mono"
-        >
-          别名 {{ task.aliases.join(', ') }}
-        </UBadge>
-      </div>
+    <div class="sticky top-0 z-10 shrink-0 border-b border-default bg-default/90 pt-safe backdrop-blur-sm">
+      <div class="flex h-12 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4">
+        <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <UDashboardSidebarToggle class="lg:hidden shrink-0" />
+          <UDashboardSidebarCollapse class="hidden lg:flex shrink-0" />
+          <UButton
+            size="sm"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-arrow-left"
+            :aria-label="backLabel"
+            class="shrink-0"
+            @click="emit('back')"
+          >
+            <span class="hidden sm:inline max-w-36 truncate">{{ backLabel }}</span>
+          </UButton>
+          <span class="text-sm text-muted shrink-0">/</span>
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="font-mono text-sm text-muted truncate tabular-nums">#{{ task.number }}</span>
+            <span v-if="task.shortKey" class="font-mono text-sm font-semibold text-primary truncate">
+              {{ task.shortKey }}
+            </span>
+          </div>
+          <UBadge
+            v-if="task.aliases.length > 0"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            class="hidden sm:inline-flex shrink-0 font-mono"
+          >
+            别名 {{ task.aliases.join(', ') }}
+          </UBadge>
+        </div>
 
-      <div class="flex items-center gap-1.5 shrink-0">
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-lucide-link"
-          aria-label="复制任务链接"
-          @click="copyTaskLink"
-        />
+        <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <UButton
+            size="sm"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-link"
+            aria-label="复制任务链接"
+            @click="copyTaskLink"
+          />
 
-        <UButton
-          size="sm"
-          :color="task.stateCategory === 'Closed' ? 'neutral' : 'success'"
-          variant="soft"
-          :icon="task.stateCategory === 'Closed' ? 'i-lucide-rotate-ccw' : 'i-lucide-check'"
-          :label="task.stateCategory === 'Closed' ? '重新打开' : '标记完成'"
-          @click="emit('patch', task.id, { targetCategory: task.stateCategory === 'Closed' ? 'Open' : 'Closed' })"
-        />
+          <UButton
+            size="sm"
+            :color="task.stateCategory === 'Closed' ? 'neutral' : 'success'"
+            variant="soft"
+            :icon="task.stateCategory === 'Closed' ? 'i-lucide-rotate-ccw' : 'i-lucide-check'"
+            :aria-label="task.stateCategory === 'Closed' ? '重新打开' : '标记完成'"
+            @click="emit('patch', task.id, { targetCategory: task.stateCategory === 'Closed' ? 'Open' : 'Closed' })"
+          >
+            <span class="hidden sm:inline">{{ task.stateCategory === 'Closed' ? '重新打开' : '标记完成' }}</span>
+          </UButton>
 
-        <UButton
-          v-if="!confirmDelete"
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-lucide-trash-2"
-          aria-label="删除任务"
-          @click="confirmDelete = true"
-        />
-        <UButton
-          v-else
-          size="sm"
-          color="error"
-          variant="soft"
-          label="确认删除"
-          @click="emit('delete', task.id)"
-        />
+          <UButton
+            v-if="!confirmDelete"
+            size="sm"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-trash-2"
+            aria-label="删除任务"
+            @click="confirmDelete = true"
+          />
+          <UButton
+            v-else
+            size="sm"
+            color="error"
+            variant="soft"
+            label="确认删除"
+            @click="emit('delete', task.id)"
+          />
+        </div>
       </div>
     </div>
 
     <!-- Linear 风格居中无缝画布：正文与轻量属性列一同向中间收拢，不留贴边右侧栏与分割线 -->
-    <div class="flex-1 min-h-0 overflow-y-auto">
-      <div class="mx-auto w-full max-w-5xl px-6 py-8 sm:px-10 sm:py-10">
+    <div class="flex-1 min-h-0 overflow-y-auto pb-safe-4">
+      <div class="mx-auto w-full max-w-5xl px-4 py-5 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
         <div class="flex flex-col lg:flex-row lg:items-start gap-8 lg:gap-12 xl:gap-16">
           <!-- 左侧正文与协作流 -->
           <div class="flex-1 min-w-0 divide-y divide-default/70">
@@ -315,6 +324,7 @@ async function copyTaskLink() {
                   size="sm"
                   placeholder="新增子任务标题，回车拆解..."
                   class="flex-1"
+                  :ui="{ base: 'text-base sm:text-sm' }"
                 />
                 <UButton
                   type="submit"
@@ -322,6 +332,7 @@ async function copyTaskLink() {
                   color="neutral"
                   variant="soft"
                   label="添加子任务"
+                  class="shrink-0"
                   :disabled="!childTitleDraft.trim()"
                 />
               </form>
@@ -365,19 +376,19 @@ async function copyTaskLink() {
                 </div>
               </div>
 
-              <form class="flex flex-wrap items-center gap-2" @submit.prevent="submitLink">
+              <form class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2" @submit.prevent="submitLink">
                 <USelect
                   v-model="linkTypeDraft"
                   :items="linkTypeItems"
                   size="sm"
-                  class="w-40"
+                  class="w-full sm:w-40"
                 />
                 <USelect
                   v-model="linkTargetKey"
                   :items="linkableTaskItems"
                   placeholder="选择目标任务"
                   size="sm"
-                  class="flex-1 min-w-48"
+                  class="w-full sm:flex-1 sm:min-w-48"
                 />
                 <UButton
                   type="submit"
@@ -385,6 +396,7 @@ async function copyTaskLink() {
                   color="neutral"
                   variant="soft"
                   label="建立关联"
+                  class="w-full sm:w-auto justify-center"
                   :loading="linkSubmitting"
                   :disabled="!linkTargetKey"
                 />
@@ -424,6 +436,7 @@ async function copyTaskLink() {
                   :rows="3"
                   placeholder="记录进展或上下文..."
                   class="w-full"
+                  :ui="{ base: 'text-base sm:text-sm' }"
                 />
                 <div class="flex justify-end">
                   <UButton type="submit" size="sm" color="primary" label="发表评论" :disabled="!commentDraft.trim()" />
@@ -540,6 +553,7 @@ async function copyTaskLink() {
                     variant="ghost"
                     placeholder="如 ENG-12"
                     class="flex-1 min-w-0 font-mono"
+                    :ui="{ base: 'text-base sm:text-sm' }"
                     @keydown.enter.prevent="saveShortKey"
                   />
                   <UButton

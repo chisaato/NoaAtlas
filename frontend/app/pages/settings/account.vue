@@ -151,27 +151,48 @@ async function handleRevokeToken(id: string) {
 </script>
 
 <template>
-  <div class="min-h-screen bg-default">
-    <header class="sticky top-0 z-10 flex h-13 items-center justify-between border-b border-default bg-default/90 px-6 backdrop-blur">
-      <div class="flex items-center gap-3">
-        <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-arrow-left" label="返回工作台" @click="router.push('/')" />
-        <span class="text-sm font-semibold text-default">账号与安全</span>
-      </div>
-      <div class="flex items-center gap-2">
-        <UButton
-          v-if="ws.meta.value.me?.isInstanceAdmin"
-          size="xs"
-          color="primary"
-          variant="soft"
-          icon="i-lucide-shield"
-          label="超管后台"
-          @click="router.push('/admin')"
-        />
-        <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-log-out" label="退出登录" @click="handleLogout" />
+  <div class="min-h-dvh bg-default pb-safe-4">
+    <header class="sticky top-0 z-10 border-b border-default bg-default/90 pt-safe backdrop-blur">
+      <div class="flex h-13 items-center justify-between gap-2 px-4 sm:px-6">
+        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+          <UButton
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-arrow-left"
+            aria-label="返回工作台"
+            class="shrink-0"
+            @click="router.push('/')"
+          >
+            <span class="hidden sm:inline">返回工作台</span>
+          </UButton>
+          <span class="text-sm font-semibold text-default truncate">账号与安全</span>
+        </div>
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <UButton
+            v-if="ws.meta.value.me?.isInstanceAdmin"
+            size="xs"
+            color="primary"
+            variant="soft"
+            icon="i-lucide-shield"
+            label="超管后台"
+            @click="router.push('/admin')"
+          />
+          <UButton
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-log-out"
+            aria-label="退出登录"
+            @click="handleLogout"
+          >
+            <span class="hidden sm:inline">退出登录</span>
+          </UButton>
+        </div>
       </div>
     </header>
 
-    <main class="mx-auto max-w-3xl space-y-6 p-6">
+    <main class="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
       <div v-if="loading" class="space-y-4">
         <USkeleton class="h-24 w-full" />
         <USkeleton class="h-40 w-full" />
@@ -211,7 +232,7 @@ async function handleRevokeToken(id: string) {
             <div v-for="item in identities" :key="item.id" class="flex items-center justify-between gap-3 px-4 py-3 text-xs">
               <div class="min-w-0 space-y-0.5">
                 <div class="font-medium text-default">{{ item.providerKey }} <span class="text-muted font-normal">· {{ item.email || item.subject }}</span></div>
-                <div class="font-mono text-[11px] text-muted truncate">{{ item.issuer }} / {{ item.subject }}</div>
+                <div class="font-mono text-xs text-muted truncate">{{ item.issuer }} / {{ item.subject }}</div>
               </div>
               <UButton
                 size="xs"
@@ -241,12 +262,12 @@ async function handleRevokeToken(id: string) {
 
         <!-- 活跃会话 -->
         <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
-          <div class="flex items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="text-sm font-semibold text-default">活跃设备会话</h2>
               <p class="text-xs text-muted">下线异常设备或一键登出全部会话。</p>
             </div>
-            <UButton size="xs" color="error" variant="soft" label="退出全部设备" @click="handleLogoutAll" />
+            <UButton size="xs" color="error" variant="soft" label="退出全部设备" class="shrink-0" @click="handleLogoutAll" />
           </div>
 
           <div class="divide-y divide-default rounded-lg border border-default bg-default">
@@ -268,8 +289,8 @@ async function handleRevokeToken(id: string) {
           </div>
 
           <form class="flex gap-2" @submit.prevent="handleCreateToken">
-            <UInput v-model="newTokenName" placeholder="令牌备注，例如 Local MCP" class="flex-1" size="sm" />
-            <UButton type="submit" size="sm" color="primary" :loading="creatingToken" label="创建令牌" />
+            <UInput v-model="newTokenName" placeholder="令牌备注，例如 Local MCP" class="flex-1 min-w-0" size="sm" />
+            <UButton type="submit" size="sm" color="primary" :loading="creatingToken" label="创建令牌" class="shrink-0" />
           </form>
 
           <div v-if="revealedToken" class="rounded-md border border-success/40 bg-success/10 p-3 text-xs space-y-1">

@@ -19,3 +19,4 @@
 
 - **唯一认证客户端**：所有 `/api/` 与 `/auth/` 请求必须经由 `authClient` 发起，禁止在页面或组件中裸调 `fetch()`（由静态扫描护栏测试保障）。
 - **重启无感自愈**：刷新失败必须区分 `unauthorized (401/403)` 与 `transient (5xx/网络异常)`，瞬断不得清空会话或强制跳 `/login`。
+- **中文字号下限（≥ 12px）**：中文界面严禁在业务代码或 `app.config.ts` 主题覆写中使用小于 `12px` 的字号（如 `text-[11px]`、`text-[10px]`、`text-[8px]`），统一以 `text-xs`（12px）起步；对 `@nuxt/ui` 默认小于 12px 的尺寸变体（如 `UBadge`、`USelect` 分组标题）在 `frontend/app/app.config.ts` 集中抬升，并由 `frontend/tests/typography-guard.test.ts` 静态扫描守卫。

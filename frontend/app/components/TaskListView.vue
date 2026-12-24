@@ -33,42 +33,83 @@ const emit = defineEmits<{
       <div
         v-for="task in tasks"
         :key="task.id"
-        class="group flex items-center gap-3 px-4 hover:bg-elevated/50 transition-colors cursor-pointer"
+        class="group flex items-start sm:items-center gap-2 sm:gap-3 px-3 sm:px-4 hover:bg-elevated/50 transition-colors cursor-pointer"
         :class="compact ? 'py-2' : 'py-2.5'"
         @click="emit('select', task)"
       >
         <button
           type="button"
-          class="flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors"
-          :class="task.stateCategory === 'Closed'
-            ? 'border-success bg-success/15 text-success'
-            : task.stateCategory === 'Active'
-              ? 'border-warning bg-warning/10 text-warning hover:border-success'
-              : 'border-muted text-transparent hover:border-primary'"
+          class="flex size-11 -ml-2.5 -my-1.5 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:size-7 sm:-ml-1 sm:my-0"
           :aria-label="task.stateCategory === 'Closed' ? '重新打开任务' : '标记为已完成'"
           @click.stop="emit('toggleComplete', task)"
         >
-          <UIcon
-            :name="task.stateCategory === 'Closed' ? 'i-lucide-check' : task.stateCategory === 'Active' ? 'i-lucide-play' : 'i-lucide-check'"
-            class="size-3"
-          />
+          <span
+            class="flex size-5 items-center justify-center rounded-full border transition-colors"
+            :class="task.stateCategory === 'Closed'
+              ? 'border-success bg-success/15 text-success'
+              : task.stateCategory === 'Active'
+                ? 'border-warning bg-warning/10 text-warning hover:border-success'
+                : 'border-muted text-transparent hover:border-primary'"
+          >
+            <UIcon
+              :name="task.stateCategory === 'Closed' ? 'i-lucide-check' : task.stateCategory === 'Active' ? 'i-lucide-play' : 'i-lucide-check'"
+              class="size-3"
+            />
+          </span>
         </button>
 
-        <span class="shrink-0 font-mono text-xs text-muted w-20 truncate tabular-nums">
-          {{ task.displayKey }}
-        </span>
+        <div class="min-w-0 flex-1 flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+          <!-- 桌面端左侧定宽任务编号 -->
+          <span class="hidden sm:inline-block shrink-0 font-mono text-xs text-muted w-20 truncate tabular-nums">
+            {{ task.displayKey }}
+          </span>
 
-        <span v-if="task.emoji" class="shrink-0 text-sm leading-none">{{ task.emoji }}</span>
+          <!-- 第一行（移动端）/ 标题主体（桌面端） -->
+          <div class="min-w-0 flex-1 flex items-center gap-1.5 sm:gap-2">
+            <span v-if="task.emoji" class="shrink-0 text-sm leading-none">{{ task.emoji }}</span>
+            <span
+              class="min-w-0 flex-1 text-sm text-default line-clamp-2 sm:line-clamp-none sm:truncate"
+              :class="{ 'line-through text-muted': task.stateCategory === 'Closed' }"
+            >
+              {{ task.title }}
+            </span>
+          </div>
 
-        <span
-          class="min-w-0 flex-1 truncate text-sm text-default"
-          :class="{ 'line-through text-muted': task.stateCategory === 'Closed' }"
-        >
-          {{ task.title }}
-        </span>
+          <!-- 移动端第二行紧凑元数据：编号 + 状态圆点与文字 + 可选项目徽章 + 阻塞标记 -->
+          <div class="flex flex-wrap items-center gap-1.5 sm:hidden">
+            <span class="font-mono text-xs text-muted tabular-nums">
+              {{ task.shortKey || task.displayKey }}
+            </span>
 
-        <!-- 右侧元数据区：统一 12px 字号、22px 高度，并通过定宽列对齐消除行间左右晃动 -->
-        <div class="flex items-center gap-2 shrink-0">
+            <span class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs/4 bg-elevated text-default">
+              <span class="size-1.5 rounded-full shrink-0" :style="{ backgroundColor: task.stateColor }" />
+              <span class="truncate">{{ task.stateName }}</span>
+            </span>
+
+            <UBadge
+              v-if="showProjectBadge"
+              color="neutral"
+              variant="soft"
+              size="xs"
+              class="max-w-28"
+            >
+              {{ task.projectName }}
+            </UBadge>
+
+            <UBadge
+              v-if="task.unresolvedBlockerCount > 0"
+              color="error"
+              variant="subtle"
+              size="xs"
+              class="tabular-nums"
+            >
+              阻塞 {{ task.unresolvedBlockerCount }}
+            </UBadge>
+          </div>
+        </div>
+
+        <!-- 桌面端右侧元数据区：统一 12px 字号、22px 高度，并通过定宽列对齐消除行间左右晃动 -->
+        <div class="hidden sm:flex items-center gap-2 shrink-0">
           <UBadge
             v-if="task.unresolvedBlockerCount > 0"
             color="error"
@@ -84,7 +125,7 @@ const emit = defineEmits<{
             color="neutral"
             variant="outline"
             size="sm"
-            class="hidden sm:inline-flex font-mono tabular-nums"
+            class="inline-flex font-mono tabular-nums"
           >
             {{ task.childDone }}/{{ task.childTotal }}
           </UBadge>
@@ -100,13 +141,13 @@ const emit = defineEmits<{
           </UBadge>
 
           <span
-            class="inline-flex items-center justify-center gap-1.5 rounded px-2 py-0.5 text-xs/4 bg-elevated text-default sm:min-w-[4.75rem]"
+            class="inline-flex items-center justify-center gap-1.5 rounded px-2 py-0.5 text-xs/4 bg-elevated text-default min-w-[4.75rem]"
           >
             <span class="size-1.5 rounded-full shrink-0" :style="{ backgroundColor: task.stateColor }" />
-            <span class="hidden sm:inline truncate">{{ task.stateName }}</span>
+            <span class="truncate">{{ task.stateName }}</span>
           </span>
 
-          <span class="hidden sm:flex w-5 items-center justify-center shrink-0" :title="`优先级：${PRIORITY_META[task.priority].label}`">
+          <span class="flex w-5 items-center justify-center shrink-0" :title="`优先级：${PRIORITY_META[task.priority].label}`">
             <UIcon
               :name="PRIORITY_META[task.priority].icon"
               class="size-4"

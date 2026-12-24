@@ -1,2 +1,59 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+
+/* 移动端与 PWA 全局适配基线 */
+html {
+  -webkit-tap-highlight-color: transparent;
+  text-size-adjust: 100%;
+  overscroll-behavior-y: none;
+  scroll-padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+body {
+  overflow-wrap: break-word;
+  overscroll-behavior-y: none;
+}
+
+/* 长链接与行内代码在窄屏下自由断行，防止撑破布局 */
+:where(a, code) {
+  overflow-wrap: anywhere;
+}
+
+/* 媒体内容自适应容器宽度 */
+img,
+video {
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+/* 标题与正文排版优化 */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+/* Safe Area 安全区工具类（适配 iOS 刘海屏 / 灵动岛 / Home Indicator 的 standalone PWA） */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pb-safe-4 {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+}
+
+.px-safe {
+  padding-inline-start: env(safe-area-inset-left, 0px);
+  padding-inline-end: env(safe-area-inset-right, 0px);
+}
+
+/* 触屏设备：防止 iOS Safari 聚焦小于 16px 的输入框时自动放大页面 */
+@media (pointer: coarse) {
+  :where(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) {
+    font-size: max(16px, 1em);
+  }
+}

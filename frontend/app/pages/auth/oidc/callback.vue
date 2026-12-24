@@ -123,8 +123,9 @@ async function submitCreateUser() {
 </script>
 
 <template>
-  <div class="flex min-h-screen items-center justify-center bg-default px-4 py-10">
-    <div class="w-full max-w-md space-y-5 rounded-xl border border-default bg-elevated/40 p-7 shadow-sm">
+  <div class="flex min-h-dvh flex-col bg-default pt-safe pb-safe-4">
+    <div class="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
+      <div class="w-full max-w-md space-y-5 rounded-xl border border-default bg-elevated/40 p-5 sm:p-7 shadow-sm">
       <div v-if="state === 'loading'" class="flex flex-col items-center gap-3 py-8 text-center">
         <UIcon name="i-lucide-loader-circle" class="size-7 animate-spin text-primary" />
         <p class="text-sm text-muted">正在安全校验外部身份...</p>
@@ -221,6 +222,7 @@ async function submitCreateUser() {
           <UButton type="submit" color="primary" block :loading="submitting" label="创建并绑定" />
         </form>
       </template>
+      </div>
     </div>
   </div>
 </template>

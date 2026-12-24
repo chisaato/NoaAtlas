@@ -200,13 +200,13 @@ function submitAcl() {
             <div
               v-for="entry in aclEntries"
               :key="entry.id"
-              class="flex items-center justify-between px-3 py-1.5 text-xs"
+              class="flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
             >
-              <div class="flex items-center gap-1.5">
-                <span class="font-medium text-default">{{ entry.displayName }}</span>
-                <UBadge v-if="entry.kind === 'Agent'" color="primary" variant="subtle" size="xs">Agent</UBadge>
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="font-medium text-default truncate">{{ entry.displayName }}</span>
+                <UBadge v-if="entry.kind === 'Agent'" color="primary" variant="subtle" size="xs" class="shrink-0">Agent</UBadge>
               </div>
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 shrink-0">
                 <UBadge color="neutral" variant="soft" size="xs">{{ entry.role }}</UBadge>
                 <UButton
                   size="xs"
@@ -219,16 +219,18 @@ function submitAcl() {
             </div>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2">
             <USelect
               v-model="aclPrincipalId"
               :items="principalItems"
               placeholder="选择成员或 Agent"
               size="xs"
-              class="flex-1"
+              class="w-full sm:flex-1"
             />
-            <USelect v-model="aclRole" :items="roleItems" size="xs" class="w-32" />
-            <UButton size="xs" color="neutral" variant="soft" label="授权" :disabled="!aclPrincipalId" @click="submitAcl" />
+            <div class="flex items-center gap-2 sm:shrink-0">
+              <USelect v-model="aclRole" :items="roleItems" size="xs" class="flex-1 sm:w-32 sm:flex-none" />
+              <UButton size="xs" color="neutral" variant="soft" label="授权" class="shrink-0" :disabled="!aclPrincipalId" @click="submitAcl" />
+            </div>
           </div>
         </div>
 

@@ -323,7 +323,7 @@ async function openProtectedLink(url: string) {
     <div class="flex items-center justify-between border-b border-default/70 bg-elevated/30 px-3 py-1.5 gap-2">
       <div class="flex items-center gap-1.5 text-xs text-muted min-w-0">
         <UIcon name="i-lucide-file-text" class="size-3.5 shrink-0" />
-        <span class="truncate">Markdown 笔记（支持粘贴图片、`#42` / `KEY-1` 跳转）</span>
+        <span class="truncate">Markdown<span class="hidden sm:inline"> 笔记（支持粘贴图片、`#42` / `KEY-1` 跳转）</span></span>
       </div>
       <div class="flex items-center gap-1 shrink-0">
         <template v-if="!readonly">
@@ -390,7 +390,7 @@ async function openProtectedLink(url: string) {
           rows="7"
           :readonly="readonly"
           :placeholder="placeholder || '支持 Markdown：**加粗**、`代码`、粘贴图片、- [ ] 待办项、#42 任务引用...'"
-          class="w-full resize-y bg-transparent font-mono text-sm leading-relaxed text-default placeholder:text-muted focus:outline-none"
+          class="w-full resize-y bg-transparent font-mono text-base sm:text-sm leading-relaxed text-default placeholder:text-muted focus:outline-none"
           @blur="mode === 'live' ? handleBlur() : emit('save', draft)"
           @paste="handlePaste"
           @keydown.meta.s.prevent="emit('save', draft)"
@@ -500,16 +500,22 @@ async function openProtectedLink(url: string) {
                 <span v-else>{{ seg.text }}</span>
               </template>
             </h3>
-            <div v-else-if="block.type === 'task'" class="flex items-start gap-2">
+            <div v-else-if="block.type === 'task'" class="flex items-start gap-1.5">
               <button
                 type="button"
-                class="mt-1 flex size-4 shrink-0 items-center justify-center rounded border transition-colors"
-                :class="block.checked ? 'border-success bg-success/15 text-success' : 'border-muted hover:border-primary'"
+                :aria-label="block.checked ? '取消勾选待办项' : '勾选待办项'"
+                :aria-pressed="block.checked"
+                class="-m-1.5 mr-0 flex shrink-0 items-center justify-center p-2 cursor-pointer"
                 @click.stop="toggleChecklistLine(block.lineIndex)"
               >
-                <UIcon v-if="block.checked" name="i-lucide-check" class="size-3" />
+                <span
+                  class="flex size-4 items-center justify-center rounded border transition-colors"
+                  :class="block.checked ? 'border-success bg-success/15 text-success' : 'border-muted hover:border-primary'"
+                >
+                  <UIcon v-if="block.checked" name="i-lucide-check" class="size-3" />
+                </span>
               </button>
-              <span :class="{ 'line-through text-muted': block.checked }">
+              <span class="pt-0.5" :class="{ 'line-through text-muted': block.checked }">
                 <template v-for="(seg, sIdx) in block.segments" :key="sIdx">
                   <strong v-if="seg.kind === 'bold'">{{ seg.text }}</strong>
                   <code v-else-if="seg.kind === 'code'" class="rounded bg-elevated px-1 py-0.5 font-mono text-xs">{{ seg.text }}</code>
