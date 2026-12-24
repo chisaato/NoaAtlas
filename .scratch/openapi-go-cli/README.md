@@ -1,6 +1,6 @@
 # openapi-go-cli 特性进度
 
-- **状态标签**：`done`（Tickets 01–11 已全部完成并合并至 `feat/openapi-go-cli`）
+- **状态标签**：`in-progress`（Tickets 01–11 已完成；新增 Tickets 12–13 实施中）
 - **完整规格**：[spec.md](./spec.md)
 - **关联 ADR**：[0001-dual-token-bearer-auth-and-explicit-oidc-linking.md](../../docs/adr/0001-dual-token-bearer-auth-and-explicit-oidc-linking.md)、[0002-openapi-contract-and-go-cli.md](../../docs/adr/0002-openapi-contract-and-go-cli.md)
 - **相关术语**：[GLOSSARY.md](../../GLOSSARY.md)
@@ -40,6 +40,8 @@
 | 09 | [剩余后端 Controller 强类型 DTO 补全](./issues/09-remaining-controllers-openapi-dto-typing.md) | 02 | `done` | 全站 `/api/` 100% 契约覆盖 |
 | 10 | [前端 OpenAPI TypeScript 客户端生成](./issues/10-frontend-openapi-typescript-client-generation.md) | 09 | `done` | `openapi-typescript` + `api:check` 已入 `just check` |
 | 11 | [后端 S3 兼容图片与附件对象存储](./issues/11-backend-s3-attachment-and-image-storage.md) | None | `done` | `AWSSDK.S3` + `atlas upload` + Kitty 同源鉴权 + Web 粘贴上传 |
+| 12 | [本地文件系统附件存储驱动与 Storage:Provider 抽象切换](./issues/12-local-filesystem-attachment-storage-driver.md) | 11 | `in-progress` | `LocalObjectStorageService` + `Local`/`S3`/`None` 切换 |
+| 13 | [AI 友好 JQL 高级查询 CLI 接口](./issues/13-ai-friendly-jql-cli-interface.md) | 04, 09 | `in-progress` | `atlas jql schema/validate` + `atlas query` + `--limit`/`--fields` |
 
 ## 依赖关系图
 
@@ -50,7 +52,8 @@
  ├── 03 ────────┴── 04 ──┬── 05 ──────────┐
                          ├── 06 ── 07 ────┴── 08 (本轮收敛层)
 
-11 (done · S3 图片/附件存储)
+11 (done · S3 图片/附件存储) ── 12 (in-progress · Local 存储驱动)
+04/09 ── 13 (in-progress · AI 友好 JQL CLI 接口)
 ```
 
 ## 验证汇总

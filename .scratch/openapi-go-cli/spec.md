@@ -71,7 +71,14 @@ NoaAtlas 目前只有 Web 界面与直接面向 HTTP 的后端接口，缺乏面
 - **Bubbletea TUI 与可发现性**：
   - 无子命令运行 `atlas` 或执行 `atlas tui` 启动全屏 TUI，支持项目/Saved View 导航、任务列表、`/` 实时筛选、JQL 输入栏、右侧 Markdown 详情与评论预览、内联字段选择器以及 `e` 唤起 `$EDITOR`。
   - 底部状态栏常驻当前焦点上下文的高频快捷键提示；固定绑定 `?` 与 `F1` 打开/关闭完整 Cheat Sheet 浮层，确保新用户无需记忆任何快捷键即可完成全部操作。
-- **跨平台打包与后续演进**：构建脚本支持版本号注入与多平台（Linux/macOS/Windows）静态二进制产出；剩余 Controller 强类型 DTO、前端 TS 客户端生成、S3 图片存储分别作为独立挂起 Ticket 管理。
+- **跨平台打包与后续演进**：构建脚本支持版本号注入与多平台（Linux/macOS/Windows）静态二进制产出；剩余 Controller 强类型 DTO（Ticket 09）、前端 TS 客户端生成（Ticket 10）、S3 对象存储与媒体闭环（Ticket 11）、本地文件系统存储驱动（Ticket 12）以及面向 AI Agent 的高级 JQL CLI 接口（Ticket 13）均按独立垂直切片演进。
+- **可插拔附件存储驱动（Ticket 11 + 12）**：
+  - 后端通过 `IObjectStorageService` 抽象隔离底层存储，支持 `Storage:Provider` 在 `Local`（单实例/本地开发开箱即用，落盘 `Storage:Local:RootPath`，默认 `App_Data/attachments`，防路径穿越 + 原子写，不暴露静态目录）、`S3`（多副本/云端生产，兼容 MinIO/R2/AWS S3）与 `None`（关闭上传返回 `503 storage_not_configured`）之间切换；若未显式设置 `Provider` 但配置了完整 `Storage:S3`，自动兼容视作 `S3`。
+  - 无论底层驱动为 `Local` 或 `S3`，均强制经由 `AttachmentsController` 统一执行 Magic Bytes 嗅探、项目 ACL 鉴权与安全响应头。
+- **AI 友好 JQL 高级查询接口（Ticket 13）**：
+  - 提供 `atlas jql schema [-o md|json]` 输出与后端 `JqlCompiler` 对齐的完整字段、运算符、AI 扩展函数（`isReady()`、`inSubtree()`、`linkedIssues()`、`currentUser()`、`membersOf()`）及示例，供 AI Agent 零幻觉自发现。
+  - 提供 `atlas jql validate "<JQL>" [-o table|json]` 复用 `POST /api/jql/validate`，非法语句返回非零退出码并标出行/列错误位置。
+  - 提供快捷查询入口 `atlas query "<JQL>"`，并为 `query` 与 `get tasks` 补齐 `--limit <N>` 与 `--fields <f1,f2,...>` 字段投影参数，避免批量结果撑爆 AI 上下文窗口。
 
 ## Testing Decisions
 
@@ -90,10 +97,12 @@ NoaAtlas 目前只有 Web 界面与直接面向 HTTP 的后端接口，缺乏面
 
 ## Out of Scope
 
-- **本轮不实施（已挂起为独立 Ticket）**：
-  - 剩余后端 Controller（AuthSession、Oidc、Admin、StarMap、Mcp 等）全量强类型 DTO 改造（Ticket 09）。
-  - `frontend/` 基于 `docs/api/openapi.json` 的 TypeScript 类型与客户端自动生成（Ticket 10）。
-  - 后端接入 S3 兼容对象存储实现图片/附件上传、鉴权读取与任务/评论关联（Ticket 11，开工前需简短 `/grill-with-docs` 明确 bucket/鉴权/预签名策略）。
+- **后续扩展 Ticket（均已纳入同一规格演进）**：
+  - 剩余后端 Controller 全量强类型 DTO 改造（Ticket 09，已完成）。
+  - `frontend/` 基于 `docs/api/openapi.json` 的 TypeScript 类型与客户端自动生成（Ticket 10，已完成）。
+  - 后端接入 S3 兼容对象存储实现图片/附件上传、鉴权读取与 Web/CLI 闭环（Ticket 11，已完成）。
+  - 本地文件系统附件存储驱动与 `Storage:Provider` 抽象切换（Ticket 12）。
+  - 面向 AI Agent 的 JQL CLI 增强：`jql schema`、`jql validate`、`query` 与 `--limit`/`--fields`（Ticket 13）。
 - **明确不做**：
   - 不在 NoaAtlas 中引入 OpenIddict 等完整第三方 OAuth2/OIDC Provider 或 `.well-known` Discovery / Device Flow。
   - 不提供 `--set-title`、`--set-state`、`--set-priority` 等超长字段修改 flag。
