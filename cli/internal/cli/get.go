@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -29,16 +30,358 @@ func newGetCmd(profileFlag *string) *cobra.Command {
 	return getCmd
 }
 
+type taskQueryOptions struct {
+	outputFormat string
+	project      string
+	jql          string
+	category     string
+	readyOnly    bool
+	cycle        string
+	keyword      string
+	limit        int
+	fields       string
+}
+
+type taskFieldSpec struct {
+	name        string
+	header      string
+	description string
+	jsonValue   func(api.TaskListItemResponse) any
+	tableValue  func(api.TaskListItemResponse) string
+}
+
+var taskFieldSpecs = []taskFieldSpec{
+	{
+		name:        "id",
+		header:      "ID",
+		description: "Task UUID",
+		jsonValue:   func(t api.TaskListItemResponse) any { return t.Id.String() },
+		tableValue:  func(t api.TaskListItemResponse) string { return t.Id.String() },
+	},
+	{
+		name:        "key",
+		header:      "KEY",
+		description: "Display key (e.g. PROJ-12 or #42)",
+		jsonValue:   func(t api.TaskListItemResponse) any { return t.DisplayKey },
+		tableValue:  func(t api.TaskListItemResponse) string { return t.DisplayKey },
+	},
+	{
+		name:        "number",
+		header:      "NUMBER",
+		description: "Global numeric task number",
+		jsonValue:   func(t api.TaskListItemResponse) any { return t.Number },
+		tableValue:  func(t api.TaskListItemResponse) string { return strconv.FormatInt(t.Number, 10) },
+	},
+	{
+		name:        "title",
+		header:      "TITLE",
+		description: "Task title",
+		jsonValue:   func(t api.TaskListItemResponse) any { return t.Title },
+		tableValue:  func(t api.TaskListItemResponse) string { return t.Title },
+	},
+	{
+		name:        "state",
+		header:      "STATE",
+		description: "Workflow state name",
+		jsonValue:   func(t api.TaskListItemResponse) any { return t.StateName },
+		tableValue:  func(t api.TaskListItemResponse) string { return t.StateName },
+	},
+	{
+		name:        "category",
+		header:      "CATEGORY",
+		description: "State category (Open|Active|Closed)",
+		jsonValue:   func(t api.TaskListItemResponse) any { return string(t.StateCategory) },
+		tableValue:  func(t api.TaskListItemResponse) string { return string(t.StateCategory) },
+	},
+	{
+		name:        "priority",
+		header:      "PRIORITY",
+		description: "Task priority",
+		jsonValue:   func(t api.TaskListItemResponse) any { return string(t.Priority) },
+		tableValue:  func(t api.TaskListItemResponse) string { return string(t.Priority) },
+	},
+	{
+		name:        "assignee",
+		header:      "ASSIGNEE",
+		description: "Assignee display name",
+		jsonValue:   func(t api.TaskListItemResponse) any { return t.AssigneeName },
+		tableValue:  func(t api.TaskListItemResponse) string { return derefOr(t.AssigneeName, "-") },
+	},
+	{
+		name:        "project",
+		header:      "PROJECT",
+		description: "Project prefix or name",
+		jsonValue:   func(t api.TaskListItemResponse) any { return taskListItemProject(t) },
+		tableValue:  func(t api.TaskListItemResponse) string { return taskListItemProject(t) },
+	},
+	{
+		name:        "cycle",
+		header:      "CYCLE",
+		description: "Associated cycle IDs",
+		jsonValue: func(t api.TaskListItemResponse) any {
+			ids := make([]string, 0, len(t.CycleIds))
+			for _, id := range t.CycleIds {
+				ids = append(ids, id.String())
+			}
+			return ids
+		},
+		tableValue: func(t api.TaskListItemResponse) string {
+			if len(t.CycleIds) == 0 {
+				return "-"
+			}
+			ids := make([]string, 0, len(t.CycleIds))
+			for _, id := range t.CycleIds {
+				ids = append(ids, id.String())
+			}
+			return strings.Join(ids, ",")
+		},
+	},
+	{
+		name:        "resolution",
+		header:      "RESOLUTION",
+		description: "Task resolution",
+		jsonValue:   func(t api.TaskListItemResponse) any { return string(t.Resolution) },
+		tableValue:  func(t api.TaskListItemResponse) string { return string(t.Resolution) },
+	},
+	{
+		name:        "ready",
+		header:      "READY",
+		description: "Whether the task has no unresolved blockers",
+		jsonValue:   func(t api.TaskListItemResponse) any { return t.IsReady },
+		tableValue: func(t api.TaskListItemResponse) string {
+			if t.IsReady {
+				return "yes"
+			}
+			return "no"
+		},
+	},
+	{
+		name:        "blockers",
+		header:      "BLOCKERS",
+		description: "Unresolved blocker count",
+		jsonValue:   func(t api.TaskListItemResponse) any { return t.UnresolvedBlockerCount },
+		tableValue:  func(t api.TaskListItemResponse) string { return strconv.Itoa(int(t.UnresolvedBlockerCount)) },
+	},
+	{
+		name:        "created",
+		header:      "CREATED",
+		description: "Creation timestamp",
+		jsonValue:   func(t api.TaskListItemResponse) any { return t.CreatedAt.Format(time.RFC3339) },
+		tableValue:  func(t api.TaskListItemResponse) string { return t.CreatedAt.Format("2006-01-02 15:04") },
+	},
+	{
+		name:        "updated",
+		header:      "UPDATED",
+		description: "Last update timestamp",
+		jsonValue:   func(t api.TaskListItemResponse) any { return t.UpdatedAt.Format(time.RFC3339) },
+		tableValue:  func(t api.TaskListItemResponse) string { return t.UpdatedAt.Format("2006-01-02 15:04") },
+	},
+	{
+		name:        "closed",
+		header:      "CLOSED",
+		description: "Close timestamp",
+		jsonValue: func(t api.TaskListItemResponse) any {
+			if t.ClosedAt == nil {
+				return nil
+			}
+			return t.ClosedAt.Format(time.RFC3339)
+		},
+		tableValue: func(t api.TaskListItemResponse) string {
+			if t.ClosedAt == nil {
+				return "-"
+			}
+			return t.ClosedAt.Format("2006-01-02 15:04")
+		},
+	},
+	{
+		name:        "body",
+		header:      "BODY",
+		description: "Markdown description body",
+		jsonValue:   func(t api.TaskListItemResponse) any { return t.DescriptionMd },
+		tableValue: func(t api.TaskListItemResponse) string {
+			if t.DescriptionMd == nil || strings.TrimSpace(*t.DescriptionMd) == "" {
+				return "-"
+			}
+			line := strings.Join(strings.Fields(*t.DescriptionMd), " ")
+			if len([]rune(line)) > 60 {
+				return string([]rune(line)[:57]) + "..."
+			}
+			return line
+		},
+	},
+}
+
+func taskListItemProject(t api.TaskListItemResponse) string {
+	if t.ProjectPrefix != nil && *t.ProjectPrefix != "" {
+		return *t.ProjectPrefix
+	}
+	return t.ProjectName
+}
+
+func validTaskFieldNames() []string {
+	names := make([]string, 0, len(taskFieldSpecs))
+	for _, s := range taskFieldSpecs {
+		names = append(names, s.name)
+	}
+	return names
+}
+
+func parseTaskFields(raw string) ([]taskFieldSpec, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+
+	lookup := make(map[string]taskFieldSpec, len(taskFieldSpecs))
+	for _, s := range taskFieldSpecs {
+		lookup[s.name] = s
+	}
+
+	parts := strings.Split(trimmed, ",")
+	selected := make([]taskFieldSpec, 0, len(parts))
+	seen := make(map[string]struct{}, len(parts))
+	for _, p := range parts {
+		name := strings.ToLower(strings.TrimSpace(p))
+		if name == "" {
+			continue
+		}
+		spec, ok := lookup[name]
+		if !ok {
+			return nil, fmt.Errorf("未知的 --fields 字段 %q（可选: %s）", strings.TrimSpace(p), strings.Join(validTaskFieldNames(), ", "))
+		}
+		if _, dup := seen[spec.name]; dup {
+			continue
+		}
+		seen[spec.name] = struct{}{}
+		selected = append(selected, spec)
+	}
+	if len(selected) == 0 {
+		return nil, fmt.Errorf("--fields 不能为空（可选: %s）", strings.Join(validTaskFieldNames(), ", "))
+	}
+	return selected, nil
+}
+
+func executeTaskListQuery(cmd *cobra.Command, profileFlag string, opts taskQueryOptions) error {
+	format, err := output.ParseFormat(opts.outputFormat)
+	if err != nil {
+		return err
+	}
+	if opts.limit < 0 {
+		return fmt.Errorf("--limit 不能为负数（当前: %d）", opts.limit)
+	}
+	selectedFields, err := parseTaskFields(opts.fields)
+	if err != nil {
+		return err
+	}
+
+	client, err := resolveClient(profileFlag)
+	if err != nil {
+		return err
+	}
+
+	params := &api.ListTasksParams{}
+	if p := strings.TrimSpace(opts.project); p != "" {
+		if id, err := uuid.Parse(p); err == nil {
+			params.ProjectId = (*openapi_types.UUID)(&id)
+		} else {
+			upper := strings.ToUpper(p)
+			params.ProjectKey = &upper
+		}
+	}
+	if j := strings.TrimSpace(opts.jql); j != "" {
+		params.Jql = &j
+	}
+	if c := strings.TrimSpace(opts.category); c != "" {
+		cat, err := normalizeCategory(c)
+		if err != nil {
+			return err
+		}
+		sc := api.StateCategory(cat)
+		params.Category = &sc
+	}
+	if opts.readyOnly {
+		v := true
+		params.ReadyOnly = &v
+	}
+	if cyc := strings.TrimSpace(opts.cycle); cyc != "" {
+		cycleID, err := resolveCycleID(cmd.Context(), client, cyc)
+		if err != nil {
+			return err
+		}
+		params.CycleId = &cycleID
+	}
+	if q := strings.TrimSpace(opts.keyword); q != "" {
+		params.Q = &q
+	}
+
+	tasks, err := client.ListTasks(cmd.Context(), params)
+	if err != nil {
+		return err
+	}
+	if opts.limit > 0 && len(tasks) > opts.limit {
+		tasks = tasks[:opts.limit]
+	}
+
+	if len(selectedFields) > 0 {
+		return renderProjectedTasks(cmd, format, tasks, selectedFields)
+	}
+	return renderTasks(cmd, format, tasks)
+}
+
+func renderProjectedTasks(cmd *cobra.Command, format output.Format, tasks []api.TaskListItemResponse, fields []taskFieldSpec) error {
+	out := cmd.OutOrStdout()
+	switch format {
+	case output.FormatJSON, output.FormatYAML:
+		projected := make([]map[string]any, 0, len(tasks))
+		for _, t := range tasks {
+			item := make(map[string]any, len(fields))
+			for _, f := range fields {
+				item[f.name] = f.jsonValue(t)
+			}
+			projected = append(projected, item)
+		}
+		if format == output.FormatJSON {
+			return output.WriteJSON(out, projected)
+		}
+		return output.WriteYAML(out, projected)
+	case output.FormatMD:
+		var b strings.Builder
+		headers := make([]string, 0, len(fields))
+		seps := make([]string, 0, len(fields))
+		for _, f := range fields {
+			headers = append(headers, f.header)
+			seps = append(seps, "---")
+		}
+		fmt.Fprintf(&b, "| %s |\n", strings.Join(headers, " | "))
+		fmt.Fprintf(&b, "| %s |\n", strings.Join(seps, " | "))
+		for _, t := range tasks {
+			vals := make([]string, 0, len(fields))
+			for _, f := range fields {
+				vals = append(vals, strings.ReplaceAll(f.tableValue(t), "|", "\\|"))
+			}
+			fmt.Fprintf(&b, "| %s |\n", strings.Join(vals, " | "))
+		}
+		_, err := fmt.Fprint(out, b.String())
+		return err
+	default:
+		headers := make([]string, 0, len(fields))
+		for _, f := range fields {
+			headers = append(headers, f.header)
+		}
+		rows := make([][]string, 0, len(tasks))
+		for _, t := range tasks {
+			row := make([]string, 0, len(fields))
+			for _, f := range fields {
+				row = append(row, f.tableValue(t))
+			}
+			rows = append(rows, row)
+		}
+		return output.WriteTable(out, headers, rows)
+	}
+}
+
 func newGetTasksCmd(profileFlag *string) *cobra.Command {
-	var (
-		outputFormat string
-		project      string
-		jql          string
-		category     string
-		readyOnly    bool
-		cycle        string
-		keyword      string
-	)
+	var opts taskQueryOptions
 
 	cmd := &cobra.Command{
 		Use:     "tasks [KEY]",
@@ -46,16 +389,15 @@ func newGetTasksCmd(profileFlag *string) *cobra.Command {
 		Short:   "List tasks or show a single task by key",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			format, err := output.ParseFormat(outputFormat)
-			if err != nil {
-				return err
-			}
-			client, err := resolveClient(*profileFlag)
-			if err != nil {
-				return err
-			}
-
 			if len(args) == 1 {
+				format, err := output.ParseFormat(opts.outputFormat)
+				if err != nil {
+					return err
+				}
+				client, err := resolveClient(*profileFlag)
+				if err != nil {
+					return err
+				}
 				task, err := client.GetTask(cmd.Context(), args[0])
 				if err != nil {
 					return err
@@ -63,56 +405,19 @@ func newGetTasksCmd(profileFlag *string) *cobra.Command {
 				return renderTaskDetail(cmd, client, format, task)
 			}
 
-			params := &api.ListTasksParams{}
-			if p := strings.TrimSpace(project); p != "" {
-				if id, err := uuid.Parse(p); err == nil {
-					params.ProjectId = (*openapi_types.UUID)(&id)
-				} else {
-					upper := strings.ToUpper(p)
-					params.ProjectKey = &upper
-				}
-			}
-			if j := strings.TrimSpace(jql); j != "" {
-				params.Jql = &j
-			}
-			if c := strings.TrimSpace(category); c != "" {
-				cat, err := normalizeCategory(c)
-				if err != nil {
-					return err
-				}
-				sc := api.StateCategory(cat)
-				params.Category = &sc
-			}
-			if readyOnly {
-				v := true
-				params.ReadyOnly = &v
-			}
-			if cyc := strings.TrimSpace(cycle); cyc != "" {
-				cycleID, err := resolveCycleID(cmd.Context(), client, cyc)
-				if err != nil {
-					return err
-				}
-				params.CycleId = &cycleID
-			}
-			if q := strings.TrimSpace(keyword); q != "" {
-				params.Q = &q
-			}
-
-			tasks, err := client.ListTasks(cmd.Context(), params)
-			if err != nil {
-				return err
-			}
-			return renderTasks(cmd, format, tasks)
+			return executeTaskListQuery(cmd, *profileFlag, opts)
 		},
 	}
 
-	cmd.Flags().StringVarP(&outputFormat, "output", "o", string(output.FormatTable), "Output format: table|wide|json|yaml|md")
-	cmd.Flags().StringVarP(&project, "project", "p", "", "Filter by project key prefix or ID")
-	cmd.Flags().StringVar(&jql, "jql", "", "Filter using JQL query")
-	cmd.Flags().StringVar(&category, "category", "", "Filter by state category: Open|Active|Closed")
-	cmd.Flags().BoolVar(&readyOnly, "ready", false, "Show only tasks with no unresolved blockers")
-	cmd.Flags().StringVar(&cycle, "cycle", "", "Filter by cycle name or ID")
-	cmd.Flags().StringVarP(&keyword, "query", "q", "", "Filter by keyword")
+	cmd.Flags().StringVarP(&opts.outputFormat, "output", "o", string(output.FormatTable), "Output format: table|wide|json|yaml|md")
+	cmd.Flags().StringVarP(&opts.project, "project", "p", "", "Filter by project key prefix or ID")
+	cmd.Flags().StringVar(&opts.jql, "jql", "", "Filter using JQL query")
+	cmd.Flags().StringVar(&opts.category, "category", "", "Filter by state category: Open|Active|Closed")
+	cmd.Flags().BoolVar(&opts.readyOnly, "ready", false, "Show only tasks with no unresolved blockers")
+	cmd.Flags().StringVar(&opts.cycle, "cycle", "", "Filter by cycle name or ID")
+	cmd.Flags().StringVarP(&opts.keyword, "query", "q", "", "Filter by keyword")
+	cmd.Flags().IntVar(&opts.limit, "limit", 0, "Limit the number of returned tasks (0 = unlimited)")
+	cmd.Flags().StringVar(&opts.fields, "fields", "", "Comma-separated whitelist of fields to include in output")
 	return cmd
 }
 

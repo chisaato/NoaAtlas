@@ -92,6 +92,24 @@ atlas describe task PROJ-12
 atlas view PROJ-12
 ```
 
+### AI 友好 JQL 高级查询与防上下文爆炸
+
+面向 AI Agent 与自动化脚本，提供离线 Schema 自发现、语法预检、快捷 JQL 查询以及结果裁剪参数：
+
+```bash
+# 1. 纯本地离线查看与后端 JQL 引擎 100% 对齐的字段、运算符、AI 扩展函数与示例（无需登录）
+atlas jql schema
+atlas jql schema -o json
+
+# 2. 预检 JQL 语法（语法错误时输出 line/column 并返回非零退出码，便于 Agent 自动修正）
+atlas jql validate 'isReady() AND inSubtree("CORE") AND priority >= High'
+atlas jql validate 'priority = High' -o json
+
+# 3. 快捷 JQL 查询，并结合 --limit 与 --fields 白名单字段投影防止上下文爆炸
+atlas query 'isReady() AND priority >= High' -p PROJ --limit 20 --fields key,title,state,priority,assignee -o json
+atlas get tasks --jql 'assignee = currentUser() AND category != Closed' --limit 10 --fields key,title,state -o table
+```
+
 ### 三层渐进字段编辑
 
 1. **短动词（高频操作）**：
