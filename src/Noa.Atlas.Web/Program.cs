@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using OrchardCore.Environment.Extensions;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
@@ -53,6 +54,21 @@ builder.Host.UseSerilog((context, services, configuration) =>
 });
 
 const string FrontendCorsPolicy = "NoaAtlasFrontend";
+var trustForwardedHeaders = builder.Configuration.GetValue<bool?>("Hosting:TrustForwardedHeaders") ?? true;
+var useHttpsRedirection = builder.Configuration.GetValue<bool>("Hosting:UseHttpsRedirection");
+
+if (trustForwardedHeaders)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders =
+            ForwardedHeaders.XForwardedFor
+            | ForwardedHeaders.XForwardedProto
+            | ForwardedHeaders.XForwardedHost;
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+    });
+}
 
 builder.Services.AddCors(options =>
 {
@@ -68,7 +84,7 @@ builder.Services.AddCors(options =>
 
         if (origins.Length == 0 && builder.Environment.IsDevelopment())
         {
-            origins = ["http://localhost:5173", "http://127.0.0.1:5173"];
+            origins = ["http://localhost:17482", "http://127.0.0.1:17482"];
         }
 
         if (origins.Length > 0)
@@ -164,10 +180,19 @@ builder.Services
 
 var app = builder.Build();
 
+if (trustForwardedHeaders)
+{
+    app.UseForwardedHeaders();
+}
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
     app.UseHsts();
+}
+
+if (useHttpsRedirection)
+{
     app.UseHttpsRedirection();
 }
 

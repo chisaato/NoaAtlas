@@ -8,7 +8,7 @@
     <node-interpreter value="project" />
     <package-manager value="bun" />
     <envs>
-      <env name="NOA_API_TARGET" value="http://127.0.0.1:5000" />
+      <env name="NOA_API_TARGET" value="http://127.0.0.1:17480" />
     </envs>
     <method v="2" />
   </configuration>

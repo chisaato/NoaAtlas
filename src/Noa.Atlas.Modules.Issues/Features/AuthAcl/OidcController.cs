@@ -779,7 +779,7 @@ public sealed class OidcController(
 
     private string BuildCallbackUrl(string providerKey)
     {
-        return $"{Request.Scheme}://{Request.Host}/api/auth/oidc/{Uri.EscapeDataString(providerKey)}/callback";
+        return oidcClient.BuildCallbackUrl(providerKey, Request.Scheme, Request.Host.Value ?? string.Empty);
     }
 
     private static string AppendQuery(string url, string key, string value)

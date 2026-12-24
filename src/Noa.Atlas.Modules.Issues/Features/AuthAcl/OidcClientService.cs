@@ -96,10 +96,20 @@ public sealed class OidcClientService(
         return allowed.Contains(origin, StringComparer.OrdinalIgnoreCase);
     }
 
+    public string BuildCallbackUrl(string providerKey, string fallbackScheme, string fallbackHost)
+    {
+        var configuredBase = authOptions.Value.PublicApiBaseUrl;
+        var baseUrl = !string.IsNullOrWhiteSpace(configuredBase)
+            ? configuredBase.Trim().TrimEnd('/')
+            : $"{fallbackScheme}://{fallbackHost}".TrimEnd('/');
+
+        return $"{baseUrl}/api/auth/oidc/{Uri.EscapeDataString(providerKey)}/callback";
+    }
+
     public string ResolveDefaultReturnUrl(string path = "/auth/oidc/callback")
     {
         var baseUrl = string.IsNullOrWhiteSpace(authOptions.Value.FrontendBaseUrl)
-            ? "http://localhost:5173"
+            ? "http://localhost:17482"
             : authOptions.Value.FrontendBaseUrl.Trim().TrimEnd('/');
 
         return $"{baseUrl}{path}";
@@ -115,7 +125,10 @@ public sealed class OidcClientService(
     {
         var discovery = await GetDiscoveryAsync(provider.Authority, forceRefresh: false, ct);
         var scopes = provider.Scopes is { Length: > 0 }
-            ? string.Join(' ', provider.Scopes.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()))
+            ? string.Join(' ', provider.Scopes
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s.Trim())
+                .Distinct(StringComparer.Ordinal))
             : "openid profile email";
 
         var query = new Dictionary<string, string?>

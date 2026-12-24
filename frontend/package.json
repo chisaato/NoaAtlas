@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "build": "nuxt build",
-    "dev": "nuxt dev --host 0.0.0.0 --port 5173",
+    "dev": "nuxt dev --host 0.0.0.0 --port 17482",
     "generate": "nuxt generate",
-    "preview": "nuxt preview --host 0.0.0.0 --port 4173",
+    "preview": "nuxt preview --host 0.0.0.0 --port 17483",
     "postinstall": "nuxt prepare",
     "typecheck": "nuxt typecheck",
     "test": "vitest run",

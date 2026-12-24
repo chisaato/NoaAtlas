@@ -19,7 +19,8 @@ public sealed class AuthOptions
     public JwtAuthOptions Jwt { get; set; } = new();
     public RefreshTokenOptions RefreshToken { get; set; } = new();
     public CorsAuthOptions Cors { get; set; } = new();
-    public string FrontendBaseUrl { get; set; } = "http://localhost:5173";
+    public string? PublicApiBaseUrl { get; set; }
+    public string FrontendBaseUrl { get; set; } = "http://localhost:17482";
     public string[] AllowedFrontendOrigins { get; set; } = [];
     public DevMockAuthOptions DevMock { get; set; } = new();
     public BootstrapAdminOptions BootstrapAdmin { get; set; } = new();
