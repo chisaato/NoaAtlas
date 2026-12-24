@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 using OrchardCore.Modules;
 using Noa.Atlas.Modules.Issues.Data;
@@ -40,7 +41,18 @@ public sealed class Startup : StartupBase
         services.AddOptions<StorageOptions>()
             .BindConfiguration(StorageOptions.SectionName);
 
-        services.AddSingleton<IObjectStorageService, S3ObjectStorageService>();
+        services.AddSingleton<IObjectStorageService>(sp =>
+        {
+            var options = sp.GetRequiredService<IOptions<StorageOptions>>();
+            return options.Value.ResolveProvider() switch
+            {
+                StorageProviderKind.Local => new LocalObjectStorageService(
+                    options,
+                    sp.GetRequiredService<IHostEnvironment>()),
+                StorageProviderKind.S3 => new S3ObjectStorageService(options),
+                _ => new DisabledObjectStorageService()
+            };
+        });
 
         services.AddHttpClient(OidcClientService.HttpClientName);
 

@@ -4,7 +4,11 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Noa.Atlas.IntegrationTests.Infrastructure;
+using Noa.Atlas.Modules.Issues.Features.Attachments;
 using Xunit;
 
 namespace Noa.Atlas.IntegrationTests;
@@ -232,5 +236,296 @@ public sealed class AttachmentsStorageTests
         Assert.Equal(HttpStatusCode.NotFound, (await ownerClient.GetAsync(pngUrl)).StatusCode);
         Assert.Equal(1, s3.StoredObjectCount);
         Assert.Single(s3.GetDeletedKeys());
+    }
+
+    [Fact]
+    public async Task LocalProvider_Upload_Download_ETag304_Acl403_Delete_EndToEnd()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"noa-atlas-local-storage-{Guid.NewGuid():N}");
+        try
+        {
+            await using var fixture = await AtlasTestFixture.CreateAsync();
+            await using var factory = fixture.CreateFactory(extraConfig: new Dictionary<string, string?>
+            {
+                ["Storage:Provider"] = "Local",
+                ["Storage:Local:RootPath"] = tempRoot,
+                ["Storage:MaxFileSizeBytes"] = "4096"
+            });
+
+            var adminClient = factory.CreateApiClient();
+            var adminSession = await AuthTestHelpers.LoginAsync(adminClient);
+            AuthTestHelpers.SetBearer(adminClient, adminSession.AccessToken);
+
+            var ownerReg = await adminClient.PostAsJsonAsync("/api/admin/users", new
+            {
+                username = "local_owner",
+                displayName = "Local Owner",
+                password = "OwnerPassword!2026",
+                isInstanceAdmin = false
+            });
+            Assert.Equal(HttpStatusCode.Created, ownerReg.StatusCode);
+
+            var outsiderReg = await adminClient.PostAsJsonAsync("/api/admin/users", new
+            {
+                username = "local_outsider",
+                displayName = "Local Outsider",
+                password = "OutsiderPassword!2026",
+                isInstanceAdmin = false
+            });
+            Assert.Equal(HttpStatusCode.Created, outsiderReg.StatusCode);
+
+            var ownerClient = factory.CreateApiClient();
+            var ownerSession = await AuthTestHelpers.LoginAsync(ownerClient, "local_owner", "OwnerPassword!2026");
+            AuthTestHelpers.SetBearer(ownerClient, ownerSession.AccessToken);
+
+            var outsiderClient = factory.CreateApiClient();
+            var outsiderSession = await AuthTestHelpers.LoginAsync(outsiderClient, "local_outsider", "OutsiderPassword!2026");
+            AuthTestHelpers.SetBearer(outsiderClient, outsiderSession.AccessToken);
+
+            var projRes = await ownerClient.PostAsJsonAsync("/api/projects", new
+            {
+                name = "Local Storage Project",
+                keyPrefix = "LOC",
+                visibility = "Private"
+            });
+            Assert.Equal(HttpStatusCode.Created, projRes.StatusCode);
+            using var projDoc = JsonDocument.Parse(await projRes.Content.ReadAsStringAsync());
+            var projectId = projDoc.RootElement.GetProperty("id").GetGuid();
+
+            var taskRes = await ownerClient.PostAsJsonAsync("/api/tasks", new
+            {
+                projectId,
+                title = "Local attachment task"
+            });
+            Assert.Equal(HttpStatusCode.OK, taskRes.StatusCode);
+            using var taskDoc = JsonDocument.Parse(await taskRes.Content.ReadAsStringAsync());
+            var taskId = taskDoc.RootElement.GetProperty("id").GetGuid();
+
+            // 1. 上传 PNG 图片并验证真实落盘
+            using var pngForm = BuildFileForm(MinimalPng, "diagram.png", "image/png", taskId: taskId);
+            var pngUploadRes = await ownerClient.PostAsync("/api/attachments", pngForm);
+            Assert.Equal(HttpStatusCode.Created, pngUploadRes.StatusCode);
+            using var pngDoc = JsonDocument.Parse(await pngUploadRes.Content.ReadAsStringAsync());
+            var pngId = pngDoc.RootElement.GetProperty("id").GetGuid();
+            var pngUrl = pngDoc.RootElement.GetProperty("url").GetString()!;
+            var expectedSha = Convert.ToHexStringLower(SHA256.HashData(MinimalPng));
+            Assert.Equal(expectedSha, pngDoc.RootElement.GetProperty("sha256").GetString());
+
+            // 2. 上传纯文本并验证真实落盘且无临时文件残留
+            var txtBytes = Encoding.UTF8.GetBytes("local filesystem attachment body");
+            using var txtForm = BuildFileForm(txtBytes, "readme.txt", "text/plain", projectId: projectId);
+            var txtUploadRes = await ownerClient.PostAsync("/api/attachments", txtForm);
+            Assert.Equal(HttpStatusCode.Created, txtUploadRes.StatusCode);
+            using var txtDoc = JsonDocument.Parse(await txtUploadRes.Content.ReadAsStringAsync());
+            var txtUrl = txtDoc.RootElement.GetProperty("url").GetString()!;
+
+            var storedFiles = Directory.GetFiles(tempRoot, "*", SearchOption.AllDirectories);
+            Assert.Equal(2, storedFiles.Length);
+            Assert.DoesNotContain(storedFiles, f => f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase));
+            var pngDiskFile = Assert.Single(storedFiles, f => f.EndsWith(pngId.ToString("D"), StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(MinimalPng, await File.ReadAllBytesAsync(pngDiskFile));
+
+            // 3. 下载 PNG 与纯文本，校验 nosniff、Content-Disposition、ETag 与 304
+            var pngGet = await ownerClient.GetAsync(pngUrl);
+            Assert.Equal(HttpStatusCode.OK, pngGet.StatusCode);
+            Assert.Equal("nosniff", pngGet.Headers.GetValues("X-Content-Type-Options").Single());
+            Assert.Equal("inline", pngGet.Content.Headers.ContentDisposition?.DispositionType);
+            Assert.Equal($"\"{expectedSha}\"", pngGet.Headers.ETag?.Tag);
+            Assert.Equal(MinimalPng, await pngGet.Content.ReadAsByteArrayAsync());
+
+            var conditionalReq = new HttpRequestMessage(HttpMethod.Get, pngUrl);
+            conditionalReq.Headers.IfNoneMatch.ParseAdd($"\"{expectedSha}\"");
+            var notModifiedRes = await ownerClient.SendAsync(conditionalReq);
+            Assert.Equal(HttpStatusCode.NotModified, notModifiedRes.StatusCode);
+
+            var txtGet = await ownerClient.GetAsync(txtUrl);
+            Assert.Equal(HttpStatusCode.OK, txtGet.StatusCode);
+            Assert.Equal("nosniff", txtGet.Headers.GetValues("X-Content-Type-Options").Single());
+            Assert.Equal("attachment", txtGet.Content.Headers.ContentDisposition?.DispositionType);
+            Assert.Equal(txtBytes, await txtGet.Content.ReadAsByteArrayAsync());
+
+            // 4. 跨项目 ACL 403
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsiderClient.GetAsync(pngUrl)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsiderClient.DeleteAsync(pngUrl)).StatusCode);
+
+            // 5. 删除附件后，磁盘文件同步删除且再次 GET 返回 404
+            var deleteRes = await ownerClient.DeleteAsync(pngUrl);
+            Assert.Equal(HttpStatusCode.NoContent, deleteRes.StatusCode);
+            Assert.False(File.Exists(pngDiskFile));
+            Assert.Single(Directory.GetFiles(tempRoot, "*", SearchOption.AllDirectories));
+            Assert.Equal(HttpStatusCode.NotFound, (await ownerClient.GetAsync(pngUrl)).StatusCode);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Upload_Returns503_WhenProviderExplicitlyNoneEvenIfS3Configured()
+    {
+        await using var s3 = await InProcessS3Server.StartAsync();
+        await using var fixture = await AtlasTestFixture.CreateAsync();
+        var config = BuildS3Config(s3.Endpoint);
+        config["Storage:Provider"] = "None";
+
+        await using var factory = fixture.CreateFactory(extraConfig: config);
+        var client = factory.CreateApiClient();
+        var session = await AuthTestHelpers.LoginAsync(client);
+        AuthTestHelpers.SetBearer(client, session.AccessToken);
+
+        using var form = BuildFileForm(MinimalPng, "pixel.png", "image/png");
+        var res = await client.PostAsync("/api/attachments", form);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, res.StatusCode);
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        Assert.Equal("storage_not_configured", doc.RootElement.GetProperty("code").GetString());
+        Assert.Equal(0, s3.StoredObjectCount);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("../etc/passwd")]
+    [InlineData("/etc/passwd")]
+    [InlineData(@"a\..\..\b")]
+    [InlineData(@"a\b")]
+    [InlineData("a\0b")]
+    [InlineData("attachments/../secret")]
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData("a/./b")]
+    [InlineData("a//b")]
+    [InlineData("a/")]
+    public async Task LocalObjectStorageService_RejectsPathTraversalAndIllegalKeys(string badKey)
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"noa-atlas-traversal-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var svc = new LocalObjectStorageService(
+                Options.Create(new StorageOptions
+                {
+                    Provider = "Local",
+                    Local = new LocalStorageOptions { RootPath = "storage-root" }
+                }),
+                new StubHostEnvironment(tempRoot));
+
+            await Assert.ThrowsAsync<ArgumentException>(async () =>
+            {
+                await using var ms = new MemoryStream(MinimalPng, writable: false);
+                await svc.PutObjectAsync(badKey, ms, "image/png", MinimalPng.LongLength);
+            });
+
+            await Assert.ThrowsAsync<ArgumentException>(() => svc.GetObjectAsync(badKey));
+            await Assert.ThrowsAsync<ArgumentException>(() => svc.DeleteObjectAsync(badKey));
+
+            // 确认未写入任何文件
+            Assert.Empty(Directory.GetFiles(tempRoot, "*", SearchOption.AllDirectories));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task LocalObjectStorageService_RelativeRootPath_GetMissingReturnsNull_DeleteIsIdempotent()
+    {
+        var contentRoot = Path.Combine(Path.GetTempPath(), $"noa-atlas-relroot-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(contentRoot);
+        try
+        {
+            var svc = new LocalObjectStorageService(
+                Options.Create(new StorageOptions
+                {
+                    Provider = "Local",
+                    Local = new LocalStorageOptions { RootPath = "App_Data/attachments" }
+                }),
+                new StubHostEnvironment(contentRoot));
+
+            Assert.True(svc.IsConfigured);
+            Assert.Null(await svc.GetObjectAsync("attachments/2026/04/missing"));
+            await svc.DeleteObjectAsync("attachments/2026/04/missing");
+
+            const string key = "attachments/2026/04/sample-id";
+            await using (var ms = new MemoryStream(MinimalPng, writable: false))
+            {
+                await svc.PutObjectAsync(key, ms, "image/png", MinimalPng.LongLength);
+            }
+
+            var expectedFile = Path.Combine(contentRoot, "App_Data", "attachments", "attachments", "2026", "04", "sample-id");
+            Assert.True(File.Exists(expectedFile));
+
+            await using (var downloaded = await svc.GetObjectAsync(key))
+            {
+                Assert.NotNull(downloaded);
+                Assert.Equal(MinimalPng.LongLength, downloaded!.ContentLength);
+                using var copy = new MemoryStream();
+                await downloaded.Content.CopyToAsync(copy);
+                Assert.Equal(MinimalPng, copy.ToArray());
+            }
+
+            await svc.DeleteObjectAsync(key);
+            Assert.False(File.Exists(expectedFile));
+            await svc.DeleteObjectAsync(key);
+        }
+        finally
+        {
+            if (Directory.Exists(contentRoot))
+            {
+                Directory.Delete(contentRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void StorageOptions_ResolveProvider_HandlesExplicitBackwardCompatAndUnknown()
+    {
+        var emptyNone = new StorageOptions();
+        Assert.Equal(StorageProviderKind.None, emptyNone.ResolveProvider());
+        Assert.False(emptyNone.IsConfigured);
+
+        var backwardCompatS3 = new StorageOptions
+        {
+            Provider = "",
+            S3 = new S3StorageOptions
+            {
+                Bucket = "b",
+                AccessKeyId = "k",
+                SecretAccessKey = "s"
+            }
+        };
+        Assert.Equal(StorageProviderKind.S3, backwardCompatS3.ResolveProvider());
+        Assert.True(backwardCompatS3.IsConfigured);
+
+        var explicitLocal = new StorageOptions { Provider = "local" };
+        Assert.Equal(StorageProviderKind.Local, explicitLocal.ResolveProvider());
+        Assert.True(explicitLocal.IsConfigured);
+
+        var explicitNoneOverridesS3 = new StorageOptions
+        {
+            Provider = "NONE",
+            S3 = backwardCompatS3.S3
+        };
+        Assert.Equal(StorageProviderKind.None, explicitNoneOverridesS3.ResolveProvider());
+        Assert.False(explicitNoneOverridesS3.IsConfigured);
+
+        var unknown = new StorageOptions { Provider = "gcs" };
+        Assert.Throws<InvalidOperationException>(() => unknown.ResolveProvider());
+    }
+
+    private sealed class StubHostEnvironment(string contentRootPath) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Development;
+        public string ApplicationName { get; set; } = "Noa.Atlas.Tests";
+        public string ContentRootPath { get; set; } = contentRootPath;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }
