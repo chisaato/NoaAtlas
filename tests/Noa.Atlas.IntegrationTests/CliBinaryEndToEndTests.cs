@@ -84,12 +84,16 @@ public sealed class CliBinaryEndToEndTests
         psi.Environment["HOME"] = Path.Combine(xdgRoot, "home");
         psi.Environment["XDG_CONFIG_HOME"] = Path.Combine(xdgRoot, "config");
         psi.Environment["XDG_CACHE_HOME"] = Path.Combine(xdgRoot, "cache");
+        psi.Environment["ATLAS_NO_KEYRING"] = "1";
         psi.Environment["TERM"] = "dumb";
         psi.Environment.Remove("TERM_PROGRAM");
         psi.Environment.Remove("KITTY_WINDOW_ID");
         psi.Environment.Remove("ATLAS_TOKEN");
         psi.Environment.Remove("ATLAS_API_URL");
         psi.Environment.Remove("ATLAS_PROFILE");
+        psi.Environment.Remove("ATLAS_FRONTEND_URL");
+        psi.Environment.Remove("ATLAS_WORKSPACE");
+        psi.Environment.Remove("ATLAS_HEADLESS");
         return psi;
     }
 

@@ -581,3 +581,26 @@ func TestDetectLoginEnvMode(t *testing.T) {
 		})
 	}
 }
+
+func TestNewDefaultStore_RespectsAtlasNoKeyringEnv(t *testing.T) {
+	t.Setenv("ATLAS_NO_KEYRING", "1")
+	credsPath := filepath.Join(t.TempDir(), "credentials.json")
+	store := NewDefaultStore(credsPath)
+
+	if store.Backend() != "file" {
+		t.Fatalf("expected initial backend 'file' when ATLAS_NO_KEYRING=1, got %q", store.Backend())
+	}
+	if err := store.Set("isolated", &Credentials{AuthType: "pat", PAT: "pat-isolated"}); err != nil {
+		t.Fatalf("Set isolated: %v", err)
+	}
+	if store.Backend() != "file" {
+		t.Fatalf("expected backend 'file' after Set, got %q", store.Backend())
+	}
+	if _, err := os.Stat(credsPath); err != nil {
+		t.Fatalf("expected credentials file to be written at %s: %v", credsPath, err)
+	}
+	got, err := store.Get("isolated")
+	if err != nil || got == nil || got.PAT != "pat-isolated" {
+		t.Fatalf("unexpected creds: %+v, err=%v", got, err)
+	}
+}

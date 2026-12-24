@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -142,15 +143,35 @@ type FallbackStore struct {
 	mu          sync.Mutex
 }
 
+// IsKeyringDisabled 判断环境变量 ATLAS_NO_KEYRING 是否显式禁用系统钥匙串（如在自动化测试或容器沙盒中）。
+func IsKeyringDisabled(getenv func(string) string) bool {
+	if getenv == nil {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(getenv("ATLAS_NO_KEYRING"))) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
 func NewDefaultStore(credentialsPath string) *FallbackStore {
+	if IsKeyringDisabled(os.Getenv) {
+		return NewFallbackStore(nil, credentialsPath)
+	}
 	return NewFallbackStore(systemKeyring{}, credentialsPath)
 }
 
 func NewFallbackStore(kr KeyringBackend, credentialsPath string) *FallbackStore {
+	initialBackend := "keyring"
+	if kr == nil {
+		initialBackend = "file"
+	}
 	return &FallbackStore{
 		keyring:     kr,
 		file:        NewFileStore(credentialsPath),
-		lastBackend: "keyring",
+		lastBackend: initialBackend,
 	}
 }
 

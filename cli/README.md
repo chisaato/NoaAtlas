@@ -87,6 +87,7 @@ atlas auth status
 
 - 配置文件与凭据遵循 XDG 规范（`$XDG_CONFIG_HOME/atlas/`）。
 - 凭据优先存储于系统钥匙串；在无桌面 keyring 的 Linux 容器/服务器中自动降级为权限 `0600` 的本地文件。
+- 设置 `ATLAS_NO_KEYRING=1`（或 `true|yes|on`）可显式禁用系统钥匙串，强制使用 `0600` 本地凭据文件（适合自动化测试与隔离沙盒）。
 - 使用 `atlas profile` 管理多个实例或工作区的隔离配置（API 地址、凭据、默认项目与补全缓存相互隔离）。
 
 ## 3. 常用命令与三层编辑
