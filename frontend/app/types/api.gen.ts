@@ -37,23 +37,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/starmap": {
+    "/api/admin/settings": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getStarMapConstellation"];
+        get: operations["getAdminSettings"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateAdminSettings"];
+        trace?: never;
+    };
+    "/api/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAdminUsers"];
+        put?: never;
+        post: operations["createAdminUser"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/tasks/{idOrKey}/links": {
+    "/api/admin/users/{principalId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -62,8 +78,184 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["addTaskLink"];
-        delete: operations["removeTaskLink"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateAdminUser"];
+        trace?: never;
+    };
+    "/api/admin/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAdminInvites"];
+        put?: never;
+        post: operations["createAdminInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/invites/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revokeAdminInvite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/cli/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createCliAuthRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/cli/authorize/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCliAuthRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/cli/authorize/{requestId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["approveCliAuthRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/cli/authorize/{requestId}/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["denyCliAuthRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/cli/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exchangeCliAuthCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWorkspaces"];
+        put?: never;
+        post: operations["createWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{idOrSlug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspace"];
+        put?: never;
+        post?: never;
+        delete: operations["deleteWorkspace"];
+        options?: never;
+        head?: never;
+        patch: operations["updateWorkspace"];
+        trace?: never;
+    };
+    "/api/workspaces/{idOrSlug}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWorkspaceMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{idOrSlug}/members/{principalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["upsertWorkspaceMember"];
+        post?: never;
+        delete: operations["removeWorkspaceMember"];
         options?: never;
         head?: never;
         patch?: never;
@@ -149,39 +341,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workflows": {
+    "/api/cycles": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["listWorkflows"];
+        get: operations["listCycles"];
         put?: never;
-        post?: never;
+        post: operations["createCycle"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/projects": {
+    "/api/cycles/{cycleId}/tasks": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["listProjects"];
+        get?: never;
         put?: never;
-        post: operations["createProject"];
+        post: operations["addTaskToCycle"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{id}": {
+    "/api/cycles/{cycleId}/tasks/{idOrKey}": {
         parameters: {
             query?: never;
             header?: never;
@@ -191,39 +383,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["updateProject"];
-        trace?: never;
-    };
-    "/api/projects/{id}/acl": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listProjectAcl"];
-        put: operations["upsertProjectAcl"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{id}/acl/{principalId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["deleteProjectAcl"];
+        delete: operations["removeTaskFromCycle"];
         options?: never;
         head?: never;
         patch?: never;
@@ -293,14 +453,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/auth/config": {
+    "/api/attachments": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getAuthConfig"];
+        get: operations["listAttachments"];
+        put?: never;
+        post: operations["uploadAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/attachments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadAttachment"];
+        put?: never;
+        post?: never;
+        delete: operations["deleteAttachment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["handleMcpJsonRpc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/starmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getStarMapConstellation"];
         put?: never;
         post?: never;
         delete?: never;
@@ -309,7 +517,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/auth/login": {
+    "/api/tasks/{idOrKey}/links": {
         parameters: {
             query?: never;
             header?: never;
@@ -318,232 +526,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["loginSession"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/register": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["registerAccount"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/refresh": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["refreshSession"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/logout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["logoutSession"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/logout-all": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["logoutAllSessions"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/sessions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listAuthSessions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/sessions/{familyId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["revokeAuthSession"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/password": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["updatePassword"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/jql/validate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["validateJql"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/views": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listViews"];
-        put?: never;
-        post: operations["createView"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/views/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["deleteView"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/workspaces": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listWorkspaces"];
-        put?: never;
-        post: operations["createWorkspace"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/workspaces/{idOrSlug}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWorkspace"];
-        put?: never;
-        post?: never;
-        delete: operations["deleteWorkspace"];
-        options?: never;
-        head?: never;
-        patch: operations["updateWorkspace"];
-        trace?: never;
-    };
-    "/api/workspaces/{idOrSlug}/members": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listWorkspaceMembers"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/workspaces/{idOrSlug}/members/{principalId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["upsertWorkspaceMember"];
-        post?: never;
-        delete: operations["removeWorkspaceMember"];
+        post: operations["addTaskLink"];
+        delete: operations["removeTaskLink"];
         options?: never;
         head?: never;
         patch?: never;
@@ -677,23 +661,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/cycles": {
+    "/api/workflows": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["listCycles"];
+        get: operations["listWorkflows"];
         put?: never;
-        post: operations["createCycle"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/cycles/{cycleId}/tasks": {
+    "/api/jql/validate": {
         parameters: {
             query?: never;
             header?: never;
@@ -702,14 +686,30 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["addTaskToCycle"];
+        post: operations["validateJql"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/cycles/{cycleId}/tasks/{idOrKey}": {
+    "/api/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listViews"];
+        put?: never;
+        post: operations["createView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/views/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -719,132 +719,20 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["removeTaskFromCycle"];
+        delete: operations["deleteView"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/admin/settings": {
+    "/api/auth/config": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getAdminSettings"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["updateAdminSettings"];
-        trace?: never;
-    };
-    "/api/admin/users": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listAdminUsers"];
-        put?: never;
-        post: operations["createAdminUser"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/users/{principalId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["updateAdminUser"];
-        trace?: never;
-    };
-    "/api/admin/invites": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listAdminInvites"];
-        put?: never;
-        post: operations["createAdminInvite"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/invites/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["revokeAdminInvite"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/mcp": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["handleMcpJsonRpc"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/cli/authorize": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["createCliAuthRequest"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/cli/authorize/{requestId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getCliAuthRequest"];
+        get: operations["getAuthConfig"];
         put?: never;
         post?: never;
         delete?: never;
@@ -853,7 +741,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/auth/cli/authorize/{requestId}/approve": {
+    "/api/auth/login": {
         parameters: {
             query?: never;
             header?: never;
@@ -862,14 +750,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["approveCliAuthRequest"];
+        post: operations["loginSession"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/auth/cli/authorize/{requestId}/deny": {
+    "/api/auth/setup": {
         parameters: {
             query?: never;
             header?: never;
@@ -878,14 +766,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["denyCliAuthRequest"];
+        post: operations["completeInstanceSetup"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/auth/cli/token": {
+    "/api/auth/register": {
         parameters: {
             query?: never;
             header?: never;
@@ -894,40 +782,168 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["exchangeCliAuthCode"];
+        post: operations["registerAccount"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/attachments": {
+    "/api/auth/refresh": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["listAttachments"];
+        get?: never;
         put?: never;
-        post: operations["uploadAttachment"];
+        post: operations["refreshSession"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/attachments/{id}": {
+    "/api/auth/logout": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["downloadAttachment"];
+        get?: never;
+        put?: never;
+        post: operations["logoutSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/logout-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["logoutAllSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAuthSessions"];
         put?: never;
         post?: never;
-        delete: operations["deleteAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sessions/{familyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revokeAuthSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["updatePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProjects"];
+        put?: never;
+        post: operations["createProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateProject"];
+        trace?: never;
+    };
+    "/api/projects/{id}/acl": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProjectAcl"];
+        put: operations["upsertProjectAcl"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/acl/{principalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteProjectAcl"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1111,6 +1127,10 @@ export interface components {
             allowOidcCreateUser: boolean;
             devMockEnabled: boolean;
             oidcProviders: components["schemas"]["OidcProviderSummaryDto"][];
+            /** @default false */
+            needsSetup: boolean;
+            /** @default false */
+            setupTokenRequired: boolean;
         };
         AuthSessionResponse: {
             accessToken: string;
@@ -1161,6 +1181,19 @@ export interface components {
         CliTokenExchangeRequestDto: {
             code: string;
             codeVerifier: string;
+        };
+        CompleteSetupRequest: {
+            username: string;
+            displayName: string | null;
+            email: string | null;
+            password: string;
+            workspaceName: string | null;
+            workspaceSlug: string | null;
+            /** @default false */
+            allowLocalRegistration: boolean;
+            /** @default false */
+            allowOidcCreateUser: boolean;
+            setupToken?: string | null;
         };
         ConfiguredOidcProviderDto: {
             key: string;
@@ -1950,13 +1983,9 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    getStarMapConstellation: {
+    getAdminSettings: {
         parameters: {
-            query?: {
-                projectId?: string;
-                cycleId?: string;
-                rootTask?: string;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -1969,20 +1998,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/plain": components["schemas"]["StarMapConstellationResponse"];
-                    "application/json": components["schemas"]["StarMapConstellationResponse"];
-                    "text/json": components["schemas"]["StarMapConstellationResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
+                    "text/plain": components["schemas"]["AdminSettingsResponse"];
+                    "application/json": components["schemas"]["AdminSettingsResponse"];
+                    "text/json": components["schemas"]["AdminSettingsResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -2007,33 +2025,20 @@ export interface operations {
                     "text/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
         };
     };
-    addTaskLink: {
+    updateAdminSettings: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                idOrKey: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateLinkRequest"];
-                "text/json": components["schemas"]["CreateLinkRequest"];
-                "application/*+json": components["schemas"]["CreateLinkRequest"];
+                "application/json": components["schemas"]["UpdateSettingsRequest"];
+                "text/json": components["schemas"]["UpdateSettingsRequest"];
+                "application/*+json": components["schemas"]["UpdateSettingsRequest"];
             };
         };
         responses: {
@@ -2043,9 +2048,103 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/plain": components["schemas"]["TaskLinkResponse"];
-                    "application/json": components["schemas"]["TaskLinkResponse"];
-                    "text/json": components["schemas"]["TaskLinkResponse"];
+                    "text/plain": components["schemas"]["AdminSettingsResponse"];
+                    "application/json": components["schemas"]["AdminSettingsResponse"];
+                    "text/json": components["schemas"]["AdminSettingsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listAdminUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["AdminUserListItemResponse"][];
+                    "application/json": components["schemas"]["AdminUserListItemResponse"][];
+                    "text/json": components["schemas"]["AdminUserListItemResponse"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    createAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminCreateUserRequest"];
+                "text/json": components["schemas"]["AdminCreateUserRequest"];
+                "application/*+json": components["schemas"]["AdminCreateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["AdminCreatedUserResponse"];
+                    "application/json": components["schemas"]["AdminCreatedUserResponse"];
+                    "text/json": components["schemas"]["AdminCreatedUserResponse"];
                 };
             };
             /** @description Bad Request */
@@ -2081,8 +2180,8 @@ export interface operations {
                     "text/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Not Found */
-            404: {
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2094,15 +2193,191 @@ export interface operations {
             };
         };
     };
-    removeTaskLink: {
+    updateAdminUser: {
         parameters: {
-            query?: {
-                targetIdOrKey?: string;
-                linkType?: components["schemas"]["TaskLinkType"];
-            };
+            query?: never;
             header?: never;
             path: {
-                idOrKey: string;
+                principalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUpdateUserRequest"];
+                "text/json": components["schemas"]["AdminUpdateUserRequest"];
+                "application/*+json": components["schemas"]["AdminUpdateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["AdminUpdatedUserResponse"];
+                    "application/json": components["schemas"]["AdminUpdatedUserResponse"];
+                    "text/json": components["schemas"]["AdminUpdatedUserResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listAdminInvites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["AdminInviteItemResponse"][];
+                    "application/json": components["schemas"]["AdminInviteItemResponse"][];
+                    "text/json": components["schemas"]["AdminInviteItemResponse"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    createAdminInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInviteRequest"];
+                "text/json": components["schemas"]["CreateInviteRequest"];
+                "application/*+json": components["schemas"]["CreateInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["AdminCreatedInviteResponse"];
+                    "application/json": components["schemas"]["AdminCreatedInviteResponse"];
+                    "text/json": components["schemas"]["AdminCreatedInviteResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    revokeAdminInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
             };
             cookie?: never;
         };
@@ -2114,6 +2389,792 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    createCliAuthRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCliAuthRequestDto"];
+                "text/json": components["schemas"]["CreateCliAuthRequestDto"];
+                "application/*+json": components["schemas"]["CreateCliAuthRequestDto"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["CliAuthRequestCreatedDto"];
+                    "application/json": components["schemas"]["CliAuthRequestCreatedDto"];
+                    "text/json": components["schemas"]["CliAuthRequestCreatedDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    getCliAuthRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["CliAuthRequestInfoDto"];
+                    "application/json": components["schemas"]["CliAuthRequestInfoDto"];
+                    "text/json": components["schemas"]["CliAuthRequestInfoDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    approveCliAuthRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["CliAuthApproveResponseDto"];
+                    "application/json": components["schemas"]["CliAuthApproveResponseDto"];
+                    "text/json": components["schemas"]["CliAuthApproveResponseDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    denyCliAuthRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    exchangeCliAuthCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CliTokenExchangeRequestDto"];
+                "text/json": components["schemas"]["CliTokenExchangeRequestDto"];
+                "application/*+json": components["schemas"]["CliTokenExchangeRequestDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["AuthSessionResponse"];
+                    "application/json": components["schemas"]["AuthSessionResponse"];
+                    "text/json": components["schemas"]["AuthSessionResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listWorkspaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["WorkspaceResponse"][];
+                    "application/json": components["schemas"]["WorkspaceResponse"][];
+                    "text/json": components["schemas"]["WorkspaceResponse"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    createWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkspaceRequest"];
+                "text/json": components["schemas"]["CreateWorkspaceRequest"];
+                "application/*+json": components["schemas"]["CreateWorkspaceRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["WorkspaceResponse"];
+                    "application/json": components["schemas"]["WorkspaceResponse"];
+                    "text/json": components["schemas"]["WorkspaceResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    getWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                idOrSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["WorkspaceResponse"];
+                    "application/json": components["schemas"]["WorkspaceResponse"];
+                    "text/json": components["schemas"]["WorkspaceResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                idOrSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    updateWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                idOrSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceRequest"];
+                "text/json": components["schemas"]["UpdateWorkspaceRequest"];
+                "application/*+json": components["schemas"]["UpdateWorkspaceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["WorkspaceResponse"];
+                    "application/json": components["schemas"]["WorkspaceResponse"];
+                    "text/json": components["schemas"]["WorkspaceResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listWorkspaceMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                idOrSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["WorkspaceMemberResponse"][];
+                    "application/json": components["schemas"]["WorkspaceMemberResponse"][];
+                    "text/json": components["schemas"]["WorkspaceMemberResponse"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    upsertWorkspaceMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                idOrSlug: string;
+                principalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertWorkspaceMemberRequest"];
+                "text/json": components["schemas"]["UpsertWorkspaceMemberRequest"];
+                "application/*+json": components["schemas"]["UpsertWorkspaceMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["WorkspaceMemberResponse"];
+                    "application/json": components["schemas"]["WorkspaceMemberResponse"];
+                    "text/json": components["schemas"]["WorkspaceMemberResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    removeWorkspaceMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                idOrSlug: string;
+                principalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
             };
             /** @description Unauthorized */
             401: {
@@ -2492,7 +3553,7 @@ export interface operations {
             };
         };
     };
-    listWorkflows: {
+    listCycles: {
         parameters: {
             query?: never;
             header?: never;
@@ -2507,9 +3568,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/plain": components["schemas"]["WorkflowResponse"][];
-                    "application/json": components["schemas"]["WorkflowResponse"][];
-                    "text/json": components["schemas"]["WorkflowResponse"][];
+                    "text/plain": components["schemas"]["CycleResponse"][];
+                    "application/json": components["schemas"]["CycleResponse"][];
+                    "text/json": components["schemas"]["CycleResponse"][];
                 };
             };
             /** @description Unauthorized */
@@ -2547,62 +3608,7 @@ export interface operations {
             };
         };
     };
-    listProjects: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ProjectResponse"][];
-                    "application/json": components["schemas"]["ProjectResponse"][];
-                    "text/json": components["schemas"]["ProjectResponse"][];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    createProject: {
+    createCycle: {
         parameters: {
             query?: never;
             header?: never;
@@ -2611,9 +3617,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateProjectRequest"];
-                "text/json": components["schemas"]["CreateProjectRequest"];
-                "application/*+json": components["schemas"]["CreateProjectRequest"];
+                "application/json": components["schemas"]["CreateCycleRequest"];
+                "text/json": components["schemas"]["CreateCycleRequest"];
+                "application/*+json": components["schemas"]["CreateCycleRequest"];
             };
         };
         responses: {
@@ -2623,9 +3629,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/plain": components["schemas"]["ProjectResponse"];
-                    "application/json": components["schemas"]["ProjectResponse"];
-                    "text/json": components["schemas"]["ProjectResponse"];
+                    "text/plain": components["schemas"]["CycleResponse"];
+                    "application/json": components["schemas"]["CycleResponse"];
+                    "text/json": components["schemas"]["CycleResponse"];
                 };
             };
             /** @description Bad Request */
@@ -2672,177 +3678,31 @@ export interface operations {
                     "text/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
         };
     };
-    updateProject: {
+    addTaskToCycle: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                cycleId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UpdateProjectRequest"];
-                "text/json": components["schemas"]["UpdateProjectRequest"];
-                "application/*+json": components["schemas"]["UpdateProjectRequest"];
+                "application/json": components["schemas"]["AddTaskToCycleRequest"];
+                "text/json": components["schemas"]["AddTaskToCycleRequest"];
+                "application/*+json": components["schemas"]["AddTaskToCycleRequest"];
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description No Content */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "text/plain": components["schemas"]["ProjectResponse"];
-                    "application/json": components["schemas"]["ProjectResponse"];
-                    "text/json": components["schemas"]["ProjectResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    listProjectAcl: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ProjectAclItemResponse"][];
-                    "application/json": components["schemas"]["ProjectAclItemResponse"][];
-                    "text/json": components["schemas"]["ProjectAclItemResponse"][];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    upsertProjectAcl: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpsertAclRequest"];
-                "text/json": components["schemas"]["UpsertAclRequest"];
-                "application/*+json": components["schemas"]["UpsertAclRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ProjectAclUpsertResponse"];
-                    "application/json": components["schemas"]["ProjectAclUpsertResponse"];
-                    "text/json": components["schemas"]["ProjectAclUpsertResponse"];
-                };
+                content?: never;
             };
             /** @description Bad Request */
             400: {
@@ -2890,13 +3750,13 @@ export interface operations {
             };
         };
     };
-    deleteProjectAcl: {
+    removeTaskFromCycle: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: string;
-                principalId: string;
+                cycleId: string;
+                idOrKey: string;
             };
             cookie?: never;
         };
@@ -2908,6 +3768,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
             };
             /** @description Unauthorized */
             401: {
@@ -3458,9 +4329,12 @@ export interface operations {
             };
         };
     };
-    getAuthConfig: {
+    listAttachments: {
         parameters: {
-            query?: never;
+            query?: {
+                taskId?: string;
+                projectId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3473,37 +4347,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/plain": components["schemas"]["AuthConfigResponse"];
-                    "application/json": components["schemas"]["AuthConfigResponse"];
-                    "text/json": components["schemas"]["AuthConfigResponse"];
-                };
-            };
-        };
-    };
-    loginSession: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LoginRequest"];
-                "text/json": components["schemas"]["LoginRequest"];
-                "application/*+json": components["schemas"]["LoginRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["AuthSessionResponse"];
-                    "application/json": components["schemas"]["AuthSessionResponse"];
-                    "text/json": components["schemas"]["AuthSessionResponse"];
+                    "text/plain": components["schemas"]["AttachmentResponse"][];
+                    "application/json": components["schemas"]["AttachmentResponse"][];
+                    "text/json": components["schemas"]["AttachmentResponse"][];
                 };
             };
             /** @description Bad Request */
@@ -3539,9 +4385,20 @@ export interface operations {
                     "text/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
         };
     };
-    registerAccount: {
+    uploadAttachment: {
         parameters: {
             query?: never;
             header?: never;
@@ -3550,9 +4407,13 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RegisterRequest"];
-                "text/json": components["schemas"]["RegisterRequest"];
-                "application/*+json": components["schemas"]["RegisterRequest"];
+                "multipart/form-data": {
+                    File?: components["schemas"]["IFormFile"];
+                    /** Format: uuid */
+                    ProjectId?: string;
+                    /** Format: uuid */
+                    TaskId?: string;
+                };
             };
         };
         responses: {
@@ -3562,13 +4423,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/plain": components["schemas"]["AuthSessionResponse"];
-                    "application/json": components["schemas"]["AuthSessionResponse"];
-                    "text/json": components["schemas"]["AuthSessionResponse"];
+                    "text/plain": components["schemas"]["AttachmentResponse"];
+                    "application/json": components["schemas"]["AttachmentResponse"];
+                    "text/json": components["schemas"]["AttachmentResponse"];
                 };
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3589,8 +4461,30 @@ export interface operations {
                     "text/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Conflict */
-            409: {
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3602,144 +4496,28 @@ export interface operations {
             };
         };
     };
-    refreshSession: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RefreshRequest"];
-                "text/json": components["schemas"]["RefreshRequest"];
-                "application/*+json": components["schemas"]["RefreshRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["AuthSessionResponse"];
-                    "application/json": components["schemas"]["AuthSessionResponse"];
-                    "text/json": components["schemas"]["AuthSessionResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    logoutSession: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": (null) | components["schemas"]["LogoutRequest"];
-                "text/json": (null) | components["schemas"]["LogoutRequest"];
-                "application/*+json": (null) | components["schemas"]["LogoutRequest"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    logoutAllSessions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    listAuthSessions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ActiveSessionDto"][];
-                    "application/json": components["schemas"]["ActiveSessionDto"][];
-                    "text/json": components["schemas"]["ActiveSessionDto"][];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    revokeAuthSession: {
+    downloadAttachment: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                familyId: string;
+                id: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
-            204: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Not Modified */
+            304: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3756,161 +4534,6 @@ export interface operations {
                     "text/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    updatePassword: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdatePasswordRequest"];
-                "text/json": components["schemas"]["UpdatePasswordRequest"];
-                "application/*+json": components["schemas"]["UpdatePasswordRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["UpdatePasswordResponse"];
-                    "application/json": components["schemas"]["UpdatePasswordResponse"];
-                    "text/json": components["schemas"]["UpdatePasswordResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    validateJql: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ValidateJqlRequest"];
-                "text/json": components["schemas"]["ValidateJqlRequest"];
-                "application/*+json": components["schemas"]["ValidateJqlRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["JqlValidationResponse"];
-                    "application/json": components["schemas"]["JqlValidationResponse"];
-                    "text/json": components["schemas"]["JqlValidationResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["JqlValidationErrorResponse"];
-                    "application/json": components["schemas"]["JqlValidationErrorResponse"];
-                    "text/json": components["schemas"]["JqlValidationErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    listViews: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["SavedViewResponse"][];
-                    "application/json": components["schemas"]["SavedViewResponse"][];
-                    "text/json": components["schemas"]["SavedViewResponse"][];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
             /** @description Forbidden */
             403: {
                 headers: {
@@ -3933,69 +4556,8 @@ export interface operations {
                     "text/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-        };
-    };
-    createView: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpsertViewRequest"];
-                "text/json": components["schemas"]["UpsertViewRequest"];
-                "application/*+json": components["schemas"]["UpsertViewRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["SavedViewResponse"];
-                    "application/json": components["schemas"]["SavedViewResponse"];
-                    "text/json": components["schemas"]["SavedViewResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["SavedViewJqlErrorResponse"];
-                    "application/json": components["schemas"]["SavedViewJqlErrorResponse"];
-                    "text/json": components["schemas"]["SavedViewJqlErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4007,7 +4569,7 @@ export interface operations {
             };
         };
     };
-    deleteView: {
+    deleteAttachment: {
         parameters: {
             query?: never;
             header?: never;
@@ -4036,6 +4598,17 @@ export interface operations {
                     "text/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -4049,9 +4622,59 @@ export interface operations {
             };
         };
     };
-    listWorkspaces: {
+    handleMcpJsonRpc: {
         parameters: {
             query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonRpcRequest"];
+                "text/json": components["schemas"]["JsonRpcRequest"];
+                "application/*+json": components["schemas"]["JsonRpcRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["McpJsonRpcResponse"];
+                    "application/json": components["schemas"]["McpJsonRpcResponse"];
+                    "text/json": components["schemas"]["McpJsonRpcResponse"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    getStarMapConstellation: {
+        parameters: {
+            query?: {
+                projectId?: string;
+                cycleId?: string;
+                rootTask?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4064,48 +4687,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/plain": components["schemas"]["WorkspaceResponse"][];
-                    "application/json": components["schemas"]["WorkspaceResponse"][];
-                    "text/json": components["schemas"]["WorkspaceResponse"][];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    createWorkspace: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateWorkspaceRequest"];
-                "text/json": components["schemas"]["CreateWorkspaceRequest"];
-                "application/*+json": components["schemas"]["CreateWorkspaceRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["WorkspaceResponse"];
-                    "application/json": components["schemas"]["WorkspaceResponse"];
-                    "text/json": components["schemas"]["WorkspaceResponse"];
+                    "text/plain": components["schemas"]["StarMapConstellationResponse"];
+                    "application/json": components["schemas"]["StarMapConstellationResponse"];
+                    "text/json": components["schemas"]["StarMapConstellationResponse"];
                 };
             };
             /** @description Bad Request */
@@ -4117,52 +4701,6 @@ export interface operations {
                     "text/plain": components["schemas"]["ApiErrorResponse"];
                     "application/json": components["schemas"]["ApiErrorResponse"];
                     "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    getWorkspace: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                idOrSlug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["WorkspaceResponse"];
-                    "application/json": components["schemas"]["WorkspaceResponse"];
-                    "text/json": components["schemas"]["WorkspaceResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -4200,12 +4738,89 @@ export interface operations {
             };
         };
     };
-    deleteWorkspace: {
+    addTaskLink: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                idOrSlug: string;
+                idOrKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLinkRequest"];
+                "text/json": components["schemas"]["CreateLinkRequest"];
+                "application/*+json": components["schemas"]["CreateLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["TaskLinkResponse"];
+                    "application/json": components["schemas"]["TaskLinkResponse"];
+                    "text/json": components["schemas"]["TaskLinkResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    removeTaskLink: {
+        parameters: {
+            query?: {
+                targetIdOrKey?: string;
+                linkType?: components["schemas"]["TaskLinkType"];
+            };
+            header?: never;
+            path: {
+                idOrKey: string;
             };
             cookie?: never;
         };
@@ -4217,299 +4832,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    updateWorkspace: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                idOrSlug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateWorkspaceRequest"];
-                "text/json": components["schemas"]["UpdateWorkspaceRequest"];
-                "application/*+json": components["schemas"]["UpdateWorkspaceRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["WorkspaceResponse"];
-                    "application/json": components["schemas"]["WorkspaceResponse"];
-                    "text/json": components["schemas"]["WorkspaceResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    listWorkspaceMembers: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                idOrSlug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["WorkspaceMemberResponse"][];
-                    "application/json": components["schemas"]["WorkspaceMemberResponse"][];
-                    "text/json": components["schemas"]["WorkspaceMemberResponse"][];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    upsertWorkspaceMember: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                idOrSlug: string;
-                principalId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpsertWorkspaceMemberRequest"];
-                "text/json": components["schemas"]["UpsertWorkspaceMemberRequest"];
-                "application/*+json": components["schemas"]["UpsertWorkspaceMemberRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["WorkspaceMemberResponse"];
-                    "application/json": components["schemas"]["WorkspaceMemberResponse"];
-                    "text/json": components["schemas"]["WorkspaceMemberResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    removeWorkspaceMember: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                idOrSlug: string;
-                principalId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
             };
             /** @description Unauthorized */
             401: {
@@ -4968,7 +5290,7 @@ export interface operations {
             };
         };
     };
-    listCycles: {
+    listWorkflows: {
         parameters: {
             query?: never;
             header?: never;
@@ -4983,9 +5305,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/plain": components["schemas"]["CycleResponse"][];
-                    "application/json": components["schemas"]["CycleResponse"][];
-                    "text/json": components["schemas"]["CycleResponse"][];
+                    "text/plain": components["schemas"]["WorkflowResponse"][];
+                    "application/json": components["schemas"]["WorkflowResponse"][];
+                    "text/json": components["schemas"]["WorkflowResponse"][];
                 };
             };
             /** @description Unauthorized */
@@ -5023,7 +5345,7 @@ export interface operations {
             };
         };
     };
-    createCycle: {
+    validateJql: {
         parameters: {
             query?: never;
             header?: never;
@@ -5032,9 +5354,114 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateCycleRequest"];
-                "text/json": components["schemas"]["CreateCycleRequest"];
-                "application/*+json": components["schemas"]["CreateCycleRequest"];
+                "application/json": components["schemas"]["ValidateJqlRequest"];
+                "text/json": components["schemas"]["ValidateJqlRequest"];
+                "application/*+json": components["schemas"]["ValidateJqlRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["JqlValidationResponse"];
+                    "application/json": components["schemas"]["JqlValidationResponse"];
+                    "text/json": components["schemas"]["JqlValidationResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["JqlValidationErrorResponse"];
+                    "application/json": components["schemas"]["JqlValidationErrorResponse"];
+                    "text/json": components["schemas"]["JqlValidationErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listViews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["SavedViewResponse"][];
+                    "application/json": components["schemas"]["SavedViewResponse"][];
+                    "text/json": components["schemas"]["SavedViewResponse"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    createView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertViewRequest"];
+                "text/json": components["schemas"]["UpsertViewRequest"];
+                "application/*+json": components["schemas"]["UpsertViewRequest"];
             };
         };
         responses: {
@@ -5044,9 +5471,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/plain": components["schemas"]["CycleResponse"];
-                    "application/json": components["schemas"]["CycleResponse"];
-                    "text/json": components["schemas"]["CycleResponse"];
+                    "text/plain": components["schemas"]["SavedViewResponse"];
+                    "application/json": components["schemas"]["SavedViewResponse"];
+                    "text/json": components["schemas"]["SavedViewResponse"];
                 };
             };
             /** @description Bad Request */
@@ -5055,9 +5482,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
+                    "text/plain": components["schemas"]["SavedViewJqlErrorResponse"];
+                    "application/json": components["schemas"]["SavedViewJqlErrorResponse"];
+                    "text/json": components["schemas"]["SavedViewJqlErrorResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -5095,531 +5522,7 @@ export interface operations {
             };
         };
     };
-    addTaskToCycle: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cycleId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AddTaskToCycleRequest"];
-                "text/json": components["schemas"]["AddTaskToCycleRequest"];
-                "application/*+json": components["schemas"]["AddTaskToCycleRequest"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    removeTaskFromCycle: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cycleId: string;
-                idOrKey: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    getAdminSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["AdminSettingsResponse"];
-                    "application/json": components["schemas"]["AdminSettingsResponse"];
-                    "text/json": components["schemas"]["AdminSettingsResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    updateAdminSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateSettingsRequest"];
-                "text/json": components["schemas"]["UpdateSettingsRequest"];
-                "application/*+json": components["schemas"]["UpdateSettingsRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["AdminSettingsResponse"];
-                    "application/json": components["schemas"]["AdminSettingsResponse"];
-                    "text/json": components["schemas"]["AdminSettingsResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    listAdminUsers: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["AdminUserListItemResponse"][];
-                    "application/json": components["schemas"]["AdminUserListItemResponse"][];
-                    "text/json": components["schemas"]["AdminUserListItemResponse"][];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    createAdminUser: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AdminCreateUserRequest"];
-                "text/json": components["schemas"]["AdminCreateUserRequest"];
-                "application/*+json": components["schemas"]["AdminCreateUserRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["AdminCreatedUserResponse"];
-                    "application/json": components["schemas"]["AdminCreatedUserResponse"];
-                    "text/json": components["schemas"]["AdminCreatedUserResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    updateAdminUser: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                principalId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AdminUpdateUserRequest"];
-                "text/json": components["schemas"]["AdminUpdateUserRequest"];
-                "application/*+json": components["schemas"]["AdminUpdateUserRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["AdminUpdatedUserResponse"];
-                    "application/json": components["schemas"]["AdminUpdatedUserResponse"];
-                    "text/json": components["schemas"]["AdminUpdatedUserResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    listAdminInvites: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["AdminInviteItemResponse"][];
-                    "application/json": components["schemas"]["AdminInviteItemResponse"][];
-                    "text/json": components["schemas"]["AdminInviteItemResponse"][];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    createAdminInvite: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateInviteRequest"];
-                "text/json": components["schemas"]["CreateInviteRequest"];
-                "application/*+json": components["schemas"]["CreateInviteRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["AdminCreatedInviteResponse"];
-                    "application/json": components["schemas"]["AdminCreatedInviteResponse"];
-                    "text/json": components["schemas"]["AdminCreatedInviteResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    revokeAdminInvite: {
+    deleteView: {
         parameters: {
             query?: never;
             header?: never;
@@ -5648,17 +5551,6 @@ export interface operations {
                     "text/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -5672,98 +5564,11 @@ export interface operations {
             };
         };
     };
-    handleMcpJsonRpc: {
+    getAuthConfig: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["JsonRpcRequest"];
-                "text/json": components["schemas"]["JsonRpcRequest"];
-                "application/*+json": components["schemas"]["JsonRpcRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["McpJsonRpcResponse"];
-                    "application/json": components["schemas"]["McpJsonRpcResponse"];
-                    "text/json": components["schemas"]["McpJsonRpcResponse"];
-                };
-            };
-            /** @description Accepted */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    createCliAuthRequest: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateCliAuthRequestDto"];
-                "text/json": components["schemas"]["CreateCliAuthRequestDto"];
-                "application/*+json": components["schemas"]["CreateCliAuthRequestDto"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["CliAuthRequestCreatedDto"];
-                    "application/json": components["schemas"]["CliAuthRequestCreatedDto"];
-                    "text/json": components["schemas"]["CliAuthRequestCreatedDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    getCliAuthRequest: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                requestId: string;
-            };
             cookie?: never;
         };
         requestBody?: never;
@@ -5774,179 +5579,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/plain": components["schemas"]["CliAuthRequestInfoDto"];
-                    "application/json": components["schemas"]["CliAuthRequestInfoDto"];
-                    "text/json": components["schemas"]["CliAuthRequestInfoDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Gone */
-            410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
+                    "text/plain": components["schemas"]["AuthConfigResponse"];
+                    "application/json": components["schemas"]["AuthConfigResponse"];
+                    "text/json": components["schemas"]["AuthConfigResponse"];
                 };
             };
         };
     };
-    approveCliAuthRequest: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                requestId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["CliAuthApproveResponseDto"];
-                    "application/json": components["schemas"]["CliAuthApproveResponseDto"];
-                    "text/json": components["schemas"]["CliAuthApproveResponseDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Gone */
-            410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    denyCliAuthRequest: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                requestId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    exchangeCliAuthCode: {
+    loginSession: {
         parameters: {
             query?: never;
             header?: never;
@@ -5955,9 +5595,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CliTokenExchangeRequestDto"];
-                "text/json": components["schemas"]["CliTokenExchangeRequestDto"];
-                "application/*+json": components["schemas"]["CliTokenExchangeRequestDto"];
+                "application/json": components["schemas"]["LoginRequest"];
+                "text/json": components["schemas"]["LoginRequest"];
+                "application/*+json": components["schemas"]["LoginRequest"];
             };
         };
         responses: {
@@ -6007,76 +5647,7 @@ export interface operations {
             };
         };
     };
-    listAttachments: {
-        parameters: {
-            query?: {
-                taskId?: string;
-                projectId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["AttachmentResponse"][];
-                    "application/json": components["schemas"]["AttachmentResponse"][];
-                    "text/json": components["schemas"]["AttachmentResponse"][];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    uploadAttachment: {
+    completeInstanceSetup: {
         parameters: {
             query?: never;
             header?: never;
@@ -6085,13 +5656,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": {
-                    File?: components["schemas"]["IFormFile"];
-                    /** Format: uuid */
-                    ProjectId?: string;
-                    /** Format: uuid */
-                    TaskId?: string;
-                };
+                "application/json": components["schemas"]["CompleteSetupRequest"];
+                "text/json": components["schemas"]["CompleteSetupRequest"];
+                "application/*+json": components["schemas"]["CompleteSetupRequest"];
             };
         };
         responses: {
@@ -6101,24 +5668,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/plain": components["schemas"]["AttachmentResponse"];
-                    "application/json": components["schemas"]["AttachmentResponse"];
-                    "text/json": components["schemas"]["AttachmentResponse"];
+                    "text/plain": components["schemas"]["AuthSessionResponse"];
+                    "application/json": components["schemas"]["AuthSessionResponse"];
+                    "text/json": components["schemas"]["AuthSessionResponse"];
                 };
             };
             /** @description Bad Request */
             400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6139,30 +5695,8 @@ export interface operations {
                     "text/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Payload Too Large */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": components["schemas"]["ApiErrorResponse"];
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                    "text/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6174,16 +5708,81 @@ export interface operations {
             };
         };
     };
-    downloadAttachment: {
+    registerAccount: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterRequest"];
+                "text/json": components["schemas"]["RegisterRequest"];
+                "application/*+json": components["schemas"]["RegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["AuthSessionResponse"];
+                    "application/json": components["schemas"]["AuthSessionResponse"];
+                    "text/json": components["schemas"]["AuthSessionResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    refreshSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshRequest"];
+                "text/json": components["schemas"]["RefreshRequest"];
+                "application/*+json": components["schemas"]["RefreshRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -6191,11 +5790,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/octet-stream": string;
+                    "text/plain": components["schemas"]["AuthSessionResponse"];
+                    "application/json": components["schemas"]["AuthSessionResponse"];
+                    "text/json": components["schemas"]["AuthSessionResponse"];
                 };
             };
-            /** @description Not Modified */
-            304: {
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    logoutSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": (null) | components["schemas"]["LogoutRequest"];
+                "text/json": (null) | components["schemas"]["LogoutRequest"];
+                "application/*+json": (null) | components["schemas"]["LogoutRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    logoutAllSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6212,6 +5859,175 @@ export interface operations {
                     "text/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
+        };
+    };
+    listAuthSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ActiveSessionDto"][];
+                    "application/json": components["schemas"]["ActiveSessionDto"][];
+                    "text/json": components["schemas"]["ActiveSessionDto"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    revokeAuthSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                familyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    updatePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePasswordRequest"];
+                "text/json": components["schemas"]["UpdatePasswordRequest"];
+                "application/*+json": components["schemas"]["UpdatePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["UpdatePasswordResponse"];
+                    "application/json": components["schemas"]["UpdatePasswordResponse"];
+                    "text/json": components["schemas"]["UpdatePasswordResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listProjects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProjectResponse"][];
+                    "application/json": components["schemas"]["ProjectResponse"][];
+                    "text/json": components["schemas"]["ProjectResponse"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
             /** @description Forbidden */
             403: {
                 headers: {
@@ -6234,8 +6050,80 @@ export interface operations {
                     "text/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Service Unavailable */
-            503: {
+        };
+    };
+    createProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProjectRequest"];
+                "text/json": components["schemas"]["CreateProjectRequest"];
+                "application/*+json": components["schemas"]["CreateProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProjectResponse"];
+                    "application/json": components["schemas"]["ProjectResponse"];
+                    "text/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6247,12 +6135,218 @@ export interface operations {
             };
         };
     };
-    deleteAttachment: {
+    updateProject: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProjectRequest"];
+                "text/json": components["schemas"]["UpdateProjectRequest"];
+                "application/*+json": components["schemas"]["UpdateProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProjectResponse"];
+                    "application/json": components["schemas"]["ProjectResponse"];
+                    "text/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listProjectAcl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProjectAclItemResponse"][];
+                    "application/json": components["schemas"]["ProjectAclItemResponse"][];
+                    "text/json": components["schemas"]["ProjectAclItemResponse"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    upsertProjectAcl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertAclRequest"];
+                "text/json": components["schemas"]["UpsertAclRequest"];
+                "application/*+json": components["schemas"]["UpsertAclRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ProjectAclUpsertResponse"];
+                    "application/json": components["schemas"]["ProjectAclUpsertResponse"];
+                    "text/json": components["schemas"]["ProjectAclUpsertResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiErrorResponse"];
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                    "text/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteProjectAcl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                principalId: string;
             };
             cookie?: never;
         };

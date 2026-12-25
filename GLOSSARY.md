@@ -75,3 +75,8 @@ _Avoid_: 不要在客户端手写与后端平行的 DTO 定义，也不要让契
 
 CLI 本地保存的命名实例配置单元，用于隔离不同 NoaAtlas 实例的服务端地址、认证方式、默认项目与动态补全缓存。
 _Avoid_: 不要将不同实例的令牌、会话或补全缓存混存在全局命名空间。
+
+## OOBE
+
+实例在数据库尚无任何人类 **Local User** 时触发的一次性开箱引导（Out-of-Box Experience）流程，通过 `/setup` 与 `POST /api/auth/setup` 原子创建首个本地应急超管、初始默认 **Workspace** 与注册策略（可选受 `Auth:SetupToken` 保护），与无人值守声明式 `Auth:BootstrapAdmin` 模式互补。
+_Avoid_: 不要让 OOBE 自动提权外部 OIDC 登录用户，也不要在已存在人类用户时重新放行初始化接口。

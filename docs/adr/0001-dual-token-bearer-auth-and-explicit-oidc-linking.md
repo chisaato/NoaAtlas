@@ -45,6 +45,7 @@ NoaAtlas 面向**经典前后端分离部署**（前端与后端位于不同域�
 7. **实例级超管权限边界与引导**（Q7）：
    - 在 **Local User** 上引入独立 `IsInstanceAdmin` 标识，与项目级 `AclRole` 完全解耦。
    - 数据库尚无任何超管时，仅通过显式启动配置 `Auth:BootstrapAdmin` 幂等引导首个超管（兼容存量用户），**严禁**自动提权首个 OIDC 登录用户。
+   - 后续补充（2026-12-25）：未启用 `Auth:BootstrapAdmin` 且数据库尚无任何人类用户时，允许经由 Web OOBE（`/setup` / `POST /api/auth/setup`，支持可选 `Auth:SetupToken` 保护与 `instance_settings` 行锁防并发抢注）强制创建首个本地账号密码型应急超管及初始默认工作空间，并在未初始化期间拦截 `register` 与 `oidc/create-user` 旁路建号。
    - 禁止撤销或禁用最后一个活跃超管，防止实例管理锁死。
 8. **OIDC 状态持久化**：
    - OIDC 授权流程的 `state`、PKCE（`S256`）`code_verifier` 与 `nonce` 统一持久化在 PostgreSQL，不依赖易在跨域或代理下丢失损坏的关联 Cookie。

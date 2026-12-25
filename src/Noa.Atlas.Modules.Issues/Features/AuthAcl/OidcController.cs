@@ -544,6 +544,13 @@ public sealed class OidcController(
             return BadRequest(new ApiErrorResponse("invalid_request", "绑定票据和用户名不能为空。"));
         }
 
+        if (!await db.Users.AsNoTracking().AnyAsync(u => u.Kind == Noa.Atlas.Abstractions.Domain.PrincipalKind.Human, ct))
+        {
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new ApiErrorResponse("setup_required", "实例尚未完成初始化，请先通过开箱引导创建首个管理员账号。"));
+        }
+
         var now = timeProvider.GetUtcNow();
         var ticketHash = RefreshTokenService.HashOpaqueToken(req.Ticket);
 

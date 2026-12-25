@@ -1,3 +1,7 @@
+using System.Data;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -14,7 +18,7 @@ namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 
 [ApiController]
 [Route("api/auth")]
-public sealed class AuthSessionController(
+public sealed partial class AuthSessionController(
     IssuesDbContext db,
     PasswordService passwordService,
     JwtTokenService jwtTokenService,
@@ -28,6 +32,16 @@ public sealed class AuthSessionController(
 {
     public sealed record LoginRequest(string Login, string Password);
     public sealed record RegisterRequest(string Username, string? DisplayName, string? Email, string Password);
+    public sealed record CompleteSetupRequest(
+        string Username,
+        string? DisplayName,
+        string? Email,
+        string Password,
+        string? WorkspaceName,
+        string? WorkspaceSlug,
+        bool AllowLocalRegistration = false,
+        bool AllowOidcCreateUser = false,
+        string? SetupToken = null);
     public sealed record RefreshRequest(string RefreshToken);
     public sealed record LogoutRequest(string? RefreshToken);
     public sealed record UpdatePasswordRequest(string? CurrentPassword, string NewPassword);
@@ -56,7 +70,9 @@ public sealed class AuthSessionController(
         bool AllowLocalRegistration,
         bool AllowOidcCreateUser,
         bool DevMockEnabled,
-        IReadOnlyList<OidcProviderSummaryDto> OidcProviders);
+        IReadOnlyList<OidcProviderSummaryDto> OidcProviders,
+        bool NeedsSetup = false,
+        bool SetupTokenRequired = false);
 
     public sealed record UpdatePasswordResponse(bool HasPassword);
 
@@ -68,6 +84,8 @@ public sealed class AuthSessionController(
     {
         var settings = await settingsService.GetSnapshotAsync(ct);
         var opts = authOptions.Value;
+        var needsSetup = !await db.Users.AsNoTracking().AnyAsync(u => u.Kind == PrincipalKind.Human, ct);
+        var setupTokenRequired = needsSetup && !string.IsNullOrWhiteSpace(opts.SetupToken);
 
         var providers = opts.Oidc.Providers
             .Where(p => p.Enabled && !string.IsNullOrWhiteSpace(p.Key) && !string.IsNullOrWhiteSpace(p.Authority))
@@ -80,7 +98,9 @@ public sealed class AuthSessionController(
             settings.AllowLocalRegistration,
             settings.AllowOidcCreateUser,
             environment.IsDevelopment() && opts.DevMock.Enabled,
-            providers));
+            providers,
+            needsSetup,
+            setupTokenRequired));
     }
 
     [AllowAnonymous]
@@ -122,6 +142,197 @@ public sealed class AuthSessionController(
     }
 
     [AllowAnonymous]
+    [HttpPost("setup")]
+    [EndpointName("completeInstanceSetup")]
+    [ProducesResponseType<AuthSessionResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AuthSessionResponse>> CompleteSetup(
+        [FromBody] CompleteSetupRequest req,
+        CancellationToken ct)
+    {
+        if (await db.Users.AsNoTracking().AnyAsync(u => u.Kind == PrincipalKind.Human, ct))
+        {
+            return Conflict(new ApiErrorResponse("already_initialized", "实例已完成初始化，无法重复执行开箱引导。"));
+        }
+
+        var expectedToken = authOptions.Value.SetupToken?.Trim();
+        if (!string.IsNullOrWhiteSpace(expectedToken))
+        {
+            var providedToken = (req.SetupToken ?? string.Empty).Trim();
+            var expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes(expectedToken));
+            var providedHash = SHA256.HashData(Encoding.UTF8.GetBytes(providedToken));
+            if (!CryptographicOperations.FixedTimeEquals(providedHash, expectedHash))
+            {
+                return StatusCode(
+                    StatusCodes.Status403Forbidden,
+                    new ApiErrorResponse("invalid_setup_token", "初始化口令不正确。"));
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(req.Username))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_username", "用户名不能为空。"));
+        }
+
+        var username = UserProvisioningService.NormalizeUsername(req.Username);
+        if (username.Length is < 1 or > 64 || username.Any(char.IsWhiteSpace))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_username", "用户名长度须为 1–64 且不能包含空白字符。"));
+        }
+
+        var email = UserProvisioningService.NormalizeEmail(req.Email);
+        if (email is not null && (email.Length > 254 || !email.Contains('@')))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_email", "邮箱格式不正确。"));
+        }
+
+        var pwdError = passwordService.ValidateNewPassword(req.Password);
+        if (pwdError is not null)
+        {
+            return BadRequest(new ApiErrorResponse("weak_password", pwdError));
+        }
+
+        var workspaceName = string.IsNullOrWhiteSpace(req.WorkspaceName)
+            ? "Default Workspace"
+            : req.WorkspaceName.Trim();
+        if (workspaceName.Length > 120)
+        {
+            return BadRequest(new ApiErrorResponse("invalid_workspace_name", "工作空间名称长度不能超过 120。"));
+        }
+
+        string workspaceSlug;
+        if (!string.IsNullOrWhiteSpace(req.WorkspaceSlug))
+        {
+            workspaceSlug = req.WorkspaceSlug.Trim().ToLowerInvariant();
+            if (workspaceSlug.Length > 64 || !WorkspaceSlugRegex().IsMatch(workspaceSlug))
+            {
+                return BadRequest(new ApiErrorResponse("invalid_workspace_slug", "工作空间 Slug 仅支持小写字母、数字和连字符，且长度不超过 64。"));
+            }
+        }
+        else
+        {
+            workspaceSlug = DeriveWorkspaceSlug(workspaceName);
+        }
+
+        var displayName = string.IsNullOrWhiteSpace(req.DisplayName) ? username : req.DisplayName.Trim();
+
+        await settingsService.EnsureSettingsRowAsync(ct);
+
+        Principal principal;
+        UserProfile profile;
+        var now = timeProvider.GetUtcNow();
+
+        await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct))
+        {
+            // 通过单例配置行排他锁串行化并发初始化，防止首个管理员被抢注
+            var settingsRow = await db.InstanceSettings
+                .FromSqlInterpolated($"SELECT * FROM issues.instance_settings WHERE id = 1 FOR UPDATE")
+                .FirstAsync(ct);
+
+            if (await db.Users.AnyAsync(u => u.Kind == PrincipalKind.Human, ct))
+            {
+                return Conflict(new ApiErrorResponse("already_initialized", "实例已完成初始化，无法重复执行开箱引导。"));
+            }
+
+            if (await db.Users.AnyAsync(u => u.Username == username, ct))
+            {
+                return Conflict(new ApiErrorResponse("username_taken", $"用户名 '{username}' 已被使用。"));
+            }
+
+            if (email is not null && await db.Users.AnyAsync(u => u.Email == email, ct))
+            {
+                return Conflict(new ApiErrorResponse("email_taken", $"邮箱 '{email}' 已被使用。"));
+            }
+
+            profile = new UserProfile
+            {
+                Username = username,
+                Email = email,
+                Kind = PrincipalKind.Human,
+                IsInstanceAdmin = true,
+                IsDisabled = false,
+                UpdatedAt = now
+            };
+            profile.PasswordHash = passwordService.Hash(profile, req.Password);
+
+            principal = new Principal
+            {
+                Id = Guid.CreateVersion7(),
+                Type = PrincipalType.User,
+                DisplayName = displayName,
+                CreatedAt = now,
+                UserProfile = profile
+            };
+            profile.PrincipalId = principal.Id;
+            db.Principals.Add(principal);
+
+            var workspace = await db.Workspaces.FirstOrDefaultAsync(w => w.IsDefault, ct);
+            if (workspace is null)
+            {
+                if (await db.Workspaces.AnyAsync(w => w.Slug == workspaceSlug, ct))
+                {
+                    return Conflict(new ApiErrorResponse("workspace_slug_conflict", $"工作空间 Slug '{workspaceSlug}' 已被占用。"));
+                }
+
+                workspace = new Workspace
+                {
+                    Id = Guid.CreateVersion7(),
+                    Slug = workspaceSlug,
+                    Name = workspaceName,
+                    Description = "默认工作空间",
+                    IsDefault = true,
+                    OwnerPrincipalId = principal.Id,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                };
+                db.Workspaces.Add(workspace);
+            }
+            else
+            {
+                if (!string.Equals(workspace.Slug, workspaceSlug, StringComparison.Ordinal) &&
+                    await db.Workspaces.AnyAsync(w => w.Id != workspace.Id && w.Slug == workspaceSlug, ct))
+                {
+                    return Conflict(new ApiErrorResponse("workspace_slug_conflict", $"工作空间 Slug '{workspaceSlug}' 已被占用。"));
+                }
+
+                workspace.Name = workspaceName;
+                workspace.Slug = workspaceSlug;
+                workspace.OwnerPrincipalId = principal.Id;
+                workspace.IsDefault = true;
+                workspace.UpdatedAt = now;
+            }
+
+            var hasMembership = await db.WorkspaceMembers
+                .AnyAsync(m => m.WorkspaceId == workspace.Id && m.PrincipalId == principal.Id, ct);
+            if (!hasMembership)
+            {
+                db.WorkspaceMembers.Add(new WorkspaceMember
+                {
+                    WorkspaceId = workspace.Id,
+                    PrincipalId = principal.Id,
+                    Role = WorkspaceRole.Owner,
+                    JoinedAt = now
+                });
+            }
+
+            await userProvisioningService.EnsureDefaultScratchpadAsync(principal.Id, workspace.Id, now, ct);
+
+            settingsRow.AllowLocalRegistration = req.AllowLocalRegistration;
+            settingsRow.AllowOidcCreateUser = req.AllowOidcCreateUser;
+            settingsRow.UpdatedAt = now;
+            settingsRow.UpdatedByPrincipalId = principal.Id;
+
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+
+        var session = await BuildSessionResponseAsync(principal, profile, ct);
+        return StatusCode(StatusCodes.Status201Created, session);
+    }
+
+    [AllowAnonymous]
     [HttpPost("register")]
     [EndpointName("registerAccount")]
     [ProducesResponseType<AuthSessionResponse>(StatusCodes.Status201Created)]
@@ -130,6 +341,13 @@ public sealed class AuthSessionController(
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<AuthSessionResponse>> Register([FromBody] RegisterRequest req, CancellationToken ct)
     {
+        if (!await db.Users.AsNoTracking().AnyAsync(u => u.Kind == PrincipalKind.Human, ct))
+        {
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new ApiErrorResponse("setup_required", "实例尚未完成初始化，请先通过开箱引导创建首个管理员账号。"));
+        }
+
         var settings = await settingsService.GetSnapshotAsync(ct);
         if (!settings.AllowLocalRegistration)
         {
@@ -329,4 +547,21 @@ public sealed class AuthSessionController(
         profile.Kind,
         profile.IsInstanceAdmin,
         !string.IsNullOrWhiteSpace(profile.PasswordHash));
+
+    private static string DeriveWorkspaceSlug(string name)
+    {
+        var lowered = name.Trim().ToLowerInvariant();
+        var cleaned = NonSlugCharsRegex().Replace(lowered, "-").Trim('-');
+        if (string.IsNullOrWhiteSpace(cleaned))
+        {
+            return "default";
+        }
+        return cleaned.Length > 64 ? cleaned[..64].TrimEnd('-') : cleaned;
+    }
+
+    [GeneratedRegex("^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")]
+    private static partial Regex WorkspaceSlugRegex();
+
+    [GeneratedRegex("[^a-z0-9]+")]
+    private static partial Regex NonSlugCharsRegex();
 }

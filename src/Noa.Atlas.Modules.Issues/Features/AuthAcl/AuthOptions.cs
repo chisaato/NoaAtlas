@@ -22,6 +22,7 @@ public sealed class AuthOptions
     public string? PublicApiBaseUrl { get; set; }
     public string FrontendBaseUrl { get; set; } = "http://localhost:17482";
     public string[] AllowedFrontendOrigins { get; set; } = [];
+    public string? SetupToken { get; set; }
     public DevMockAuthOptions DevMock { get; set; } = new();
     public BootstrapAdminOptions BootstrapAdmin { get; set; } = new();
     public OidcAuthOptions Oidc { get; set; } = new();

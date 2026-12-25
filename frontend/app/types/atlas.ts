@@ -26,6 +26,8 @@ export type AuthSessionResponse = Omit<Schemas['AuthSessionResponse'], 'user'> &
   user: AuthUserInfo
 }
 
+export type CompleteSetupRequest = Schemas['CompleteSetupRequest']
+
 // 后端 OidcProviderSummaryDto 仅返回 key/displayName，此处兼容既有 UI 读取的可选策略字段
 export type OidcProviderPublicInfo = Schemas['OidcProviderSummaryDto'] & {
   allowCreateUser?: boolean

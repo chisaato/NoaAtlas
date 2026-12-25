@@ -37,6 +37,11 @@ async function loadConfig() {
   loadingConfig.value = true
   try {
     authConfig.value = await api.getAuthConfig()
+    if (authConfig.value.needsSetup) {
+      api.authClient.clearSession()
+      await router.replace('/setup')
+      return
+    }
     if (api.authClient.hasStoredRefreshToken()) {
       const status = await api.authClient.ensureFreshSession()
       if (status === 'refreshed') {

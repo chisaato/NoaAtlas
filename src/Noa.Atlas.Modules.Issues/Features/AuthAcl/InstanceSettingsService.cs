@@ -259,6 +259,18 @@ public sealed class BootstrapAdminSeeder(
         var bootstrap = options.Value.BootstrapAdmin;
         if (!bootstrap.Enabled || string.IsNullOrWhiteSpace(bootstrap.Username))
         {
+            var hasHumanUser = await db.Users
+                .AsNoTracking()
+                .AnyAsync(u => u.Kind == PrincipalKind.Human, ct);
+            if (!hasHumanUser)
+            {
+                var tokenHint = !string.IsNullOrWhiteSpace(options.Value.SetupToken)
+                    ? "已启用 Auth:SetupToken 口令保护"
+                    : "未启用 Auth:SetupToken 口令保护";
+                logger.LogInformation("当前实例尚未初始化人类用户，请访问前端 /setup 完成开箱引导（{TokenHint}）。", tokenHint);
+                return;
+            }
+
             var hasActiveAdmin = await db.Users
                 .AsNoTracking()
                 .AnyAsync(u => u.IsInstanceAdmin && !u.IsDisabled, ct);

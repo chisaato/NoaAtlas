@@ -10,6 +10,7 @@ import type {
   AuthSessionResponse,
   CliAuthApproveResponse,
   CliAuthRequestInfo,
+  CompleteSetupRequest,
   CycleItem,
   ExternalIdentityItem,
   InviteCodeItem,
@@ -94,6 +95,22 @@ export function useAtlasApi() {
 
     // --- 认证与会话 ---
     getAuthConfig: () => request<PublicAuthConfig>('/api/auth/config'),
+    completeSetup: async (payload: CompleteSetupRequest) => {
+      const session = await request<AuthSessionResponse>('/api/auth/setup', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      })
+      activeWorkspaceId.value = null
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.removeItem('noa_atlas_workspace_id')
+        } catch {
+          // 忽略受限存储模式异常
+        }
+      }
+      client.applySession(session)
+      return session
+    },
     login: async (payload: { login: string; password: string }) => {
       const session = await request<AuthSessionResponse>('/api/auth/login', {
         method: 'POST',
