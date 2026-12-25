@@ -6,6 +6,7 @@ generate:
   client: true
 output-options:
   include-operation-ids:
+    - getServerMeta
     - getMe
     - listPrincipals
     - createAgent
@@ -25,6 +26,7 @@ output-options:
     - addTaskLink
     - removeTaskLink
     - listLinkTypes
+    - getStarMapConstellation
     - mountTaskProject
     - unmountTaskProject
     - listCycles

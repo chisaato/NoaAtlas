@@ -7,6 +7,7 @@ import (
 )
 
 func TestBareAtlasNonTTYPrintsHelpWithoutStartingTUI(t *testing.T) {
+	t.Setenv("ATLAS_LANG", "en")
 	orig := runTUIProgram
 	defer func() { runTUIProgram = orig }()
 

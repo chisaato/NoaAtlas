@@ -172,7 +172,9 @@ func taskDetailToDoc(ctx context.Context, client *api.AtlasClient, task *api.Tas
 		}
 	}
 
-	if task.ParentTaskId != nil {
+	if task.ParentKey != nil && strings.TrimSpace(*task.ParentKey) != "" {
+		doc.Parent = strings.TrimSpace(*task.ParentKey)
+	} else if task.ParentTaskId != nil {
 		if parent, err := client.GetTask(ctx, task.ParentTaskId.String()); err == nil {
 			doc.Parent = parent.DisplayKey
 		} else {

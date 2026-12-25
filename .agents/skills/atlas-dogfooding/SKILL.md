@@ -48,12 +48,17 @@ atlas query 'category != Closed' -p ATLAS --limit 20 --fields key,title,state,pr
 - 双写分工：
   - **本地 `.scratch/<feature-slug>/`（权威详版）**：完整 Spec、已拍板决策、垂直切片 Ticket 与验收细节，并在 frontmatter 或元信息中记录线上 Key（如 `ATLAS-1` / `ATLAS-2`）。
   - **线上 `atlas`（简明索引版）**：创建精简父任务与子任务，仅包含目标、核心验收要点与对应本地 `.scratch/...` 相对路径，不把长篇 Spec 原文复制进线上描述。
-- `atlas create` 不支持 `--parent`，创建子任务后用 `atlas patch` 建立父子关联：
+- `atlas create` 已原生支持 `--parent`、`--blocks`、`--blocked-by`（也可事后用 `atlas patch <CHILD_KEY> parent=<PARENT_KEY>` 或 `atlas link` 补挂）：
 
 ```bash
-atlas create "<子任务标题>" -p ATLAS --priority Medium --body "<简明目标、验收要点与 .scratch/... 路径>"
-atlas patch <CHILD_KEY> parent=<PARENT_KEY>
+atlas create "<子任务标题>" -p ATLAS --priority Medium \
+  --parent <PARENT_KEY> --blocked-by <PREREQ_KEY> \
+  --body "<简明目标、验收要点与 .scratch/... 路径>"
 ```
+
+- 查看项目或父任务下的完整依赖 DAG，可使用 `atlas graph -p ATLAS` 或 `atlas graph --root <PARENT_KEY>`（支持 `-o table|json|yaml|dot`）。
+- 方向化 JQL 查询依赖时使用 `linkedIssues("<KEY>", "blocked_by")`（前置阻塞项）或 `linkedIssues("<KEY>", "blocks")`（被阻塞的下游项）。
+- 执行涉及新特性的命令前，可用 `atlas compat` 检查当前服务端版本与能力矩阵。
 
 - **完成标准**：本地详版与线上简明版均已就绪，线上子任务已关联到父任务，双方 Key 与路径互相可查。
 

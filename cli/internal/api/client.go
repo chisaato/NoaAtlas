@@ -37,11 +37,12 @@ const WorkspaceHeaderName = "X-Workspace-Id"
 
 // AtlasClient 封装生成的 ClientWithResponses，统一处理 Bearer 认证头、工作区头与错误映射。
 type AtlasClient struct {
-	raw        *ClientWithResponses
-	baseURL    string
-	token      string
-	workspace  string
-	httpClient *http.Client
+	raw            *ClientWithResponses
+	baseURL        string
+	token          string
+	workspace      string
+	acceptLanguage string
+	httpClient     *http.Client
 }
 
 // NewAtlasClient 创建指向指定 NoaAtlas API 基址的类型化客户端。
@@ -63,31 +64,43 @@ func NewAtlasClientWithWorkspace(baseURL, token, workspace string, httpClient *h
 
 	trimmedToken := strings.TrimSpace(token)
 	trimmedWorkspace := strings.TrimSpace(workspace)
-	opts := []ClientOption{WithHTTPClient(effectiveClient)}
-	if trimmedToken != "" || trimmedWorkspace != "" {
-		opts = append(opts, WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
+	client := &AtlasClient{
+		baseURL:    trimmedURL,
+		token:      trimmedToken,
+		workspace:  trimmedWorkspace,
+		httpClient: effectiveClient,
+	}
+
+	opts := []ClientOption{
+		WithHTTPClient(effectiveClient),
+		WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
 			if trimmedToken != "" {
 				req.Header.Set("Authorization", "Bearer "+trimmedToken)
 			}
 			if trimmedWorkspace != "" {
 				req.Header.Set(WorkspaceHeaderName, trimmedWorkspace)
 			}
+			if client.acceptLanguage != "" {
+				req.Header.Set("Accept-Language", client.acceptLanguage)
+			}
 			return nil
-		}))
+		}),
 	}
 
 	raw, err := NewClientWithResponses(trimmedURL, opts...)
 	if err != nil {
 		return nil, err
 	}
+	client.raw = raw
+	return client, nil
+}
 
-	return &AtlasClient{
-		raw:        raw,
-		baseURL:    trimmedURL,
-		token:      trimmedToken,
-		workspace:  trimmedWorkspace,
-		httpClient: effectiveClient,
-	}, nil
+// SetAcceptLanguage 设置发往后端的 Accept-Language 请求头。
+func (c *AtlasClient) SetAcceptLanguage(lang string) {
+	if c == nil {
+		return
+	}
+	c.acceptLanguage = strings.TrimSpace(lang)
 }
 
 // BaseURL 返回客户端绑定的规范化 API 基址。
@@ -113,6 +126,21 @@ func (c *AtlasClient) Workspace() string {
 // Raw 返回底层 oapi-codegen 生成的 ClientWithResponses 供高级或后续命令复用。
 func (c *AtlasClient) Raw() *ClientWithResponses {
 	return c.raw
+}
+
+// GetMeta 获取服务端版本、API 版本与能力清单（匿名端点）。
+func (c *AtlasClient) GetMeta(ctx context.Context) (*ServerMetaResponse, error) {
+	resp, err := c.raw.GetServerMetaWithResponse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode() < 200 || resp.StatusCode() >= 300 {
+		return nil, parseAPIError(resp.StatusCode(), resp.Body)
+	}
+	if resp.JSON200 == nil {
+		return nil, fmt.Errorf("服务端返回空的 /api/meta 响应")
+	}
+	return resp.JSON200, nil
 }
 
 // GetMe 获取当前认证主体信息。
@@ -583,6 +611,21 @@ func (c *AtlasClient) ListLinkTypes(ctx context.Context, includeDisabled bool) (
 		return []TaskLinkTypeResponse{}, nil
 	}
 	return *resp.JSON200, nil
+}
+
+// GetStarMap 获取星图（任务依赖 DAG）节点与边集合。
+func (c *AtlasClient) GetStarMap(ctx context.Context, params *GetStarMapConstellationParams) (*StarMapConstellationResponse, error) {
+	resp, err := c.raw.GetStarMapConstellationWithResponse(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode() < 200 || resp.StatusCode() >= 300 {
+		return nil, parseAPIError(resp.StatusCode(), resp.Body)
+	}
+	if resp.JSON200 == nil {
+		return &StarMapConstellationResponse{}, nil
+	}
+	return resp.JSON200, nil
 }
 
 // AddTaskLinkPayload 封装创建任务关联的请求体，避免可空枚举 union 零值污染 JSON。

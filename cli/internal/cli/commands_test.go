@@ -20,6 +20,7 @@ import (
 
 	"noa-atlas/cli/internal/api"
 	"noa-atlas/cli/internal/cli"
+	"noa-atlas/cli/internal/compat"
 	"noa-atlas/cli/internal/taskdoc"
 )
 
@@ -41,14 +42,16 @@ const (
 type mockContractServer struct {
 	server *httptest.Server
 
-	mu              sync.Mutex
-	patchCalls      []map[string]any
-	lastListQuery   string
-	lastCreateBody  map[string]any
-	lastCommentBody map[string]any
-	cycleAdds       []string
-	cycleRemoves    []string
-	failPatch400    bool
+	mu               sync.Mutex
+	patchCalls       []map[string]any
+	lastListQuery    string
+	lastCreateBody   map[string]any
+	lastCommentBody  map[string]any
+	linkCalls        []map[string]any
+	lastStarMapQuery string
+	cycleAdds        []string
+	cycleRemoves     []string
+	failPatch400     bool
 }
 
 func newMockContractServer(t *testing.T) *mockContractServer {
@@ -68,7 +71,9 @@ func newMockContractServer(t *testing.T) *mockContractServer {
 			"seqNum":                 42,
 			"shortKey":               nil,
 			"aliases":                []string{"NOA-42"},
-			"parentTaskId":           nil,
+			"parentTaskId":           testTaskID,
+			"parentKey":              "NOA-1",
+			"parentTitle":            "Epic Parent",
 			"stateId":                testStateTodoID,
 			"stateName":              "Todo",
 			"stateCategory":          "Open",
@@ -151,6 +156,23 @@ func newMockContractServer(t *testing.T) *mockContractServer {
 	}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("/api/meta", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"service":       "Noa.Atlas",
+			"version":       "0.2.0",
+			"commit":        "deadbeef",
+			"apiVersion":    2,
+			"minCliVersion": "0.1.0",
+			"capabilities": []string{
+				compat.CapWorkspaces,
+				compat.CapTasksParentKey,
+				compat.CapLinksExtensible,
+				compat.CapLinksDagCrossType,
+				compat.CapJqlLinkedIssuesDirectional,
+				compat.CapStarMapConstellation,
+			},
+		})
+	})
 	mux.HandleFunc("/api/projects", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, []map[string]any{
 			{
@@ -305,7 +327,8 @@ func newMockContractServer(t *testing.T) *mockContractServer {
 					"namespaceProjectId":     testProjectID,
 					"seqNum":                 42,
 					"shortKey":               nil,
-					"parentTaskId":           nil,
+					"parentTaskId":           testTaskID,
+					"parentKey":              "NOA-1",
 					"stateId":                testStateTodoID,
 					"stateName":              "Todo",
 					"stateCategory":          "Open",
@@ -380,11 +403,63 @@ func newMockContractServer(t *testing.T) *mockContractServer {
 		})
 	})
 
+	mux.HandleFunc("/api/starmap", func(w http.ResponseWriter, r *http.Request) {
+		m.mu.Lock()
+		m.lastStarMapQuery = r.URL.RawQuery
+		m.mu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"nodes": []map[string]any{
+				{
+					"id":                     "01900000-0000-7000-8000-000000000101",
+					"number":                 10,
+					"displayKey":             "NOA-10",
+					"title":                  "Ticket 02 DTO",
+					"stateName":              "Done",
+					"stateCategory":          "Closed",
+					"stateColor":             "#22c55e",
+					"priority":               "High",
+					"isReady":                false,
+					"unresolvedBlockerCount": 0,
+					"projectId":              testProjectID,
+					"parentTaskId":           nil,
+				},
+				{
+					"id":                     testTaskID,
+					"number":                 42,
+					"displayKey":             "NOA-42",
+					"title":                  "Implement Ticket 04",
+					"stateName":              "Todo",
+					"stateCategory":          "Open",
+					"stateColor":             "#64748b",
+					"priority":               "Medium",
+					"isReady":                true,
+					"unresolvedBlockerCount": 0,
+					"projectId":              testProjectID,
+					"parentTaskId":           "01900000-0000-7000-8000-000000000101",
+				},
+			},
+			"edges": []map[string]any{
+				{
+					"source":       "01900000-0000-7000-8000-000000000101",
+					"target":       testTaskID,
+					"kind":         "Blocks",
+					"linkTypeKey":  "blocks",
+					"outwardLabel": "阻塞",
+					"inwardLabel":  "依赖于（被阻塞）",
+					"color":        "#f59e0b",
+				},
+			},
+		})
+	})
+
 	mux.HandleFunc("/api/tasks/", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/links") {
 			if r.Method == http.MethodPost {
 				var body map[string]any
 				_ = json.NewDecoder(r.Body).Decode(&body)
+				m.mu.Lock()
+				m.linkCalls = append(m.linkCalls, body)
+				m.mu.Unlock()
 				rawType, _ := body["linkTypeKey"].(string)
 				rawDir, _ := body["direction"].(string)
 				direction := "Outward"
@@ -547,7 +622,12 @@ func TestGetResources_AllFormatsAndAliases(t *testing.T) {
 		{"get views wide", []string{"get", "views", "-o", "wide"}, []string{"DENSITY", "compact", testViewID}},
 		{"get workflows alias wf", []string{"get", "wf"}, []string{"KEY", "simple", "Simple", "In Progress"}},
 		{"get workflows wide", []string{"get", "workflows", "-o", "wide"}, []string{"SYSTEM", "In Progress(Active)", testWorkflowID}},
-		{"describe task", []string{"describe", "task", "NOA-42"}, []string{"NOA-42", "Implement Ticket 04", "Initial body", "关联 <-> NOA-10", "Looks good to start!"}},
+		{"describe task", []string{"describe", "task", "NOA-42"}, []string{"NOA-42", "Parent:   NOA-1 (Epic Parent)", "Implement Ticket 04", "Initial body", "关联 <-> NOA-10 [Closed]", "Looks good to start!"}},
+		{"get tasks parent and children fields", []string{"get", "tasks", "--fields", "key,parent,children"}, []string{"PARENT", "CHILDREN", "NOA-1", "0/0"}},
+		{"graph table", []string{"graph", "-p", "NOA"}, []string{"Nodes: 2", "Ready: 1", "Closed: 1", "Edges: 1", "KEY", "NOA-42", "NOA-10", "Edges:"}},
+		{"graph dot", []string{"starmap", "--root", "NOA-42", "-o", "dot"}, []string{"digraph NoaAtlas", `"NOA-10" -> "NOA-42"`, "阻塞"}},
+		{"version with server", []string{"version", "-s"}, []string{"atlas ", "server 0.2.0", "apiVersion=2"}},
+		{"compat table", []string{"compat"}, []string{"CAPABILITY", "links.extensible", "supported", "starmap.constellation"}},
 		{"get link types", []string{"get", "link-types"}, []string{"KEY", "blocks", "precedes", "Blocking", "Directed"}},
 		{"get link types markdown", []string{"get", "link-types", "-o", "md"}, []string{"| KEY | NAME |", "| --- | --- |", "| blocks |"}},
 		{"link tasks", []string{"link", "NOA-42", "NOA-10", "--type", "blocks"}, []string{"Linked NOA-42 -> NOA-10 (阻塞)"}},
@@ -844,15 +924,25 @@ func TestShortVerbsAndPatch(t *testing.T) {
 	setupTestEnv(t, m.server.URL)
 
 	t.Run("create", func(t *testing.T) {
-		out, err := runCLI(t, []string{"create", "New Task", "-p", "noa", "--priority", "high", "--assignee", "@bob"}, nil)
+		m.linkCalls = nil
+		out, err := runCLI(t, []string{"create", "New Task", "-p", "noa", "--priority", "high", "--assignee", "@bob", "--parent", "NOA-1", "--blocks", "NOA-10", "--blocked-by", "NOA-11"}, nil)
 		if err != nil {
 			t.Fatalf("create failed: %v", err)
 		}
 		if !strings.Contains(out, "Created NOA-42") {
 			t.Fatalf("unexpected create output: %s", out)
 		}
-		if m.lastCreateBody["title"] != "New Task" || m.lastCreateBody["projectKey"] != "NOA" || m.lastCreateBody["priority"] != "High" || m.lastCreateBody["assigneePrincipalId"] != testBobID {
+		if m.lastCreateBody["title"] != "New Task" || m.lastCreateBody["projectKey"] != "NOA" || m.lastCreateBody["priority"] != "High" || m.lastCreateBody["assigneePrincipalId"] != testBobID || m.lastCreateBody["parentTaskId"] != testTaskID {
 			t.Fatalf("unexpected create body: %+v", m.lastCreateBody)
+		}
+		if len(m.linkCalls) != 2 {
+			t.Fatalf("expected 2 link calls from create flags, got %d: %+v", len(m.linkCalls), m.linkCalls)
+		}
+		if m.linkCalls[0]["linkTypeKey"] != "blocks" || m.linkCalls[0]["targetIdOrKey"] != "NOA-10" {
+			t.Fatalf("unexpected first link call: %+v", m.linkCalls[0])
+		}
+		if m.linkCalls[1]["linkTypeKey"] != "blocked_by" || m.linkCalls[1]["targetIdOrKey"] != "NOA-11" {
+			t.Fatalf("unexpected second link call: %+v", m.linkCalls[1])
 		}
 	})
 
@@ -937,6 +1027,7 @@ func TestShortVerbsAndPatch(t *testing.T) {
 			Priority: "Medium",
 			Assignee: "alice",
 			Cycle:    "Sprint 12",
+			Parent:   "NOA-1",
 			Body:     "Initial body",
 		}
 		raw, err := taskdoc.Render(doc)
@@ -955,4 +1046,29 @@ func TestShortVerbsAndPatch(t *testing.T) {
 			t.Fatalf("expected minimal diff PATCH from file, got %+v", m.patchCalls)
 		}
 	})
+}
+
+func TestHelpLocalization_EnAndZhCN(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("ATLAS_LANG", "zh-CN")
+	outZh, err := runCLI(t, []string{"--help"}, nil)
+	if err != nil {
+		t.Fatalf("zh-CN --help failed: %v", err)
+	}
+	for _, want := range []string{"用法:", "可用命令:", "查看任务依赖 DAG（星图 Constellation）", "检查 CLI 与服务端的版本及能力兼容矩阵"} {
+		if !strings.Contains(outZh, want) {
+			t.Errorf("expected zh-CN help to contain %q, got:\n%s", want, outZh)
+		}
+	}
+
+	t.Setenv("ATLAS_LANG", "en")
+	outEn, err := runCLI(t, []string{"--help"}, nil)
+	if err != nil {
+		t.Fatalf("en --help failed: %v", err)
+	}
+	for _, want := range []string{"Usage:", "Available Commands:", "Inspect the task dependency DAG", "Check CLI and server version/capability compatibility matrix"} {
+		if !strings.Contains(outEn, want) {
+			t.Errorf("expected en help to contain %q, got:\n%s", want, outEn)
+		}
+	}
 }

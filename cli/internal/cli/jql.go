@@ -218,10 +218,10 @@ func buildJqlSchema() jqlSchemaDocument {
 			},
 			{
 				Name:        "linkedIssues",
-				Signature:   "linkedIssues(idOrKey, [linkType])",
+				Signature:   "linkedIssues(idOrKey, [linkType], [direction])",
 				Category:    "predicate",
-				Description: "AI 拓扑谓词：筛选与指定任务存在关联的任务；可选 linkType 为关联类型 Key（如 blocks / precedes / relates_to / duplicates）或旧枚举",
-				Example:     `linkedIssues("PROJ-12", "Blocks")`,
+				Description: "AI 拓扑谓词：筛选与指定任务存在关联的任务。blocks/precedes/duplicates 默认查 outward（本任务指向对方），blocked_by/depends_on/follows/duplicated_by 默认查 inward（对方指向本任务），relates_to 双向；可选第 3 参数 direction 支持 outward|inward|any",
+				Example:     `linkedIssues("PROJ-12", "blocked_by")`,
 			},
 			{
 				Name:        "currentUser",
@@ -325,9 +325,9 @@ func buildJqlSchema() jqlSchemaDocument {
 				Description: "Agent 或用户拉取自己的可执行工作队列",
 			},
 			{
-				Title:       "查找某任务的阻塞关联项",
-				Jql:         `linkedIssues("PROJ-12", "Blocks") AND category != Closed`,
-				Description: "定位阻塞 PROJ-12 或被其阻塞的未关闭任务",
+				Title:       "查找某任务的未关闭前置阻塞项",
+				Jql:         `linkedIssues("PROJ-12", "blocked_by") AND category != Closed`,
+				Description: "仅定位阻塞 PROJ-12 的未关闭前置任务（如需双向查询可传第 3 参数 \"any\"）",
 			},
 			{
 				Title:       "查找近 7 天更新的未指派活跃周期任务",

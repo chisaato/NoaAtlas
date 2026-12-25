@@ -15,12 +15,15 @@ import (
 
 func newCreateCmd(profileFlag *string) *cobra.Command {
 	var (
-		project  string
-		priority string
-		state    string
-		assignee string
-		cycle    string
-		body     string
+		project   string
+		priority  string
+		state     string
+		assignee  string
+		cycle     string
+		parent    string
+		blocks    []string
+		blockedBy []string
+		body      string
 	)
 
 	cmd := &cobra.Command{
@@ -48,6 +51,7 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 				State:    strings.TrimSpace(state),
 				Assignee: strings.TrimSpace(assignee),
 				Cycle:    strings.TrimSpace(cycle),
+				Parent:   strings.TrimSpace(parent),
 				Body:     body,
 			}
 
@@ -122,6 +126,13 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 				}
 				payload.CycleID = &cid
 			}
+			if doc.Parent != "" && !isClearValue(doc.Parent) {
+				parentTask, err := client.GetTask(cmd.Context(), doc.Parent)
+				if err != nil {
+					return fmt.Errorf("解析父任务 %q 失败: %w", doc.Parent, err)
+				}
+				payload.ParentTaskID = &parentTask.Id
+			}
 			if doc.State != "" {
 				cat, err := normalizeCategory(doc.State)
 				if err != nil {
@@ -135,8 +146,36 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 				return err
 			}
 			notifyWrite(eff.ProfileName, "tasks")
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Created %s: %s\n", created.DisplayKey, created.Title)
-			return err
+			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Created %s: %s\n", created.DisplayKey, created.Title); err != nil {
+				return err
+			}
+
+			for _, rawTarget := range blocks {
+				target := strings.TrimSpace(rawTarget)
+				if target == "" {
+					continue
+				}
+				if _, err := client.AddTaskLink(cmd.Context(), created.DisplayKey, api.AddTaskLinkPayload{
+					TargetIDOrKey: target,
+					LinkTypeKey:   "blocks",
+					Direction:     "Outward",
+				}); err != nil {
+					return fmt.Errorf("任务 %s 已创建，但建立 blocks 关联 -> %s 失败: %w", created.DisplayKey, target, err)
+				}
+			}
+			for _, rawTarget := range blockedBy {
+				target := strings.TrimSpace(rawTarget)
+				if target == "" {
+					continue
+				}
+				if _, err := client.AddTaskLink(cmd.Context(), created.DisplayKey, api.AddTaskLinkPayload{
+					TargetIDOrKey: target,
+					LinkTypeKey:   "blocked_by",
+				}); err != nil {
+					return fmt.Errorf("任务 %s 已创建，但建立 blocked_by 关联 <- %s 失败: %w", created.DisplayKey, target, err)
+				}
+			}
+			return nil
 		},
 	}
 
@@ -145,6 +184,9 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 	cmd.Flags().StringVar(&state, "state", "", "Initial state category: Open|Active|Closed")
 	cmd.Flags().StringVar(&assignee, "assignee", "", "Initial assignee username or ID")
 	cmd.Flags().StringVar(&cycle, "cycle", "", "Initial cycle name or ID")
+	cmd.Flags().StringVar(&parent, "parent", "", "Parent task key or ID")
+	cmd.Flags().StringSliceVar(&blocks, "blocks", nil, "Task key(s) that this new task blocks (repeatable)")
+	cmd.Flags().StringSliceVar(&blockedBy, "blocked-by", nil, "Task key(s) that block this new task (repeatable)")
 	cmd.Flags().StringVar(&body, "body", "", "Markdown description body")
 	return cmd
 }

@@ -91,7 +91,8 @@ builder.Services.AddCors(options =>
         {
             policy.WithOrigins(origins)
                 .AllowAnyHeader()
-                .AllowAnyMethod();
+                .AllowAnyMethod()
+                .WithExposedHeaders("X-Atlas-Api-Version", "X-Atlas-Server-Version");
         }
     });
 });

@@ -20,6 +20,7 @@ using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Features.Attachments;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
 using Noa.Atlas.Modules.Issues.Features.Jql;
+using Noa.Atlas.Modules.Issues.Features.Meta;
 using Noa.Atlas.Modules.Issues.Features.Projects;
 using Noa.Atlas.Modules.Issues.Features.StarMap;
 using Noa.Atlas.Modules.Issues.Features.Tasks;
@@ -215,12 +216,29 @@ public sealed class Startup : StartupBase
 
     public override void Configure(IApplicationBuilder builder, IEndpointRouteBuilder routes, IServiceProvider serviceProvider)
     {
+        var configuration = serviceProvider.GetRequiredService<IConfiguration>();
+        var (serverVersion, _) = ServerMeta.ResolveBuildInfo(configuration);
+
+        builder.Use(async (context, next) =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api"))
+            {
+                context.Response.OnStarting(() =>
+                {
+                    context.Response.Headers[ServerMeta.ApiVersionHeader] = ServerMeta.CurrentApiVersion.ToString();
+                    context.Response.Headers[ServerMeta.ServerVersionHeader] = serverVersion;
+                    return Task.CompletedTask;
+                });
+            }
+
+            await next();
+        });
+
         builder.UseAuthentication();
         builder.UseAuthorization();
 
         routes.MapOpenApi("/openapi/{documentName}.json").AllowAnonymous();
 
-        var configuration = serviceProvider.GetRequiredService<IConfiguration>();
         if (configuration.GetValue<bool>("OpenApi:ExportOnly"))
         {
             return;

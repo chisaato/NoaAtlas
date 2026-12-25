@@ -75,6 +75,7 @@ public sealed class TasksController(
         int SeqNum,
         string? ShortKey,
         Guid? ParentTaskId,
+        string? ParentKey,
         Guid StateId,
         string StateName,
         StateCategory StateCategory,
@@ -160,6 +161,8 @@ public sealed class TasksController(
         string? ShortKey,
         IReadOnlyList<string> Aliases,
         Guid? ParentTaskId,
+        string? ParentKey,
+        string? ParentTitle,
         Guid StateId,
         string? StateName,
         StateCategory? StateCategory,
@@ -365,6 +368,9 @@ public sealed class TasksController(
                 t.SeqNum,
                 t.ShortKey,
                 t.ParentTaskId,
+                ParentProjectId = t.ParentTask != null ? (Guid?)t.ParentTask.ProjectId : null,
+                ParentShortKey = t.ParentTask != null ? t.ParentTask.ShortKey : null,
+                ParentNumber = t.ParentTask != null ? (long?)t.ParentTask.Number : null,
                 t.StateId,
                 StateName = t.State!.Name,
                 StateCategory = t.State.Category,
@@ -407,6 +413,9 @@ public sealed class TasksController(
                     i.SeqNum,
                     i.ShortKey,
                     i.ParentTaskId,
+                    i.ParentProjectId.HasValue && accessibleIds.Contains(i.ParentProjectId.Value)
+                        ? (i.ParentShortKey ?? $"#{i.ParentNumber}")
+                        : null,
                     i.StateId,
                     i.StateName,
                     i.StateCategory,
@@ -530,6 +539,18 @@ public sealed class TasksController(
             }
         }
 
+        if (req.ParentTaskId.HasValue)
+        {
+            var parentTask = await db.Tasks
+                .AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == req.ParentTaskId.Value, ct);
+            if (parentTask is not null &&
+                !await accessService.HasTaskAccessAsync(current.PrincipalId, parentTask, AclRole.Viewer, ct))
+            {
+                return Forbid();
+            }
+        }
+
         try
         {
             var created = await taskService.CreateTaskAsync(new CreateTaskInput(
@@ -579,6 +600,18 @@ public sealed class TasksController(
             !await accessService.HasProjectAccessAsync(current.PrincipalId, req.MoveToProjectId.Value, AclRole.Member, ct))
         {
             return Forbid();
+        }
+
+        if (req.ParentTaskId.HasValue)
+        {
+            var parentTask = await db.Tasks
+                .AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == req.ParentTaskId.Value, ct);
+            if (parentTask is not null &&
+                !await accessService.HasTaskAccessAsync(current.PrincipalId, parentTask, AclRole.Viewer, ct))
+            {
+                return Forbid();
+            }
         }
 
         var (ok, error, updated) = await taskService.UpdateTaskAsync(task, new UpdateTaskInput(
@@ -904,6 +937,22 @@ public sealed class TasksController(
             l.SourceCategory != StateCategory.Closed);
         var stateCategory = task.State?.Category;
 
+        string? parentKey = null;
+        string? parentTitle = null;
+        if (task.ParentTaskId.HasValue)
+        {
+            var parentInfo = await db.Tasks
+                .AsNoTracking()
+                .Where(p => p.Id == task.ParentTaskId.Value)
+                .Select(p => new { p.ProjectId, Key = p.ShortKey ?? "#" + p.Number, p.Title })
+                .FirstOrDefaultAsync(ct);
+            if (parentInfo is not null && accessibleProjectIds.Contains(parentInfo.ProjectId))
+            {
+                parentKey = parentInfo.Key;
+                parentTitle = parentInfo.Title;
+            }
+        }
+
         return new TaskDetailResponse(
             task.Id,
             task.Number,
@@ -917,6 +966,8 @@ public sealed class TasksController(
             task.ShortKey,
             aliases,
             task.ParentTaskId,
+            parentKey,
+            parentTitle,
             task.StateId,
             task.State?.Name,
             stateCategory,

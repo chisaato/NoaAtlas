@@ -144,9 +144,24 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
 
             case "linkedissues":
             {
-                if (fn.Args.Count is < 1 or > 2)
+                if (fn.Args.Count is < 1 or > 3)
                 {
-                    throw new JqlParseException("linkedIssues(idOrKey, [linkType]) 需要 1 或 2 个参数", fn.Line, fn.Column);
+                    throw new JqlParseException("linkedIssues(idOrKey, [linkType], [direction]) 需要 1 至 3 个参数", fn.Line, fn.Column);
+                }
+
+                string? explicitDir = null;
+                if (fn.Args.Count == 3 && !string.IsNullOrWhiteSpace(fn.Args[2]))
+                {
+                    var dirArg = fn.Args[2].Trim().ToLowerInvariant();
+                    explicitDir = dirArg switch
+                    {
+                        "outward" => "outward",
+                        "inward" => "inward",
+                        "any" or "both" => "any",
+                        _ => throw new JqlParseException(
+                            "linkedIssues() 第 3 个参数 direction 仅支持 outward、inward 或 any",
+                            fn.Line, fn.Column)
+                    };
                 }
 
                 var targetArg = fn.Args[0].Trim().TrimStart('#');
@@ -171,34 +186,158 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
                     return Expression.Constant(false);
                 }
 
-                var linkQuery = db.TaskLinks.AsNoTracking()
-                    .Where(l => l.SourceTaskId == seedId.Value || l.TargetTaskId == seedId.Value);
+                var relatedIds = new HashSet<Guid>();
+                var hasTypeFilter = fn.Args.Count >= 2 && !string.IsNullOrWhiteSpace(fn.Args[1]);
 
-                if (fn.Args.Count == 2 && !string.IsNullOrWhiteSpace(fn.Args[1]))
+                if (!hasTypeFilter)
                 {
-                    var rawType = fn.Args[1].Trim().ToLowerInvariant();
-                    var snakeType = rawType.Replace('-', '_');
-                    var compactType = rawType.Replace("_", "").Replace("-", "");
-                    var mappedKey = compactType switch
+                    var mode = explicitDir ?? "any";
+                    var ids = mode switch
                     {
-                        "blocks" or "blockedby" or "dependson" => "blocks",
-                        "precedes" or "follows" or "followedby" => "precedes",
-                        "relatesto" => "relates_to",
-                        "duplicates" or "duplicatedby" => "duplicates",
-                        _ => snakeType
+                        "outward" => await db.TaskLinks.AsNoTracking()
+                            .Where(l => l.SourceTaskId == seedId.Value)
+                            .Select(l => l.TargetTaskId)
+                            .Distinct()
+                            .ToListAsync(ct),
+                        "inward" => await db.TaskLinks.AsNoTracking()
+                            .Where(l => l.TargetTaskId == seedId.Value)
+                            .Select(l => l.SourceTaskId)
+                            .Distinct()
+                            .ToListAsync(ct),
+                        _ => await db.TaskLinks.AsNoTracking()
+                            .Where(l => l.SourceTaskId == seedId.Value || l.TargetTaskId == seedId.Value)
+                            .Select(l => l.SourceTaskId == seedId.Value ? l.TargetTaskId : l.SourceTaskId)
+                            .Distinct()
+                            .ToListAsync(ct)
+                    };
+                    relatedIds.UnionWith(ids);
+                }
+                else
+                {
+                    var rawType = fn.Args[1].Trim();
+                    var lowerType = rawType.ToLowerInvariant();
+                    var snakeType = lowerType.Replace('-', '_');
+                    var compactType = snakeType.Replace("_", "");
+
+                    var (aliasKey, aliasDir) = compactType switch
+                    {
+                        "blockedby" or "dependson" => ("blocks", "inward"),
+                        "followedby" or "follows" => ("precedes", "inward"),
+                        "duplicatedby" => ("duplicates", "inward"),
+                        "blocks" => ("blocks", "outward"),
+                        "precedes" => ("precedes", "outward"),
+                        "duplicates" => ("duplicates", "outward"),
+                        "relatesto" => ("relates_to", "any"),
+                        _ => ((string?)null, (string?)null)
                     };
 
-                    linkQuery = linkQuery.Where(l =>
-                        l.LinkTypeDefinition!.Key == snakeType ||
-                        l.LinkTypeDefinition.Key == mappedKey ||
-                        l.LinkTypeDefinition.Key.Replace("_", "") == compactType ||
-                        l.LinkTypeDefinition.Name.ToLower() == rawType);
-                }
+                    var allLinkTypes = await db.TaskLinkTypes
+                        .AsNoTracking()
+                        .Select(t => new { t.Id, t.Key, t.Name, t.OutwardLabel, t.InwardLabel, t.Semantics })
+                        .ToListAsync(ct);
 
-                var relatedIds = (await linkQuery
-                    .Select(l => l.SourceTaskId == seedId.Value ? l.TargetTaskId : l.SourceTaskId)
-                    .Distinct()
-                    .ToListAsync(ct)).ToHashSet();
+                    var outwardIds = new HashSet<Guid>();
+                    var inwardIds = new HashSet<Guid>();
+                    var anyIds = new HashSet<Guid>();
+
+                    static void AddMatch(
+                        Guid id,
+                        TaskLinkSemantics semantics,
+                        string inferredDir,
+                        string? dirOverride,
+                        HashSet<Guid> outward,
+                        HashSet<Guid> inward,
+                        HashSet<Guid> any)
+                    {
+                        if (semantics == TaskLinkSemantics.Symmetric)
+                        {
+                            any.Add(id);
+                            return;
+                        }
+
+                        var mode = dirOverride ?? inferredDir;
+                        switch (mode)
+                        {
+                            case "outward":
+                                outward.Add(id);
+                                break;
+                            case "inward":
+                                inward.Add(id);
+                                break;
+                            default:
+                                any.Add(id);
+                                break;
+                        }
+                    }
+
+                    if (aliasKey is not null)
+                    {
+                        var aliasDef = allLinkTypes.FirstOrDefault(t => string.Equals(t.Key, aliasKey, StringComparison.Ordinal));
+                        if (aliasDef is not null)
+                        {
+                            AddMatch(aliasDef.Id, aliasDef.Semantics, aliasDir!, explicitDir, outwardIds, inwardIds, anyIds);
+                        }
+                    }
+                    else
+                    {
+                        foreach (var def in allLinkTypes)
+                        {
+                            if (string.Equals(def.Key, snakeType, StringComparison.Ordinal) ||
+                                string.Equals(def.Key.Replace("_", ""), compactType, StringComparison.Ordinal))
+                            {
+                                AddMatch(def.Id, def.Semantics, "outward", explicitDir, outwardIds, inwardIds, anyIds);
+                            }
+                            else if (string.Equals(def.OutwardLabel.Trim(), rawType, StringComparison.OrdinalIgnoreCase))
+                            {
+                                AddMatch(def.Id, def.Semantics, "outward", explicitDir, outwardIds, inwardIds, anyIds);
+                            }
+                            else if (string.Equals(def.InwardLabel.Trim(), rawType, StringComparison.OrdinalIgnoreCase))
+                            {
+                                AddMatch(def.Id, def.Semantics, "inward", explicitDir, outwardIds, inwardIds, anyIds);
+                            }
+                            else if (string.Equals(def.Name.Trim(), rawType, StringComparison.OrdinalIgnoreCase))
+                            {
+                                AddMatch(def.Id, def.Semantics, "any", explicitDir, outwardIds, inwardIds, anyIds);
+                            }
+                        }
+                    }
+
+                    if (outwardIds.Count == 0 && inwardIds.Count == 0 && anyIds.Count == 0)
+                    {
+                        return Expression.Constant(false);
+                    }
+
+                    if (outwardIds.Count > 0)
+                    {
+                        var ids = await db.TaskLinks.AsNoTracking()
+                            .Where(l => l.SourceTaskId == seedId.Value && outwardIds.Contains(l.LinkTypeDefinitionId))
+                            .Select(l => l.TargetTaskId)
+                            .Distinct()
+                            .ToListAsync(ct);
+                        relatedIds.UnionWith(ids);
+                    }
+
+                    if (inwardIds.Count > 0)
+                    {
+                        var ids = await db.TaskLinks.AsNoTracking()
+                            .Where(l => l.TargetTaskId == seedId.Value && inwardIds.Contains(l.LinkTypeDefinitionId))
+                            .Select(l => l.SourceTaskId)
+                            .Distinct()
+                            .ToListAsync(ct);
+                        relatedIds.UnionWith(ids);
+                    }
+
+                    if (anyIds.Count > 0)
+                    {
+                        var ids = await db.TaskLinks.AsNoTracking()
+                            .Where(l => (l.SourceTaskId == seedId.Value || l.TargetTaskId == seedId.Value) &&
+                                        anyIds.Contains(l.LinkTypeDefinitionId))
+                            .Select(l => l.SourceTaskId == seedId.Value ? l.TargetTaskId : l.SourceTaskId)
+                            .Distinct()
+                            .ToListAsync(ct);
+                        relatedIds.UnionWith(ids);
+                    }
+                }
 
                 Expression<Func<TaskItem, bool>> pred = t => relatedIds.Contains(t.Id);
                 return Rebind(pred, param);

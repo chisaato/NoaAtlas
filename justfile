@@ -36,3 +36,15 @@ sync-contract: openapi-export cli-gen frontend-gen
 # 静态交叉编译 6 平台 atlas CLI 并生成 SHA256SUMS
 cli-release out="dist":
     cli/scripts/release.sh {{out}}
+
+# 导出 CLI 本地化 GNU gettext POT 模板
+i18n-export-pot out="cli/internal/i18n/locales/atlas.pot":
+    cd cli && go run ./tools/i18nconv export-pot --source internal/i18n/locales/en.yaml --out ../{{out}}
+
+# 导出指定语言的 PO 文件供 Poedit / Weblate / Crowdin 等外部工具翻译
+i18n-export-po lang="zh-CN" out="cli/internal/i18n/locales/zh-CN.po":
+    cd cli && go run ./tools/i18nconv export-po --source internal/i18n/locales/en.yaml --target internal/i18n/locales/{{lang}}.yaml --lang {{lang}} --out ../{{out}}
+
+# 将外部工具翻译后的 PO 文件回导为 CLI 内嵌 YAML 词典
+i18n-import-po file lang="zh-CN":
+    cd cli && go run ./tools/i18nconv import-po --in ../{{file}} --out internal/i18n/locales/{{lang}}.yaml

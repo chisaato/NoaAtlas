@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"noa-atlas/cli/internal/api"
+	"noa-atlas/cli/internal/compat"
 	"noa-atlas/cli/internal/media"
 	"noa-atlas/cli/internal/output"
 )
@@ -163,6 +164,43 @@ var taskFieldSpecs = []taskFieldSpec{
 		description: "Unresolved blocker count",
 		jsonValue:   func(t api.TaskListItemResponse) any { return t.UnresolvedBlockerCount },
 		tableValue:  func(t api.TaskListItemResponse) string { return strconv.Itoa(int(t.UnresolvedBlockerCount)) },
+	},
+	{
+		name:        "parent",
+		header:      "PARENT",
+		description: "Parent task key or ID",
+		jsonValue: func(t api.TaskListItemResponse) any {
+			if t.ParentKey != nil && strings.TrimSpace(*t.ParentKey) != "" {
+				return strings.TrimSpace(*t.ParentKey)
+			}
+			if t.ParentTaskId != nil {
+				return t.ParentTaskId.String()
+			}
+			return nil
+		},
+		tableValue: func(t api.TaskListItemResponse) string {
+			if t.ParentKey != nil && strings.TrimSpace(*t.ParentKey) != "" {
+				return strings.TrimSpace(*t.ParentKey)
+			}
+			if t.ParentTaskId != nil {
+				return t.ParentTaskId.String()
+			}
+			return "-"
+		},
+	},
+	{
+		name:        "children",
+		header:      "CHILDREN",
+		description: "Child task progress (done/total)",
+		jsonValue: func(t api.TaskListItemResponse) any {
+			return map[string]int32{
+				"done":  t.ChildDone,
+				"total": t.ChildTotal,
+			}
+		},
+		tableValue: func(t api.TaskListItemResponse) string {
+			return fmt.Sprintf("%d/%d", t.ChildDone, t.ChildTotal)
+		},
 	},
 	{
 		name:        "created",
@@ -545,6 +583,14 @@ func newGetLinkTypesCmd(profileFlag *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := requireCapability(cmd, *profileFlag, client, compat.Requirement{
+				Capability:    compat.CapLinksExtensible,
+				MinAPIVersion: 2,
+				Policy:        compat.PolicyHardError,
+				Command:       "atlas get link-types",
+			}); err != nil {
+				return err
+			}
 			items, err := client.ListLinkTypes(cmd.Context(), includeDisabled)
 			if err != nil {
 				return err
@@ -700,6 +746,16 @@ func renderTaskDetail(cmd *cobra.Command, client *api.AtlasClient, format output
 		fmt.Fprintf(&b, "State:    %s (%s)\n", derefOr(task.StateName, "-"), orDash(api.UnionString(task.StateCategory)))
 		fmt.Fprintf(&b, "Priority: %s\n", string(task.Priority))
 		fmt.Fprintf(&b, "Project:  %s\n", taskProjectLabel(task))
+		if task.ParentTaskId != nil {
+			parentLabel := strings.TrimSpace(derefOr(task.ParentKey, ""))
+			if parentLabel == "" {
+				parentLabel = task.ParentTaskId.String()
+			}
+			if task.ParentTitle != nil && strings.TrimSpace(*task.ParentTitle) != "" {
+				parentLabel = fmt.Sprintf("%s (%s)", parentLabel, strings.TrimSpace(*task.ParentTitle))
+			}
+			fmt.Fprintf(&b, "Parent:   %s\n", parentLabel)
+		}
 		assigneeLabel := derefOr(task.AssigneeName, "-")
 		if renderer.Enabled() && task.AssigneePrincipalId != nil {
 			if principals, err := client.ListPrincipals(ctx); err == nil {
@@ -759,7 +815,19 @@ func renderTaskDetail(cmd *cobra.Command, client *api.AtlasClient, format output
 						arrow = "<-"
 					}
 				}
-				fmt.Fprintf(&b, "  - %s %s %s (%s)\n", label, arrow, counterpartKey, counterpartTitle)
+				cat := strings.TrimSpace(string(l.CounterpartCategory))
+				if cat == "" {
+					if l.SourceTaskId == task.Id {
+						cat = strings.TrimSpace(string(l.TargetCategory))
+					} else {
+						cat = strings.TrimSpace(string(l.SourceCategory))
+					}
+				}
+				if cat != "" {
+					fmt.Fprintf(&b, "  - %s %s %s [%s] (%s)\n", label, arrow, counterpartKey, cat, counterpartTitle)
+				} else {
+					fmt.Fprintf(&b, "  - %s %s %s (%s)\n", label, arrow, counterpartKey, counterpartTitle)
+				}
 			}
 		}
 

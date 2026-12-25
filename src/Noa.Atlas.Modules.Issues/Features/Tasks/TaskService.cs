@@ -83,6 +83,15 @@ public sealed class TaskService(
             throw new InvalidOperationException("未找到目标项目。");
         }
 
+        if (input.ParentTaskId.HasValue)
+        {
+            var parentError = await ValidateParentTaskAsync(null, targetProject.WorkspaceId, input.ParentTaskId.Value, ct);
+            if (parentError is not null)
+            {
+                throw new InvalidOperationException(parentError);
+            }
+        }
+
         var wf = await workflowService.ResolveProjectWorkflowAsync(targetProject.Id, ct);
         WorkflowState state;
         if (input.StateId.HasValue)
@@ -405,11 +414,47 @@ public sealed class TaskService(
 
         if (input.ClearParent)
         {
+            if (task.ParentTaskId.HasValue)
+            {
+                db.TaskActivities.Add(new TaskActivity
+                {
+                    TaskId = task.Id,
+                    ActorPrincipalId = actorPrincipalId,
+                    Action = "UPDATED",
+                    Field = "parent",
+                    OldValue = task.ParentTaskId.Value.ToString(),
+                    NewValue = null
+                });
+            }
             task.ParentTaskId = null;
         }
-        else if (input.ParentTaskId.HasValue && input.ParentTaskId.Value != task.Id)
+        else if (input.ParentTaskId.HasValue)
         {
-            task.ParentTaskId = input.ParentTaskId.Value;
+            var workspaceId = await db.Projects
+                .AsNoTracking()
+                .Where(p => p.Id == task.ProjectId)
+                .Select(p => p.WorkspaceId)
+                .FirstAsync(ct);
+
+            var parentError = await ValidateParentTaskAsync(task.Id, workspaceId, input.ParentTaskId.Value, ct);
+            if (parentError is not null)
+            {
+                return (false, parentError, null);
+            }
+
+            if (task.ParentTaskId != input.ParentTaskId.Value)
+            {
+                db.TaskActivities.Add(new TaskActivity
+                {
+                    TaskId = task.Id,
+                    ActorPrincipalId = actorPrincipalId,
+                    Action = "UPDATED",
+                    Field = "parent",
+                    OldValue = task.ParentTaskId?.ToString(),
+                    NewValue = input.ParentTaskId.Value.ToString()
+                });
+                task.ParentTaskId = input.ParentTaskId.Value;
+            }
         }
 
         task.UpdatedAt = DateTimeOffset.UtcNow;
@@ -419,6 +464,62 @@ public sealed class TaskService(
             task.Id, task.Number, task.ShortKey, task.ProjectId, actorPrincipalId, "UPDATED", currentState.Category, DateTimeOffset.UtcNow), ct);
 
         return (true, null, task);
+    }
+
+    private async Task<string?> ValidateParentTaskAsync(
+        Guid? currentTaskId,
+        Guid targetWorkspaceId,
+        Guid parentTaskId,
+        CancellationToken ct)
+    {
+        if (currentTaskId.HasValue && parentTaskId == currentTaskId.Value)
+        {
+            return "任务不能将自身设为父任务。";
+        }
+
+        var parent = await db.Tasks
+            .AsNoTracking()
+            .Where(t => t.Id == parentTaskId)
+            .Select(t => new { t.Id, WorkspaceId = t.Project!.WorkspaceId })
+            .FirstOrDefaultAsync(ct);
+        if (parent is null)
+        {
+            return "指定的父任务不存在。";
+        }
+
+        if (parent.WorkspaceId != targetWorkspaceId)
+        {
+            return "不能将其他工作空间的任务设为父任务。";
+        }
+
+        if (currentTaskId.HasValue)
+        {
+            var createsCycle = await db.Database
+                .SqlQueryRaw<int>(
+                    """
+                    WITH RECURSIVE ancestors(id, parent_id, depth) AS (
+                        SELECT id, parent_task_id, 1
+                        FROM issues.tasks
+                        WHERE id = {0}
+                        UNION ALL
+                        SELECT t.id, t.parent_task_id, a.depth + 1
+                        FROM issues.tasks t
+                        INNER JOIN ancestors a ON t.id = a.parent_id
+                        WHERE a.parent_id IS NOT NULL AND a.depth < 128
+                    )
+                    SELECT COUNT(*)::int AS "Value" FROM ancestors WHERE id = {1}
+                    """,
+                    parentTaskId,
+                    currentTaskId.Value)
+                .FirstAsync(ct);
+
+            if (createsCycle > 0)
+            {
+                return "检测到父子任务闭环（目标父任务是当前任务的后代），已拒绝修改。";
+            }
+        }
+
+        return null;
     }
 
     private async Task EmitHooksAsync(TaskLifecycleEvent evt, CancellationToken ct)

@@ -13,13 +13,16 @@
 ## 文档与协作约定
 
 - **代码审查标准**：见 [CODING_STANDARDS.md](./CODING_STANDARDS.md)
-- **Issue / Spec / Ticket 跟踪**（本地 Markdown + `atlas` CLI 双写）：见 [docs/agents/issue-tracker.md](./docs/agents/issue-tracker.md)
-- **Triage 标签词表**：见 [docs/agents/triage-labels.md](./docs/agents/triage-labels.md)
-- **领域建模与 ADR 约定**：见 [docs/agents/domain.md](./docs/agents/domain.md)
 - **术语表**：[GLOSSARY.md](./GLOSSARY.md)
 - **架构决策记录**：`docs/adr/`
 - **产品与架构分片**：[docs/architecture/README.md](./docs/architecture/README.md)
 - **本机联调与部署信息**：若工作区存在 `AGENTS.local.md`（已加入 `.gitignore`，不随仓库发布），涉及本机调试、反代、dogfooding 环境或生产部署前先阅读该文件。
+
+## Agent skills
+
+- **Issue tracker**（本地 Markdown + `atlas` CLI 双写适配）：见 [docs/agents/issue-tracker.md](./docs/agents/issue-tracker.md)
+- **Triage labels**（5 状态标签 + 2 分类标签）：见 [docs/agents/triage-labels.md](./docs/agents/triage-labels.md)
+- **Domain model & ADRs**：见 [docs/agents/domain.md](./docs/agents/domain.md)
 
 ## 基本约束
 

@@ -461,9 +461,22 @@ function confirmDeleteTask() {
                       {{ link.perspectiveLabel }}
                     </span>
                     <span class="text-xs text-muted shrink-0" aria-hidden="true">{{ getLinkArrow(link.direction) }}</span>
+                    <UIcon
+                      v-if="link.counterpartCategory && CATEGORY_META[link.counterpartCategory]"
+                      :name="CATEGORY_META[link.counterpartCategory].icon"
+                      :title="CATEGORY_META[link.counterpartCategory].label"
+                      :aria-label="CATEGORY_META[link.counterpartCategory].label"
+                      class="size-3.5 shrink-0"
+                      :class="{
+                        'text-success': link.counterpartCategory === 'Closed',
+                        'text-warning': link.counterpartCategory === 'Active',
+                        'text-info': link.counterpartCategory === 'Open'
+                      }"
+                    />
                     <button
                       type="button"
                       class="font-mono text-[13px] text-primary hover:underline truncate text-left"
+                      :class="link.counterpartCategory === 'Closed' ? 'opacity-70' : ''"
                       @click="emit('navigateTask', normalizeTaskRouteParam(link.counterpartKey || (link.sourceTaskId === task.id ? link.targetKey : link.sourceKey)))"
                     >
                       {{ link.counterpartKey || (link.sourceTaskId === task.id ? link.targetKey : link.sourceKey) }}

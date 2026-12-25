@@ -108,7 +108,7 @@ func TestJqlSchemaOfflineJSONAndMarkdown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("atlas jql schema failed: %v", err)
 	}
-	for _, want := range []string{"# NoaAtlas JQL Schema", "## Fields", "## Operators", "## Functions", "## AI Agent Examples", "isReady()", "inSubtree(projectKey)", "linkedIssues(idOrKey, [linkType])"} {
+	for _, want := range []string{"# NoaAtlas JQL Schema", "## Fields", "## Operators", "## Functions", "## AI Agent Examples", "isReady()", "inSubtree(projectKey)", "linkedIssues(idOrKey, [linkType], [direction])"} {
 		if !strings.Contains(mdOut, want) {
 			t.Errorf("markdown schema missing %q", want)
 		}

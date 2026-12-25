@@ -1,0 +1,63 @@
+cmd.assign.short: 指派或取消指派任务负责人
+cmd.auth.short: 登录并管理 NoaAtlas 服务端认证凭据
+cmd.comment.short: 向任务追加 Markdown 评论
+cmd.compat.short: 检查 CLI 与服务端的版本及能力兼容矩阵
+cmd.completion.short: 生成 Shell 自动补全脚本
+cmd.create.short: 创建新任务
+cmd.describe.short: 查看指定资源的详细信息
+cmd.describe.task.short: 查看单个任务的完整详情
+cmd.edit.short: 使用 $EDITOR 或交互模式编辑任务
+cmd.export.short: 将任务导出为带 YAML frontmatter 的 Markdown
+cmd.get.cycles.short: 列出周期（Cycle）
+cmd.get.link-types.short: 列出任务关联类型定义
+cmd.get.projects.short: 列出当前可访问的项目
+cmd.get.short: 列出或查看各类资源
+cmd.get.tasks.short: 列出任务或按 Key 查看单个任务
+cmd.get.views.short: 列出已保存的视图
+cmd.get.workflows.short: 列出工作流定义
+cmd.graph.short: 查看任务依赖 DAG（星图 Constellation）
+cmd.help.short: 查看任意命令的帮助信息
+cmd.jql.short: 查看 JQL 语法模式或校验 JQL 查询语句
+cmd.link.short: 在两个任务间建立带类型的关联关系
+cmd.mv.short: 将任务流转到指定工作流状态
+cmd.patch.short: 通过 key=value 参数或 Markdown 文件增量更新任务
+cmd.profile.short: 管理 NoaAtlas CLI 配置档（Profile）
+cmd.query.short: 使用 JQL 或筛选参数查询任务
+cmd.root.short: NoaAtlas 命令行客户端
+cmd.tui.short: 启动交互式 NoaAtlas 终端界面（TUI）
+cmd.unlink.short: 移除两个任务之间的关联关系
+cmd.upload.short: 为任务上传附件
+cmd.version.short: 输出 atlas CLI 及可选的服务端版本信息
+cmd.view.short: 查看单个任务的完整详情
+cmd.workspace.short: 管理工作空间并切换当前工作空间上下文
+flag.compat.output: "输出格式：table|json|yaml"
+flag.create.assignee: 初始负责人用户名或 ID
+flag.create.blocked-by: 阻塞本新建任务的前置任务 Key（可重复指定）
+flag.create.blocks: 被本新建任务阻塞的后续任务 Key（可重复指定）
+flag.create.body: Markdown 任务正文描述
+flag.create.cycle: 初始所属周期名称或 ID
+flag.create.parent: 父任务 Key 或 ID
+flag.create.priority: "初始优先级：None|Low|Medium|High|Urgent"
+flag.create.project: 目标项目 Key 前缀
+flag.create.state: "初始状态分类：Open|Active|Closed"
+flag.get.link-types.include-disabled: 包含已禁用的关联类型
+flag.global.lang: "CLI 界面语言（如 en、zh-CN；优先于 ATLAS_LANG 与系统语言）"
+flag.global.no-images: 禁用 Kitty 终端内联图片渲染
+flag.global.output: "输出格式：table|wide|json|yaml|md"
+flag.global.profile: CLI 配置档名称（覆盖 ATLAS_PROFILE 与 current_profile）
+flag.global.project: 按项目 Key 前缀或 ID 筛选
+flag.global.workspace: 工作空间 ID 或 Slug（覆盖 ATLAS_WORKSPACE 与 default_workspace）
+flag.graph.cycle: 按周期名称或 ID 筛选
+flag.graph.output: "输出格式：table|json|yaml|dot"
+flag.graph.root: 从指定根任务 Key 或 ID 展开星图
+flag.version.output: "输出格式：text|json|yaml"
+flag.version.server: 同时探测已配置服务端的 /api/meta 版本信息
+usage.footer.more_info: 使用 "{{.CommandPath}} [command] --help" 查看子命令的详细帮助。
+usage.heading.additional_commands: 附加命令
+usage.heading.aliases: 别名
+usage.heading.commands: 可用命令
+usage.heading.examples: 示例
+usage.heading.flags: 参数选项
+usage.heading.global_flags: 全局选项
+usage.heading.help_topics: 更多帮助主题
+usage.heading.usage: 用法

@@ -1,0 +1,333 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"sort"
+	"strings"
+
+	"github.com/google/uuid"
+	openapi_types "github.com/oapi-codegen/runtime/types"
+	"github.com/spf13/cobra"
+
+	"noa-atlas/cli/internal/api"
+	"noa-atlas/cli/internal/compat"
+	"noa-atlas/cli/internal/config"
+	"noa-atlas/cli/internal/output"
+)
+
+func newGraphCmd(profileFlag *string) *cobra.Command {
+	var (
+		project      string
+		cycle        string
+		rootTask     string
+		outputFormat string
+	)
+
+	cmd := &cobra.Command{
+		Use:     "graph",
+		Aliases: []string{"starmap"},
+		Short:   "Inspect the task dependency DAG (StarMap constellation)",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format := strings.ToLower(strings.TrimSpace(outputFormat))
+			if format == "" {
+				format = "table"
+			}
+			switch format {
+			case "table", "json", "yaml", "dot":
+			default:
+				return fmt.Errorf("不支持的输出格式 %q，可选值: table|json|yaml|dot", outputFormat)
+			}
+
+			eff, err := config.ResolveEffective(*profileFlag)
+			if err != nil {
+				return err
+			}
+			client, err := resolveClient(cmd, *profileFlag)
+			if err != nil {
+				return err
+			}
+			if err := requireCapability(cmd, *profileFlag, client, compat.Requirement{
+				Capability:    compat.CapStarMapConstellation,
+				MinAPIVersion: 2,
+				Policy:        compat.PolicyHardError,
+				Command:       "atlas graph",
+			}); err != nil {
+				return err
+			}
+
+			projScope := strings.TrimSpace(project)
+			cycleScope := strings.TrimSpace(cycle)
+			rootScope := strings.TrimSpace(rootTask)
+
+			if projScope == "" && cycleScope == "" && rootScope == "" {
+				projScope = strings.TrimSpace(eff.Profile.DefaultProject)
+			}
+			if projScope == "" && cycleScope == "" && rootScope == "" {
+				return fmt.Errorf("必须至少指定 --project、--cycle 或 --root 之一（或在 profile 中设置 default_project）")
+			}
+
+			params := &api.GetStarMapConstellationParams{}
+			if projScope != "" {
+				pid, err := resolveProjectID(cmd, client, projScope)
+				if err != nil {
+					return err
+				}
+				params.ProjectId = &pid
+			}
+			if cycleScope != "" {
+				cid, err := resolveCycleID(cmd.Context(), client, cycleScope)
+				if err != nil {
+					return err
+				}
+				params.CycleId = &cid
+			}
+			if rootScope != "" {
+				params.RootTask = &rootScope
+			}
+
+			graph, err := client.GetStarMap(cmd.Context(), params)
+			if err != nil {
+				return err
+			}
+
+			return renderStarMap(cmd.OutOrStdout(), format, graph)
+		},
+	}
+
+	cmd.Flags().StringVarP(&project, "project", "p", "", "Filter by project key prefix or ID")
+	cmd.Flags().StringVar(&cycle, "cycle", "", "Filter by cycle name or ID")
+	cmd.Flags().StringVar(&rootTask, "root", "", "Expand constellation from root task key or ID")
+	cmd.Flags().StringVarP(&outputFormat, "output", "o", "table", "Output format: table|json|yaml|dot")
+	return cmd
+}
+
+func resolveProjectID(cmd *cobra.Command, client *api.AtlasClient, raw string) (openapi_types.UUID, error) {
+	trimmed := strings.TrimSpace(raw)
+	if id, err := uuid.Parse(trimmed); err == nil {
+		return openapi_types.UUID(id), nil
+	}
+	projects, err := client.ListProjects(cmd.Context())
+	if err != nil {
+		return openapi_types.UUID{}, err
+	}
+	for _, p := range projects {
+		if p.KeyPrefix != nil && strings.EqualFold(*p.KeyPrefix, trimmed) {
+			return p.Id, nil
+		}
+	}
+	for _, p := range projects {
+		if strings.EqualFold(p.Name, trimmed) {
+			return p.Id, nil
+		}
+	}
+	return openapi_types.UUID{}, fmt.Errorf("未找到匹配的项目 %q", raw)
+}
+
+func renderStarMap(out io.Writer, format string, graph *api.StarMapConstellationResponse) error {
+	switch format {
+	case "json":
+		return output.WriteJSON(out, graph)
+	case "yaml":
+		return output.WriteYAML(out, graph)
+	case "dot":
+		_, err := fmt.Fprint(out, renderStarMapDot(graph))
+		return err
+	default:
+		return renderStarMapTable(out, graph)
+	}
+}
+
+func renderStarMapTable(out io.Writer, graph *api.StarMapConstellationResponse) error {
+	nodeByID := make(map[openapi_types.UUID]api.StarMapNodeResponse, len(graph.Nodes))
+	readyCount := 0
+	blockedCount := 0
+	closedCount := 0
+	for _, n := range graph.Nodes {
+		nodeByID[n.Id] = n
+		if n.StateCategory == api.Closed {
+			closedCount++
+		} else if n.IsReady {
+			readyCount++
+		} else {
+			blockedCount++
+		}
+	}
+
+	blockersByTarget := make(map[openapi_types.UUID][]string)
+	for _, e := range graph.Edges {
+		if e.Kind != "Blocks" {
+			continue
+		}
+		src, ok := nodeByID[e.Source]
+		if !ok || src.StateCategory == api.Closed {
+			continue
+		}
+		blockersByTarget[e.Target] = append(blockersByTarget[e.Target], src.DisplayKey)
+	}
+	for k := range blockersByTarget {
+		sort.Strings(blockersByTarget[k])
+	}
+
+	sortedNodes := make([]api.StarMapNodeResponse, len(graph.Nodes))
+	copy(sortedNodes, graph.Nodes)
+	sort.Slice(sortedNodes, func(i, j int) bool {
+		ri, rj := starMapNodeRank(sortedNodes[i]), starMapNodeRank(sortedNodes[j])
+		if ri != rj {
+			return ri < rj
+		}
+		return sortedNodes[i].Number < sortedNodes[j].Number
+	})
+
+	if _, err := fmt.Fprintf(
+		out,
+		"Nodes: %d | Ready: %d | Blocked: %d | Closed: %d | Edges: %d\n",
+		len(graph.Nodes), readyCount, blockedCount, closedCount, len(graph.Edges),
+	); err != nil {
+		return err
+	}
+
+	if len(sortedNodes) > 0 {
+		headers := []string{"KEY", "STATE", "READY", "BLOCKERS", "PARENT", "TITLE"}
+		rows := make([][]string, 0, len(sortedNodes))
+		for _, n := range sortedNodes {
+			ready := "no"
+			if n.IsReady {
+				ready = "yes"
+			}
+			blockerStr := "-"
+			if keys := blockersByTarget[n.Id]; len(keys) > 0 {
+				blockerStr = strings.Join(keys, ",")
+			} else if n.UnresolvedBlockerCount > 0 {
+				blockerStr = fmt.Sprintf("%d external", n.UnresolvedBlockerCount)
+			}
+			parentStr := "-"
+			if n.ParentTaskId != nil {
+				if p, ok := nodeByID[*n.ParentTaskId]; ok {
+					parentStr = p.DisplayKey
+				} else {
+					parentStr = n.ParentTaskId.String()
+				}
+			}
+			rows = append(rows, []string{
+				n.DisplayKey,
+				n.StateName,
+				ready,
+				blockerStr,
+				parentStr,
+				n.Title,
+			})
+		}
+		if err := output.WriteTable(out, headers, rows); err != nil {
+			return err
+		}
+	}
+
+	if len(graph.Edges) > 0 {
+		if _, err := fmt.Fprintln(out, "\nEdges:"); err != nil {
+			return err
+		}
+		for _, e := range graph.Edges {
+			srcKey := e.Source.String()
+			if s, ok := nodeByID[e.Source]; ok {
+				srcKey = s.DisplayKey
+			}
+			dstKey := e.Target.String()
+			if t, ok := nodeByID[e.Target]; ok {
+				dstKey = t.DisplayKey
+			}
+			label := edgeDisplayLabel(e)
+			if e.Kind == "RelatesTo" {
+				if _, err := fmt.Fprintf(out, "  - %s <--[%s]--> %s (%s)\n", srcKey, label, dstKey, e.Kind); err != nil {
+					return err
+				}
+			} else {
+				if _, err := fmt.Fprintf(out, "  - %s --[%s]--> %s (%s)\n", srcKey, label, dstKey, e.Kind); err != nil {
+					return err
+				}
+			}
+		}
+	}
+
+	return nil
+}
+
+func starMapNodeRank(n api.StarMapNodeResponse) int {
+	if n.StateCategory == api.Closed {
+		return 2
+	}
+	if n.IsReady {
+		return 0
+	}
+	return 1
+}
+
+func edgeDisplayLabel(e api.StarMapEdgeResponse) string {
+	if e.OutwardLabel != nil && strings.TrimSpace(*e.OutwardLabel) != "" {
+		return strings.TrimSpace(*e.OutwardLabel)
+	}
+	if e.LinkTypeKey != nil && strings.TrimSpace(*e.LinkTypeKey) != "" {
+		return strings.TrimSpace(*e.LinkTypeKey)
+	}
+	return e.Kind
+}
+
+func renderStarMapDot(graph *api.StarMapConstellationResponse) string {
+	var b strings.Builder
+	b.WriteString("digraph NoaAtlas {\n")
+	b.WriteString("  rankdir=LR;\n")
+	b.WriteString("  node [shape=box, style=rounded];\n")
+
+	for _, n := range graph.Nodes {
+		id := escapeDot(n.DisplayKey)
+		label := escapeDot(n.DisplayKey + "\\n" + n.Title)
+		color := "#64748b"
+		if n.StateCategory == api.Closed {
+			color = "#16a34a"
+		} else if n.IsReady {
+			color = "#2563eb"
+		} else {
+			color = "#dc2626"
+		}
+		fmt.Fprintf(&b, "  \"%s\" [label=\"%s\", color=\"%s\"];\n", id, label, color)
+	}
+
+	nodeKey := make(map[openapi_types.UUID]string, len(graph.Nodes))
+	for _, n := range graph.Nodes {
+		nodeKey[n.Id] = n.DisplayKey
+	}
+
+	for _, e := range graph.Edges {
+		src, okSrc := nodeKey[e.Source]
+		if !okSrc {
+			src = e.Source.String()
+		}
+		dst, okDst := nodeKey[e.Target]
+		if !okDst {
+			dst = e.Target.String()
+		}
+		label := escapeDot(edgeDisplayLabel(e))
+		switch e.Kind {
+		case "Blocks":
+			fmt.Fprintf(&b, "  \"%s\" -> \"%s\" [label=\"%s\", style=solid, color=\"#dc2626\"];\n", escapeDot(src), escapeDot(dst), label)
+		case "Directed":
+			fmt.Fprintf(&b, "  \"%s\" -> \"%s\" [label=\"%s\", style=dashed, color=\"#2563eb\"];\n", escapeDot(src), escapeDot(dst), label)
+		case "ParentChild":
+			fmt.Fprintf(&b, "  \"%s\" -> \"%s\" [label=\"%s\", style=dotted, color=\"#64748b\"];\n", escapeDot(src), escapeDot(dst), label)
+		case "RelatesTo":
+			fmt.Fprintf(&b, "  \"%s\" -> \"%s\" [label=\"%s\", style=dotted, dir=none, color=\"#94a3b8\"];\n", escapeDot(src), escapeDot(dst), label)
+		default:
+			fmt.Fprintf(&b, "  \"%s\" -> \"%s\" [label=\"%s\", style=dotted, color=\"#94a3b8\"];\n", escapeDot(src), escapeDot(dst), label)
+		}
+	}
+
+	b.WriteString("}\n")
+	return b.String()
+}
+
+func escapeDot(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `"`, `\"`)
+	s = strings.ReplaceAll(s, "\n", `\n`)
+	return s
+}

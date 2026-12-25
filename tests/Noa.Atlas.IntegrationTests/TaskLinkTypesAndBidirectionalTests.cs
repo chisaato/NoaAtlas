@@ -398,6 +398,109 @@ public sealed class TaskLinkTypesAndBidirectionalTests
         Assert.Equal("existing_cycle_detected", (await enableAcyclic.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
     }
 
+    [Fact]
+    public async Task CrossTypeDagCycle_ParentCycle_UnlinkAudit_AndDirectionalJql_WorkEndToEnd()
+    {
+        await using var fixture = await AtlasTestFixture.CreateAsync();
+        await using var factory = fixture.CreateFactory();
+
+        var anon = factory.CreateApiClient();
+        var adminSession = await AuthTestHelpers.LoginAsync(anon);
+        var adminClient = factory.CreateApiClient();
+        AuthTestHelpers.SetBearer(adminClient, adminSession.AccessToken);
+
+        var workspaces = await adminClient.GetFromJsonAsync<JsonElement>("/api/workspaces");
+        var wsId = workspaces[0].GetProperty("id").GetGuid();
+
+        var projRes = await adminClient.PostAsJsonAsync("/api/projects", new { workspaceId = wsId, name = "DAG Hardening", keyPrefix = "DAG" });
+        Assert.Equal(HttpStatusCode.Created, projRes.StatusCode);
+        var projectId = (await projRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var taskA = await CreateTaskAsync(adminClient, projectId, "Task A");
+        var taskB = await CreateTaskAsync(adminClient, projectId, "Task B");
+        var taskC = await CreateTaskAsync(adminClient, projectId, "Task C");
+
+        // 1. 跨关联类型 DAG 闭环检测：A blocks B, B precedes C, C blocks A / C precedes A 均应拒绝
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.PostAsJsonAsync($"/api/tasks/{taskA.Key}/links", new
+        {
+            targetIdOrKey = taskB.Key,
+            linkTypeKey = "blocks"
+        })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.PostAsJsonAsync($"/api/tasks/{taskB.Key}/links", new
+        {
+            targetIdOrKey = taskC.Key,
+            linkTypeKey = "precedes"
+        })).StatusCode);
+
+        var crossBlocksCycle = await adminClient.PostAsJsonAsync($"/api/tasks/{taskC.Key}/links", new
+        {
+            targetIdOrKey = taskA.Key,
+            linkTypeKey = "blocks"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, crossBlocksCycle.StatusCode);
+
+        var crossPrecedesCycle = await adminClient.PostAsJsonAsync($"/api/tasks/{taskC.Key}/links", new
+        {
+            targetIdOrKey = taskA.Key,
+            linkTypeKey = "precedes"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, crossPrecedesCycle.StatusCode);
+
+        // 2. 方向化 JQL linkedIssues：blocked_by/depends_on 只返回 inward，blocks 只返回 outward，any 返回双向
+        var blockedByB = await adminClient.GetFromJsonAsync<JsonElement>($"/api/tasks?jql={Uri.EscapeDataString($"linkedIssues(\"{taskB.Key}\", \"blocked_by\")")}");
+        Assert.Contains(blockedByB.EnumerateArray(), x => x.GetProperty("displayKey").GetString() == taskA.Key);
+        Assert.DoesNotContain(blockedByB.EnumerateArray(), x => x.GetProperty("displayKey").GetString() == taskC.Key);
+
+        var blockedByA = await adminClient.GetFromJsonAsync<JsonElement>($"/api/tasks?jql={Uri.EscapeDataString($"linkedIssues(\"{taskA.Key}\", \"blocked_by\")")}");
+        Assert.Empty(blockedByA.EnumerateArray());
+
+        var blocksFromA = await adminClient.GetFromJsonAsync<JsonElement>($"/api/tasks?jql={Uri.EscapeDataString($"linkedIssues(\"{taskA.Key}\", \"blocks\")")}");
+        Assert.Contains(blocksFromA.EnumerateArray(), x => x.GetProperty("displayKey").GetString() == taskB.Key);
+
+        var followsC = await adminClient.GetFromJsonAsync<JsonElement>($"/api/tasks?jql={Uri.EscapeDataString($"linkedIssues(\"{taskC.Key}\", \"follows\")")}");
+        Assert.Contains(followsC.EnumerateArray(), x => x.GetProperty("displayKey").GetString() == taskB.Key);
+
+        var anyFromB = await adminClient.GetFromJsonAsync<JsonElement>($"/api/tasks?jql={Uri.EscapeDataString($"linkedIssues(\"{taskB.Key}\", \"blocks\", \"any\")")}");
+        Assert.Contains(anyFromB.EnumerateArray(), x => x.GetProperty("displayKey").GetString() == taskA.Key);
+
+        // 3. 删除关联写入 UNLINKED 审计日志
+        var unlinkRes = await adminClient.DeleteAsync($"/api/tasks/{taskC.Key}/links?targetIdOrKey={Uri.EscapeDataString(taskB.Key)}&linkTypeKey=follows");
+        Assert.Equal(HttpStatusCode.NoContent, unlinkRes.StatusCode);
+
+        var detailB = await GetTaskAsync(adminClient, taskB.Key);
+        Assert.Contains(detailB.GetProperty("activities").EnumerateArray(), a => a.GetProperty("action").GetString() == "UNLINKED");
+        var detailC = await GetTaskAsync(adminClient, taskC.Key);
+        Assert.Contains(detailC.GetProperty("activities").EnumerateArray(), a => a.GetProperty("action").GetString() == "UNLINKED");
+
+        // 4. 父任务层级环路校验与 ParentKey/ParentTitle 返回
+        var setParentB = await adminClient.PatchAsJsonAsync($"/api/tasks/{taskB.Key}", new { parentTaskId = taskA.Id });
+        Assert.Equal(HttpStatusCode.OK, setParentB.StatusCode);
+        var setParentC = await adminClient.PatchAsJsonAsync($"/api/tasks/{taskC.Key}", new { parentTaskId = taskB.Id });
+        Assert.Equal(HttpStatusCode.OK, setParentC.StatusCode);
+
+        var detailCWithParent = await GetTaskAsync(adminClient, taskC.Key);
+        Assert.Equal(taskB.Key, detailCWithParent.GetProperty("parentKey").GetString());
+        Assert.Equal("Task B", detailCWithParent.GetProperty("parentTitle").GetString());
+
+        var listWithParent = await adminClient.GetFromJsonAsync<JsonElement>("/api/tasks?projectKey=DAG");
+        var listItemC = listWithParent.EnumerateArray().Single(x => x.GetProperty("displayKey").GetString() == taskC.Key);
+        Assert.Equal(taskB.Key, listItemC.GetProperty("parentKey").GetString());
+
+        var selfParentRes = await adminClient.PatchAsJsonAsync($"/api/tasks/{taskA.Key}", new { parentTaskId = taskA.Id });
+        Assert.Equal(HttpStatusCode.BadRequest, selfParentRes.StatusCode);
+
+        var ancestorCycleRes = await adminClient.PatchAsJsonAsync($"/api/tasks/{taskA.Key}", new { parentTaskId = taskC.Id });
+        Assert.Equal(HttpStatusCode.BadRequest, ancestorCycleRes.StatusCode);
+
+        var missingParentRes = await adminClient.PatchAsJsonAsync($"/api/tasks/{taskA.Key}", new { parentTaskId = Guid.NewGuid() });
+        Assert.Equal(HttpStatusCode.BadRequest, missingParentRes.StatusCode);
+
+        // 5. 不存在的 rootTask 返回 404
+        var missingRoot = await adminClient.GetAsync("/api/starmap?rootTask=DAG-99999");
+        Assert.Equal(HttpStatusCode.NotFound, missingRoot.StatusCode);
+    }
+
     private static async Task<(Guid Id, string Key)> CreateTaskAsync(HttpClient client, Guid projectId, string title)
     {
         var res = await client.PostAsJsonAsync("/api/tasks", new

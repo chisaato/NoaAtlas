@@ -91,10 +91,15 @@ public sealed class StarMapController(
         if (!string.IsNullOrWhiteSpace(rootTask))
         {
             var resolved = await resolver.ResolveAsync(rootTask, ct);
-            if (resolved is not null)
+            if (resolved is null)
             {
-                rootId = resolved.Id;
+                return NotFound(new ApiErrorResponse("task_not_found", "未找到指定的根任务。"));
             }
+            if (!await accessService.HasTaskAccessAsync(current.PrincipalId, resolved, AclRole.Viewer, ct))
+            {
+                return Forbid();
+            }
+            rootId = resolved.Id;
         }
 
         var graph = await starMapService.BuildConstellationAsync(accessible, projectId, cycleId, rootId, ct);
@@ -189,6 +194,7 @@ public sealed class StarMapController(
             linkTypeKey,
             linkType,
             direction,
+            current.PrincipalId,
             ct);
         return removed
             ? NoContent()

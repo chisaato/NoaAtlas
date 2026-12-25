@@ -654,6 +654,75 @@ type SavedViewResponse struct {
 	WorkspaceId  openapi_types.UUID `json:"workspaceId"`
 }
 
+// ServerMetaResponse defines model for ServerMetaResponse.
+type ServerMetaResponse struct {
+	ApiVersion    int32    `json:"apiVersion"`
+	Capabilities  []string `json:"capabilities"`
+	Commit        string   `json:"commit"`
+	MinCliVersion string   `json:"minCliVersion"`
+	Service       string   `json:"service"`
+	Version       string   `json:"version"`
+}
+
+// StarMapConstellationResponse defines model for StarMapConstellationResponse.
+type StarMapConstellationResponse struct {
+	Edges []StarMapEdgeResponse `json:"edges"`
+	Nodes []StarMapNodeResponse `json:"nodes"`
+}
+
+// StarMapEdgeResponse defines model for StarMapEdgeResponse.
+type StarMapEdgeResponse struct {
+	Color        *string                        `json:"color"`
+	InwardLabel  *string                        `json:"inwardLabel"`
+	Kind         string                         `json:"kind"`
+	LinkTypeKey  *string                        `json:"linkTypeKey"`
+	OutwardLabel *string                        `json:"outwardLabel"`
+	Semantics    *StarMapEdgeResponse_Semantics `json:"semantics,omitempty"`
+	Source       openapi_types.UUID             `json:"source"`
+	Target       openapi_types.UUID             `json:"target"`
+}
+
+// StarMapEdgeResponseSemantics0 defines model for StarMapEdgeResponse.Semantics.0.
+type StarMapEdgeResponseSemantics0 = any
+
+// StarMapEdgeResponse_Semantics defines model for StarMapEdgeResponse.Semantics.
+type StarMapEdgeResponse_Semantics struct {
+	union json.RawMessage
+}
+
+// StarMapNodeResponse defines model for StarMapNodeResponse.
+type StarMapNodeResponse struct {
+	AssigneeKind           StarMapNodeResponse_AssigneeKind `json:"assigneeKind"`
+	AssigneeName           *string                          `json:"assigneeName"`
+	ChildDone              int32                            `json:"childDone"`
+	ChildTotal             int32                            `json:"childTotal"`
+	DisplayKey             string                           `json:"displayKey"`
+	Emoji                  *string                          `json:"emoji"`
+	Id                     openapi_types.UUID               `json:"id"`
+	IsImplicit             bool                             `json:"isImplicit"`
+	IsReady                bool                             `json:"isReady"`
+	Number                 int64                            `json:"number"`
+	ParentTaskId           *openapi_types.UUID              `json:"parentTaskId"`
+	Priority               TaskPriority                     `json:"priority"`
+	ProjectId              openapi_types.UUID               `json:"projectId"`
+	ProjectName            string                           `json:"projectName"`
+	ProjectPrefix          *string                          `json:"projectPrefix"`
+	ShortKey               *string                          `json:"shortKey"`
+	StateCategory          StateCategory                    `json:"stateCategory"`
+	StateColor             string                           `json:"stateColor"`
+	StateName              string                           `json:"stateName"`
+	Title                  string                           `json:"title"`
+	UnresolvedBlockerCount int32                            `json:"unresolvedBlockerCount"`
+}
+
+// StarMapNodeResponseAssigneeKind0 defines model for StarMapNodeResponse.AssigneeKind.0.
+type StarMapNodeResponseAssigneeKind0 = any
+
+// StarMapNodeResponse_AssigneeKind defines model for StarMapNodeResponse.AssigneeKind.
+type StarMapNodeResponse_AssigneeKind struct {
+	union json.RawMessage
+}
+
 // StateCategory defines model for StateCategory.
 type StateCategory string
 
@@ -729,7 +798,9 @@ type TaskDetailResponse struct {
 	MountedProjectIds      []openapi_types.UUID             `json:"mountedProjectIds"`
 	NamespaceProjectId     openapi_types.UUID               `json:"namespaceProjectId"`
 	Number                 int64                            `json:"number"`
+	ParentKey              *string                          `json:"parentKey"`
 	ParentTaskId           *openapi_types.UUID              `json:"parentTaskId"`
+	ParentTitle            *string                          `json:"parentTitle"`
 	Priority               TaskPriority                     `json:"priority"`
 	ProjectId              openapi_types.UUID               `json:"projectId"`
 	ProjectName            *string                          `json:"projectName"`
@@ -847,6 +918,7 @@ type TaskListItemResponse struct {
 	MountedProjectIds      []openapi_types.UUID              `json:"mountedProjectIds"`
 	NamespaceProjectId     openapi_types.UUID                `json:"namespaceProjectId"`
 	Number                 int64                             `json:"number"`
+	ParentKey              *string                           `json:"parentKey"`
 	ParentTaskId           *openapi_types.UUID               `json:"parentTaskId"`
 	Priority               TaskPriority                      `json:"priority"`
 	ProjectId              openapi_types.UUID                `json:"projectId"`
@@ -1061,6 +1133,13 @@ type LogoutSessionJSONBody0 = any
 // ListLinkTypesParams defines parameters for ListLinkTypes.
 type ListLinkTypesParams struct {
 	IncludeDisabled *bool `form:"includeDisabled,omitempty" json:"includeDisabled,omitempty"`
+}
+
+// GetStarMapConstellationParams defines parameters for GetStarMapConstellation.
+type GetStarMapConstellationParams struct {
+	ProjectId *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
+	CycleId   *openapi_types.UUID `form:"cycleId,omitempty" json:"cycleId,omitempty"`
+	RootTask  *string             `form:"rootTask,omitempty" json:"rootTask,omitempty"`
 }
 
 // ListTasksParams defines parameters for ListTasks.
@@ -1525,6 +1604,130 @@ func (t PrincipalItemResponse_Kind) MarshalJSON() ([]byte, error) {
 }
 
 func (t *PrincipalItemResponse_Kind) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsStarMapEdgeResponseSemantics0 returns the union data inside the StarMapEdgeResponse_Semantics as a StarMapEdgeResponseSemantics0
+func (t StarMapEdgeResponse_Semantics) AsStarMapEdgeResponseSemantics0() (StarMapEdgeResponseSemantics0, error) {
+	var body StarMapEdgeResponseSemantics0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStarMapEdgeResponseSemantics0 overwrites any union data inside the StarMapEdgeResponse_Semantics as the provided StarMapEdgeResponseSemantics0
+func (t *StarMapEdgeResponse_Semantics) FromStarMapEdgeResponseSemantics0(v StarMapEdgeResponseSemantics0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeStarMapEdgeResponseSemantics0 performs a merge with any union data inside the StarMapEdgeResponse_Semantics, using the provided StarMapEdgeResponseSemantics0
+func (t *StarMapEdgeResponse_Semantics) MergeStarMapEdgeResponseSemantics0(v StarMapEdgeResponseSemantics0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTaskLinkSemantics returns the union data inside the StarMapEdgeResponse_Semantics as a TaskLinkSemantics
+func (t StarMapEdgeResponse_Semantics) AsTaskLinkSemantics() (TaskLinkSemantics, error) {
+	var body TaskLinkSemantics
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTaskLinkSemantics overwrites any union data inside the StarMapEdgeResponse_Semantics as the provided TaskLinkSemantics
+func (t *StarMapEdgeResponse_Semantics) FromTaskLinkSemantics(v TaskLinkSemantics) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTaskLinkSemantics performs a merge with any union data inside the StarMapEdgeResponse_Semantics, using the provided TaskLinkSemantics
+func (t *StarMapEdgeResponse_Semantics) MergeTaskLinkSemantics(v TaskLinkSemantics) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t StarMapEdgeResponse_Semantics) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *StarMapEdgeResponse_Semantics) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsStarMapNodeResponseAssigneeKind0 returns the union data inside the StarMapNodeResponse_AssigneeKind as a StarMapNodeResponseAssigneeKind0
+func (t StarMapNodeResponse_AssigneeKind) AsStarMapNodeResponseAssigneeKind0() (StarMapNodeResponseAssigneeKind0, error) {
+	var body StarMapNodeResponseAssigneeKind0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStarMapNodeResponseAssigneeKind0 overwrites any union data inside the StarMapNodeResponse_AssigneeKind as the provided StarMapNodeResponseAssigneeKind0
+func (t *StarMapNodeResponse_AssigneeKind) FromStarMapNodeResponseAssigneeKind0(v StarMapNodeResponseAssigneeKind0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeStarMapNodeResponseAssigneeKind0 performs a merge with any union data inside the StarMapNodeResponse_AssigneeKind, using the provided StarMapNodeResponseAssigneeKind0
+func (t *StarMapNodeResponse_AssigneeKind) MergeStarMapNodeResponseAssigneeKind0(v StarMapNodeResponseAssigneeKind0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPrincipalKind returns the union data inside the StarMapNodeResponse_AssigneeKind as a PrincipalKind
+func (t StarMapNodeResponse_AssigneeKind) AsPrincipalKind() (PrincipalKind, error) {
+	var body PrincipalKind
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPrincipalKind overwrites any union data inside the StarMapNodeResponse_AssigneeKind as the provided PrincipalKind
+func (t *StarMapNodeResponse_AssigneeKind) FromPrincipalKind(v PrincipalKind) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePrincipalKind performs a merge with any union data inside the StarMapNodeResponse_AssigneeKind, using the provided PrincipalKind
+func (t *StarMapNodeResponse_AssigneeKind) MergePrincipalKind(v PrincipalKind) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t StarMapNodeResponse_AssigneeKind) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *StarMapNodeResponse_AssigneeKind) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -2396,6 +2599,9 @@ type ClientInterface interface {
 	// GetMe performs a GET /api/me (the `GetMe` operationId) request.
 	GetMe(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetServerMeta performs a GET /api/meta (the `GetServerMeta` operationId) request.
+	GetServerMeta(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListPrincipals performs a GET /api/principals (the `ListPrincipals` operationId) request.
 	ListPrincipals(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -2437,6 +2643,9 @@ type ClientInterface interface {
 	// UpdateProject performs a PATCH /api/projects/{id} (the `UpdateProject` operationId) request.
 	// Takes a body of the `application/json` content type.
 	UpdateProject(ctx context.Context, id openapi_types.UUID, body UpdateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetStarMapConstellation performs a GET /api/starmap (the `GetStarMapConstellation` operationId) request.
+	GetStarMapConstellation(ctx context.Context, params *GetStarMapConstellationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListTasks performs a GET /api/tasks (the `ListTasks` operationId) request.
 	ListTasks(ctx context.Context, params *ListTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3006,6 +3215,19 @@ func (c *Client) GetMe(ctx context.Context, reqEditors ...RequestEditorFn) (*htt
 	return c.Client.Do(req)
 }
 
+// GetServerMeta performs a GET /api/meta (the `GetServerMeta` operationId) request.
+func (c *Client) GetServerMeta(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetServerMetaRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListPrincipals performs a GET /api/principals (the `ListPrincipals` operationId) request.
 func (c *Client) ListPrincipals(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListPrincipalsRequest(c.Server)
@@ -3148,6 +3370,19 @@ func (c *Client) UpdateProjectWithApplicationWildcardPlusJSONBody(ctx context.Co
 // Takes a body of the `application/json` content type.
 func (c *Client) UpdateProject(ctx context.Context, id openapi_types.UUID, body UpdateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateProjectRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetStarMapConstellation performs a GET /api/starmap (the `GetStarMapConstellation` operationId) request.
+func (c *Client) GetStarMapConstellation(ctx context.Context, params *GetStarMapConstellationParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetStarMapConstellationRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -4459,6 +4694,33 @@ func NewGetMeRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetServerMetaRequest constructs an http.Request for the GetServerMeta method
+func NewGetServerMetaRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/meta"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListPrincipalsRequest constructs an http.Request for the ListPrincipals method
 func NewListPrincipalsRequest(server string) (*http.Request, error) {
 	var err error
@@ -4669,6 +4931,84 @@ func NewUpdateProjectRequestWithBody(server string, id openapi_types.UUID, conte
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetStarMapConstellationRequest constructs an http.Request for the GetStarMapConstellation method
+func NewGetStarMapConstellationRequest(server string, params *GetStarMapConstellationParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/starmap"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.ProjectId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "projectId", *params.ProjectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.CycleId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cycleId", *params.CycleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.RootTask != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "rootTask", *params.RootTask, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -6104,6 +6444,11 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	GetMeWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMeResponse, error)
 
+	// GetServerMetaWithResponse performs a GET /api/meta (the `GetServerMeta` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetServerMetaWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetServerMetaResponse, error)
+
 	// ListPrincipalsWithResponse performs a GET /api/principals (the `ListPrincipals` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -6155,6 +6500,11 @@ type ClientWithResponsesInterface interface {
 	// UpdateProjectWithResponse performs a PATCH /api/projects/{id} (the `UpdateProject` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	UpdateProjectWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectResponse, error)
+
+	// GetStarMapConstellationWithResponse performs a GET /api/starmap (the `GetStarMapConstellation` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetStarMapConstellationWithResponse(ctx context.Context, params *GetStarMapConstellationParams, reqEditors ...RequestEditorFn) (*GetStarMapConstellationResponse, error)
 
 	// ListTasksWithResponse performs a GET /api/tasks (the `ListTasks` operationId) request.
 	//
@@ -7278,6 +7628,47 @@ func (r GetMeResponse) ContentType() string {
 	return ""
 }
 
+type GetServerMetaResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ServerMetaResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetServerMetaResponse) GetJSON200() *ServerMetaResponse {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetServerMetaResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetServerMetaResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetServerMetaResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetServerMetaResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListPrincipalsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -7624,6 +8015,75 @@ func (r UpdateProjectResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateProjectResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetStarMapConstellationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StarMapConstellationResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetStarMapConstellationResponse) GetJSON200() *StarMapConstellationResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetStarMapConstellationResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetStarMapConstellationResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetStarMapConstellationResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetStarMapConstellationResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetStarMapConstellationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetStarMapConstellationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetStarMapConstellationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetStarMapConstellationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9503,6 +9963,17 @@ func (c *ClientWithResponses) GetMeWithResponse(ctx context.Context, reqEditors 
 	return ParseGetMeResponse(rsp)
 }
 
+// GetServerMetaWithResponse performs a GET /api/meta (the `GetServerMeta` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetServerMetaWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetServerMetaResponse, error) {
+	rsp, err := c.GetServerMeta(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetServerMetaResponse(rsp)
+}
+
 // ListPrincipalsWithResponse performs a GET /api/principals (the `ListPrincipals` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -9619,6 +10090,17 @@ func (c *ClientWithResponses) UpdateProjectWithResponse(ctx context.Context, id 
 		return nil, err
 	}
 	return ParseUpdateProjectResponse(rsp)
+}
+
+// GetStarMapConstellationWithResponse performs a GET /api/starmap (the `GetStarMapConstellation` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetStarMapConstellationWithResponse(ctx context.Context, params *GetStarMapConstellationParams, reqEditors ...RequestEditorFn) (*GetStarMapConstellationResponse, error) {
+	rsp, err := c.GetStarMapConstellation(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetStarMapConstellationResponse(rsp)
 }
 
 // ListTasksWithResponse performs a GET /api/tasks (the `ListTasks` operationId) request.
@@ -10928,6 +11410,35 @@ func ParseGetMeResponse(rsp *http.Response) (*GetMeResponse, error) {
 	return response, nil
 }
 
+// ParseGetServerMetaResponse parses an HTTP response from a GetServerMetaWithResponse call
+func ParseGetServerMetaResponse(rsp *http.Response) (*GetServerMetaResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetServerMetaResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ServerMetaResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 200:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
 // ParseListPrincipalsResponse parses an HTTP response from a ListPrincipalsWithResponse call
 func ParseListPrincipalsResponse(rsp *http.Response) (*ListPrincipalsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -11276,6 +11787,75 @@ func ParseUpdateProjectResponse(rsp *http.Response) (*UpdateProjectResponse, err
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 409:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseGetStarMapConstellationResponse parses an HTTP response from a GetStarMapConstellationWithResponse call
+func ParseGetStarMapConstellationResponse(rsp *http.Response) (*GetStarMapConstellationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetStarMapConstellationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StarMapConstellationResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
 		// Content-type (text/plain) unsupported
 
 	}

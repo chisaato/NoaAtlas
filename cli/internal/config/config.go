@@ -28,6 +28,7 @@ type Profile struct {
 // Config 表示 XDG 配置目录中的 atlas config.yaml。
 type Config struct {
 	CurrentProfile string             `yaml:"current_profile,omitempty"`
+	Language       string             `yaml:"language,omitempty"`
 	Profiles       map[string]Profile `yaml:"profiles,omitempty"`
 }
 
@@ -38,6 +39,7 @@ type Effective struct {
 	FrontendURL string
 	EnvToken    string
 	Workspace   string
+	Language    string
 	Profile     Profile
 	ConfigDir   string
 }
@@ -160,6 +162,7 @@ func ResolveEffectiveWithWorkspace(overrideProfile, overrideWorkspace string) (E
 		FrontendURL: frontendURL,
 		EnvToken:    envToken,
 		Workspace:   workspace,
+		Language:    strings.TrimSpace(cfg.Language),
 		Profile:     profile,
 		ConfigDir:   dir,
 	}, nil
