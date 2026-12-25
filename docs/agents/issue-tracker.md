@@ -25,3 +25,4 @@ NoaAtlas 当前没有远端 Git 托管仓库（无 `git remote`），规格（Sp
 - 本地 `.scratch/<feature-slug>/` 继续作为完整 Spec 与详细垂直切片 Ticket（`.scratch/<feature-slug>/issues/<NN>-<slug>.md`）的权威存档。
 - 同时使用本机已登录生产实例的 `atlas` CLI（项目 `ATLAS` / `NoaAtlas`）同步维护线上需求与 Ticket：开 Ticket 时在本地写详版，在线上创建简明版（包含标题、简明目标/验收要点及本地文档路径引用）。
 - 状态变更（开始实施 / 已完成 / 阻塞）时，同步更新本地 Markdown 与线上任务状态。
+- 面向 Agent 的端到端执行流程（查询裁剪、创建与父子关联、`--agent-summary` 收口及 CLI/Keyring 约束）见 [atlas-dogfooding](../../.agents/skills/atlas-dogfooding/SKILL.md)。
