@@ -92,15 +92,28 @@ func newMockContractServer(t *testing.T) *mockContractServer {
 			"children":               []any{},
 			"links": []map[string]any{
 				{
-					"sourceTaskId":   testTaskID,
-					"sourceKey":      "NOA-42",
-					"sourceTitle":    "Implement Ticket 04",
-					"sourceCategory": "Open",
-					"targetTaskId":   "01900000-0000-7000-8000-000000000101",
-					"targetKey":      "NOA-10",
-					"targetTitle":    "Ticket 02 DTO",
-					"targetCategory": "Closed",
-					"linkType":       "RelatesTo",
+					"sourceTaskId":         testTaskID,
+					"sourceKey":            "NOA-42",
+					"sourceTitle":          "Implement Ticket 04",
+					"sourceCategory":       "Open",
+					"targetTaskId":         "01900000-0000-7000-8000-000000000101",
+					"targetKey":            "NOA-10",
+					"targetTitle":          "Ticket 02 DTO",
+					"targetCategory":       "Closed",
+					"linkType":             "RelatesTo",
+					"linkTypeDefinitionId": "01900000-0000-7000-8000-000000000003",
+					"linkTypeKey":          "relates_to",
+					"linkTypeName":         "关联",
+					"semantics":            "Symmetric",
+					"outwardLabel":         "关联",
+					"inwardLabel":          "关联",
+					"color":                "#64748b",
+					"direction":            "Symmetric",
+					"perspectiveLabel":     "关联",
+					"counterpartTaskId":    "01900000-0000-7000-8000-000000000101",
+					"counterpartKey":       "NOA-10",
+					"counterpartTitle":     "Ticket 02 DTO",
+					"counterpartCategory":  "Closed",
 				},
 			},
 			"activities": []map[string]any{
@@ -334,7 +347,85 @@ func newMockContractServer(t *testing.T) *mockContractServer {
 		}
 	})
 
+	mux.HandleFunc("/api/link-types", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, []map[string]any{
+			{
+				"id":             "01900000-0000-7000-8000-000000000001",
+				"key":            "blocks",
+				"name":           "阻塞",
+				"outwardLabel":   "阻塞",
+				"inwardLabel":    "依赖于（被阻塞）",
+				"semantics":      "Blocking",
+				"enforceAcyclic": true,
+				"isSystem":       true,
+				"isEnabled":      true,
+				"color":          "#f59e0b",
+				"sortOrder":      10,
+				"usageCount":     1,
+			},
+			{
+				"id":             "01900000-0000-7000-8000-000000000002",
+				"key":            "precedes",
+				"name":           "先后顺序",
+				"outwardLabel":   "先于（前置）",
+				"inwardLabel":    "后于（后续）",
+				"semantics":      "Directed",
+				"enforceAcyclic": true,
+				"isSystem":       false,
+				"isEnabled":      true,
+				"color":          "#3b82f6",
+				"sortOrder":      20,
+				"usageCount":     0,
+			},
+		})
+	})
+
 	mux.HandleFunc("/api/tasks/", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/links") {
+			if r.Method == http.MethodPost {
+				var body map[string]any
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				rawType, _ := body["linkTypeKey"].(string)
+				rawDir, _ := body["direction"].(string)
+				direction := "Outward"
+				switch strings.ToLower(rawType) {
+				case "blocked_by", "blockedby", "depends_on", "dependson":
+					direction = "Inward"
+				case "relates_to":
+					direction = "Symmetric"
+				default:
+					if strings.EqualFold(rawDir, "Inward") {
+						direction = "Inward"
+					} else if strings.EqualFold(rawDir, "Symmetric") {
+						direction = "Symmetric"
+					}
+				}
+				semantics := "Blocking"
+				outLabel := "阻塞"
+				inLabel := "依赖于（被阻塞）"
+				if strings.EqualFold(rawType, "relates_to") {
+					semantics = "Symmetric"
+					outLabel = "关联"
+					inLabel = "关联"
+				}
+				writeJSON(w, http.StatusOK, map[string]any{
+					"sourceTaskId":         testTaskID,
+					"targetTaskId":         "01900000-0000-7000-8000-000000000101",
+					"linkType":             "Blocks",
+					"linkTypeDefinitionId": "01900000-0000-7000-8000-000000000001",
+					"linkTypeKey":          rawType,
+					"outwardLabel":         outLabel,
+					"inwardLabel":          inLabel,
+					"semantics":            semantics,
+					"direction":            direction,
+				})
+				return
+			}
+			if r.Method == http.MethodDelete {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
 		if strings.HasSuffix(r.URL.Path, "/activities") && r.Method == http.MethodPost {
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
@@ -456,7 +547,14 @@ func TestGetResources_AllFormatsAndAliases(t *testing.T) {
 		{"get views wide", []string{"get", "views", "-o", "wide"}, []string{"DENSITY", "compact", testViewID}},
 		{"get workflows alias wf", []string{"get", "wf"}, []string{"KEY", "simple", "Simple", "In Progress"}},
 		{"get workflows wide", []string{"get", "workflows", "-o", "wide"}, []string{"SYSTEM", "In Progress(Active)", testWorkflowID}},
-		{"describe task", []string{"describe", "task", "NOA-42"}, []string{"NOA-42", "Implement Ticket 04", "Initial body", "RelatesTo", "NOA-10", "Looks good to start!"}},
+		{"describe task", []string{"describe", "task", "NOA-42"}, []string{"NOA-42", "Implement Ticket 04", "Initial body", "关联 <-> NOA-10", "Looks good to start!"}},
+		{"get link types", []string{"get", "link-types"}, []string{"KEY", "blocks", "precedes", "Blocking", "Directed"}},
+		{"get link types markdown", []string{"get", "link-types", "-o", "md"}, []string{"| KEY | NAME |", "| --- | --- |", "| blocks |"}},
+		{"link tasks", []string{"link", "NOA-42", "NOA-10", "--type", "blocks"}, []string{"Linked NOA-42 -> NOA-10 (阻塞)"}},
+		{"link tasks inward", []string{"link", "NOA-42", "NOA-10", "--type", "blocks", "--direction", "Inward"}, []string{"Linked NOA-42 <- NOA-10 (依赖于（被阻塞） / canonical: NOA-10 阻塞 -> NOA-42)"}},
+		{"link tasks blocked_by alias", []string{"link", "NOA-42", "NOA-10", "--type", "blocked_by"}, []string{"Linked NOA-42 <- NOA-10 (依赖于（被阻塞） / canonical: NOA-10 阻塞 -> NOA-42)"}},
+		{"link tasks symmetric", []string{"link", "NOA-42", "NOA-10", "--type", "relates_to", "--direction", "Symmetric"}, []string{"Linked NOA-42 <-> NOA-10 (关联)"}},
+		{"unlink tasks", []string{"unlink", "NOA-42", "NOA-10", "--type", "blocks"}, []string{"Unlinked NOA-42 and NOA-10 (blocks)"}},
 		{"view task", []string{"view", "NOA-42"}, []string{"NOA-42", "Implement Ticket 04", "Initial body"}},
 		{"get single task", []string{"get", "t", "NOA-42"}, []string{"NOA-42", "Implement Ticket 04"}},
 	}

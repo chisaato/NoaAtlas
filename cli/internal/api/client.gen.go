@@ -95,6 +95,51 @@ func (e StateCategory) Valid() bool {
 	}
 }
 
+// Defines values for TaskLinkDirection.
+const (
+	TaskLinkDirectionInward    TaskLinkDirection = "Inward"
+	TaskLinkDirectionOutward   TaskLinkDirection = "Outward"
+	TaskLinkDirectionSymmetric TaskLinkDirection = "Symmetric"
+)
+
+// Valid indicates whether the value is a known member of the TaskLinkDirection enum.
+func (e TaskLinkDirection) Valid() bool {
+	switch e {
+	case TaskLinkDirectionInward:
+		return true
+	case TaskLinkDirectionOutward:
+		return true
+	case TaskLinkDirectionSymmetric:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TaskLinkSemantics.
+const (
+	TaskLinkSemanticsBlocking  TaskLinkSemantics = "Blocking"
+	TaskLinkSemanticsDirected  TaskLinkSemantics = "Directed"
+	TaskLinkSemanticsDuplicate TaskLinkSemantics = "Duplicate"
+	TaskLinkSemanticsSymmetric TaskLinkSemantics = "Symmetric"
+)
+
+// Valid indicates whether the value is a known member of the TaskLinkSemantics enum.
+func (e TaskLinkSemantics) Valid() bool {
+	switch e {
+	case TaskLinkSemanticsBlocking:
+		return true
+	case TaskLinkSemanticsDirected:
+		return true
+	case TaskLinkSemanticsDuplicate:
+		return true
+	case TaskLinkSemanticsSymmetric:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TaskLinkType.
 const (
 	Blocks     TaskLinkType = "Blocks"
@@ -351,8 +396,26 @@ type CreateCycleRequest struct {
 
 // CreateLinkRequest defines model for CreateLinkRequest.
 type CreateLinkRequest struct {
-	LinkType      *TaskLinkType `json:"linkType,omitempty"`
-	TargetIdOrKey string        `json:"targetIdOrKey"`
+	Direction     *CreateLinkRequest_Direction `json:"direction,omitempty"`
+	LinkType      *CreateLinkRequest_LinkType  `json:"linkType,omitempty"`
+	LinkTypeKey   *string                      `json:"linkTypeKey"`
+	TargetIdOrKey string                       `json:"targetIdOrKey"`
+}
+
+// CreateLinkRequestDirection0 defines model for CreateLinkRequest.Direction.0.
+type CreateLinkRequestDirection0 = any
+
+// CreateLinkRequest_Direction defines model for CreateLinkRequest.Direction.
+type CreateLinkRequest_Direction struct {
+	union json.RawMessage
+}
+
+// CreateLinkRequestLinkType0 defines model for CreateLinkRequest.LinkType.0.
+type CreateLinkRequestLinkType0 = any
+
+// CreateLinkRequest_LinkType defines model for CreateLinkRequest.LinkType.
+type CreateLinkRequest_LinkType struct {
+	union json.RawMessage
 }
 
 // CreateProjectRequest defines model for CreateProjectRequest.
@@ -702,26 +765,67 @@ type TaskDetailResponse_StateCategory struct {
 
 // TaskLinkDetailResponse defines model for TaskLinkDetailResponse.
 type TaskLinkDetailResponse struct {
-	LinkType       TaskLinkType       `json:"linkType"`
-	SourceCategory StateCategory      `json:"sourceCategory"`
-	SourceKey      string             `json:"sourceKey"`
-	SourceTaskId   openapi_types.UUID `json:"sourceTaskId"`
-	SourceTitle    string             `json:"sourceTitle"`
-	TargetCategory StateCategory      `json:"targetCategory"`
-	TargetKey      string             `json:"targetKey"`
-	TargetTaskId   openapi_types.UUID `json:"targetTaskId"`
-	TargetTitle    string             `json:"targetTitle"`
+	Color                string             `json:"color"`
+	CounterpartCategory  StateCategory      `json:"counterpartCategory"`
+	CounterpartKey       string             `json:"counterpartKey"`
+	CounterpartTaskId    openapi_types.UUID `json:"counterpartTaskId"`
+	CounterpartTitle     string             `json:"counterpartTitle"`
+	Direction            TaskLinkDirection  `json:"direction"`
+	InwardLabel          string             `json:"inwardLabel"`
+	LinkType             TaskLinkType       `json:"linkType"`
+	LinkTypeDefinitionId openapi_types.UUID `json:"linkTypeDefinitionId"`
+	LinkTypeKey          string             `json:"linkTypeKey"`
+	LinkTypeName         string             `json:"linkTypeName"`
+	OutwardLabel         string             `json:"outwardLabel"`
+	PerspectiveLabel     string             `json:"perspectiveLabel"`
+	Semantics            TaskLinkSemantics  `json:"semantics"`
+	SourceCategory       StateCategory      `json:"sourceCategory"`
+	SourceKey            string             `json:"sourceKey"`
+	SourceTaskId         openapi_types.UUID `json:"sourceTaskId"`
+	SourceTitle          string             `json:"sourceTitle"`
+	TargetCategory       StateCategory      `json:"targetCategory"`
+	TargetKey            string             `json:"targetKey"`
+	TargetTaskId         openapi_types.UUID `json:"targetTaskId"`
+	TargetTitle          string             `json:"targetTitle"`
 }
+
+// TaskLinkDirection defines model for TaskLinkDirection.
+type TaskLinkDirection string
 
 // TaskLinkResponse defines model for TaskLinkResponse.
 type TaskLinkResponse struct {
-	LinkType     TaskLinkType       `json:"linkType"`
-	SourceTaskId openapi_types.UUID `json:"sourceTaskId"`
-	TargetTaskId openapi_types.UUID `json:"targetTaskId"`
+	Direction            TaskLinkDirection  `json:"direction"`
+	InwardLabel          string             `json:"inwardLabel"`
+	LinkType             TaskLinkType       `json:"linkType"`
+	LinkTypeDefinitionId openapi_types.UUID `json:"linkTypeDefinitionId"`
+	LinkTypeKey          string             `json:"linkTypeKey"`
+	OutwardLabel         string             `json:"outwardLabel"`
+	Semantics            TaskLinkSemantics  `json:"semantics"`
+	SourceTaskId         openapi_types.UUID `json:"sourceTaskId"`
+	TargetTaskId         openapi_types.UUID `json:"targetTaskId"`
 }
+
+// TaskLinkSemantics defines model for TaskLinkSemantics.
+type TaskLinkSemantics string
 
 // TaskLinkType defines model for TaskLinkType.
 type TaskLinkType string
+
+// TaskLinkTypeResponse defines model for TaskLinkTypeResponse.
+type TaskLinkTypeResponse struct {
+	Color          string             `json:"color"`
+	EnforceAcyclic bool               `json:"enforceAcyclic"`
+	Id             openapi_types.UUID `json:"id"`
+	InwardLabel    string             `json:"inwardLabel"`
+	IsEnabled      bool               `json:"isEnabled"`
+	IsSystem       bool               `json:"isSystem"`
+	Key            string             `json:"key"`
+	Name           string             `json:"name"`
+	OutwardLabel   string             `json:"outwardLabel"`
+	Semantics      TaskLinkSemantics  `json:"semantics"`
+	SortOrder      int32              `json:"sortOrder"`
+	UsageCount     int32              `json:"usageCount"`
+}
 
 // TaskListItemResponse defines model for TaskListItemResponse.
 type TaskListItemResponse struct {
@@ -954,6 +1058,11 @@ type LogoutSessionApplicationWildcardPlusJSONBody0 = any
 // LogoutSessionJSONBody0 defines model for LogoutSessionJSONBody.0.
 type LogoutSessionJSONBody0 = any
 
+// ListLinkTypesParams defines parameters for ListLinkTypes.
+type ListLinkTypesParams struct {
+	IncludeDisabled *bool `form:"includeDisabled,omitempty" json:"includeDisabled,omitempty"`
+}
+
 // ListTasksParams defines parameters for ListTasks.
 type ListTasksParams struct {
 	Jql             *string             `form:"jql,omitempty" json:"jql,omitempty"`
@@ -969,8 +1078,10 @@ type ListTasksParams struct {
 
 // RemoveTaskLinkParams defines parameters for RemoveTaskLink.
 type RemoveTaskLinkParams struct {
-	TargetIdOrKey *string       `form:"targetIdOrKey,omitempty" json:"targetIdOrKey,omitempty"`
-	LinkType      *TaskLinkType `form:"linkType,omitempty" json:"linkType,omitempty"`
+	TargetIdOrKey *string            `form:"targetIdOrKey,omitempty" json:"targetIdOrKey,omitempty"`
+	LinkType      *TaskLinkType      `form:"linkType,omitempty" json:"linkType,omitempty"`
+	LinkTypeKey   *string            `form:"linkTypeKey,omitempty" json:"linkTypeKey,omitempty"`
+	Direction     *TaskLinkDirection `form:"direction,omitempty" json:"direction,omitempty"`
 }
 
 // ListTokensParams defines parameters for ListTokens.
@@ -1107,6 +1218,130 @@ type UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody = UpsertWorkspa
 
 // UpsertWorkspaceMemberJSONRequestBody defines body for UpsertWorkspaceMember for application/json ContentType.
 type UpsertWorkspaceMemberJSONRequestBody = UpsertWorkspaceMemberRequest
+
+// AsCreateLinkRequestDirection0 returns the union data inside the CreateLinkRequest_Direction as a CreateLinkRequestDirection0
+func (t CreateLinkRequest_Direction) AsCreateLinkRequestDirection0() (CreateLinkRequestDirection0, error) {
+	var body CreateLinkRequestDirection0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateLinkRequestDirection0 overwrites any union data inside the CreateLinkRequest_Direction as the provided CreateLinkRequestDirection0
+func (t *CreateLinkRequest_Direction) FromCreateLinkRequestDirection0(v CreateLinkRequestDirection0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateLinkRequestDirection0 performs a merge with any union data inside the CreateLinkRequest_Direction, using the provided CreateLinkRequestDirection0
+func (t *CreateLinkRequest_Direction) MergeCreateLinkRequestDirection0(v CreateLinkRequestDirection0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTaskLinkDirection returns the union data inside the CreateLinkRequest_Direction as a TaskLinkDirection
+func (t CreateLinkRequest_Direction) AsTaskLinkDirection() (TaskLinkDirection, error) {
+	var body TaskLinkDirection
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTaskLinkDirection overwrites any union data inside the CreateLinkRequest_Direction as the provided TaskLinkDirection
+func (t *CreateLinkRequest_Direction) FromTaskLinkDirection(v TaskLinkDirection) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTaskLinkDirection performs a merge with any union data inside the CreateLinkRequest_Direction, using the provided TaskLinkDirection
+func (t *CreateLinkRequest_Direction) MergeTaskLinkDirection(v TaskLinkDirection) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateLinkRequest_Direction) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateLinkRequest_Direction) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreateLinkRequestLinkType0 returns the union data inside the CreateLinkRequest_LinkType as a CreateLinkRequestLinkType0
+func (t CreateLinkRequest_LinkType) AsCreateLinkRequestLinkType0() (CreateLinkRequestLinkType0, error) {
+	var body CreateLinkRequestLinkType0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateLinkRequestLinkType0 overwrites any union data inside the CreateLinkRequest_LinkType as the provided CreateLinkRequestLinkType0
+func (t *CreateLinkRequest_LinkType) FromCreateLinkRequestLinkType0(v CreateLinkRequestLinkType0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateLinkRequestLinkType0 performs a merge with any union data inside the CreateLinkRequest_LinkType, using the provided CreateLinkRequestLinkType0
+func (t *CreateLinkRequest_LinkType) MergeCreateLinkRequestLinkType0(v CreateLinkRequestLinkType0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTaskLinkType returns the union data inside the CreateLinkRequest_LinkType as a TaskLinkType
+func (t CreateLinkRequest_LinkType) AsTaskLinkType() (TaskLinkType, error) {
+	var body TaskLinkType
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTaskLinkType overwrites any union data inside the CreateLinkRequest_LinkType as the provided TaskLinkType
+func (t *CreateLinkRequest_LinkType) FromTaskLinkType(v TaskLinkType) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTaskLinkType performs a merge with any union data inside the CreateLinkRequest_LinkType, using the provided TaskLinkType
+func (t *CreateLinkRequest_LinkType) MergeTaskLinkType(v TaskLinkType) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateLinkRequest_LinkType) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateLinkRequest_LinkType) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // AsCreateTaskRequestInitialCategory0 returns the union data inside the CreateTaskRequest_InitialCategory as a CreateTaskRequestInitialCategory0
 func (t CreateTaskRequest_InitialCategory) AsCreateTaskRequestInitialCategory0() (CreateTaskRequestInitialCategory0, error) {
@@ -2155,6 +2390,9 @@ type ClientInterface interface {
 	// Takes a body of the `application/json` content type.
 	ValidateJql(ctx context.Context, body ValidateJqlJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListLinkTypes performs a GET /api/link-types (the `ListLinkTypes` operationId) request.
+	ListLinkTypes(ctx context.Context, params *ListLinkTypesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetMe performs a GET /api/me (the `GetMe` operationId) request.
 	GetMe(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -2732,6 +2970,19 @@ func (c *Client) ValidateJqlWithApplicationWildcardPlusJSONBody(ctx context.Cont
 // Takes a body of the `application/json` content type.
 func (c *Client) ValidateJql(ctx context.Context, body ValidateJqlJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewValidateJqlRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListLinkTypes performs a GET /api/link-types (the `ListLinkTypes` operationId) request.
+func (c *Client) ListLinkTypes(ctx context.Context, params *ListLinkTypesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListLinkTypesRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -4127,6 +4378,60 @@ func NewValidateJqlRequestWithBody(server string, contentType string, body io.Re
 	return req, nil
 }
 
+// NewListLinkTypesRequest constructs an http.Request for the ListLinkTypes method
+func NewListLinkTypesRequest(server string, params *ListLinkTypesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/link-types"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.IncludeDisabled != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "includeDisabled", *params.IncludeDisabled, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetMeRequest constructs an http.Request for the GetMe method
 func NewGetMeRequest(server string) (*http.Request, error) {
 	var err error
@@ -4803,6 +5108,30 @@ func NewRemoveTaskLinkRequest(server string, idOrKey string, params *RemoveTaskL
 		if params.LinkType != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "linkType", *params.LinkType, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.LinkTypeKey != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "linkTypeKey", *params.LinkTypeKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Direction != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "direction", *params.Direction, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -5764,6 +6093,11 @@ type ClientWithResponsesInterface interface {
 	// ValidateJqlWithResponse performs a POST /api/jql/validate (the `ValidateJql` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	ValidateJqlWithResponse(ctx context.Context, body ValidateJqlJSONRequestBody, reqEditors ...RequestEditorFn) (*ValidateJqlResponse, error)
+
+	// ListLinkTypesWithResponse performs a GET /api/link-types (the `ListLinkTypes` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ListLinkTypesWithResponse(ctx context.Context, params *ListLinkTypesParams, reqEditors ...RequestEditorFn) (*ListLinkTypesResponse, error)
 
 	// GetMeWithResponse performs a GET /api/me (the `GetMe` operationId) request.
 	//
@@ -6842,6 +7176,54 @@ func (r ValidateJqlResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ValidateJqlResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListLinkTypesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]TaskLinkTypeResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListLinkTypesResponse) GetJSON200() *[]TaskLinkTypeResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListLinkTypesResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r ListLinkTypesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListLinkTypesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListLinkTypesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListLinkTypesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9099,6 +9481,17 @@ func (c *ClientWithResponses) ValidateJqlWithResponse(ctx context.Context, body 
 	return ParseValidateJqlResponse(rsp)
 }
 
+// ListLinkTypesWithResponse performs a GET /api/link-types (the `ListLinkTypes` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListLinkTypesWithResponse(ctx context.Context, params *ListLinkTypesParams, reqEditors ...RequestEditorFn) (*ListLinkTypesResponse, error) {
+	rsp, err := c.ListLinkTypes(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListLinkTypesResponse(rsp)
+}
+
 // GetMeWithResponse performs a GET /api/me (the `GetMe` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -10447,6 +10840,45 @@ func ParseValidateJqlResponse(rsp *http.Response) (*ValidateJqlResponse, error) 
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseListLinkTypesResponse parses an HTTP response from a ListLinkTypesWithResponse call
+func ParseListLinkTypesResponse(rsp *http.Response) (*ListLinkTypesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListLinkTypesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []TaskLinkTypeResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case rsp.StatusCode == 200:
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:

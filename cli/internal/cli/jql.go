@@ -220,7 +220,7 @@ func buildJqlSchema() jqlSchemaDocument {
 				Name:        "linkedIssues",
 				Signature:   "linkedIssues(idOrKey, [linkType])",
 				Category:    "predicate",
-				Description: "AI 拓扑谓词：筛选与指定任务存在关联的任务；可选 linkType 为 Blocks / RelatesTo / Duplicates",
+				Description: "AI 拓扑谓词：筛选与指定任务存在关联的任务；可选 linkType 为关联类型 Key（如 blocks / precedes / relates_to / duplicates）或旧枚举",
 				Example:     `linkedIssues("PROJ-12", "Blocks")`,
 			},
 			{

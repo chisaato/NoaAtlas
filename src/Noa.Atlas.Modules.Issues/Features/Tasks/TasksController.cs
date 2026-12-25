@@ -119,7 +119,20 @@ public sealed class TasksController(
         string TargetKey,
         string TargetTitle,
         StateCategory TargetCategory,
-        TaskLinkType LinkType);
+        TaskLinkType LinkType,
+        Guid LinkTypeDefinitionId,
+        string LinkTypeKey,
+        string LinkTypeName,
+        TaskLinkSemantics Semantics,
+        string OutwardLabel,
+        string InwardLabel,
+        string Color,
+        TaskLinkDirection Direction,
+        string PerspectiveLabel,
+        Guid CounterpartTaskId,
+        string CounterpartKey,
+        string CounterpartTitle,
+        StateCategory CounterpartCategory);
 
     public sealed record TaskActivityResponse(
         Guid Id,
@@ -329,7 +342,8 @@ public sealed class TasksController(
 
         var blockedTaskIds = (await db.TaskLinks
             .AsNoTracking()
-            .Where(l => l.LinkType == TaskLinkType.Blocks && l.SourceTask!.State!.Category != StateCategory.Closed)
+            .Where(l => l.LinkTypeDefinition!.Semantics == TaskLinkSemantics.Blocking &&
+                        l.SourceTask!.State!.Category != StateCategory.Closed)
             .GroupBy(l => l.TargetTaskId)
             .Select(g => new { TaskId = g.Key, Count = g.Count() })
             .ToListAsync(ct))
@@ -443,7 +457,7 @@ public sealed class TasksController(
             return Forbid();
         }
 
-        return Ok(await BuildTaskDetailResponseAsync(task, ct));
+        return Ok(await BuildTaskDetailResponseAsync(task, current.PrincipalId, ct));
     }
 
     [HttpPost]
@@ -746,8 +760,14 @@ public sealed class TasksController(
         return NoContent();
     }
 
-    private async Task<TaskDetailResponse> BuildTaskDetailResponseAsync(TaskItem task, CancellationToken ct)
+    private async Task<TaskDetailResponse> BuildTaskDetailResponseAsync(TaskItem task, Guid actorPrincipalId, CancellationToken ct)
     {
+        var accessibleProjectIds = await accessService.GetAccessibleProjectIdsAsync(
+            actorPrincipalId,
+            AclRole.Viewer,
+            workspaceId: null,
+            ct);
+
         var aliases = await db.TaskKeyAliases
             .AsNoTracking()
             .Where(a => a.TaskId == task.Id)
@@ -770,20 +790,81 @@ public sealed class TasksController(
                 c.Priority))
             .ToListAsync(ct);
 
-        var links = await db.TaskLinks
+        var rawLinks = await db.TaskLinks
             .AsNoTracking()
             .Where(l => l.SourceTaskId == task.Id || l.TargetTaskId == task.Id)
-            .Select(l => new TaskLinkDetailResponse(
+            .Select(l => new
+            {
                 l.SourceTaskId,
-                l.SourceTask!.ShortKey ?? $"#{l.SourceTask.Number}",
-                l.SourceTask.Title,
-                l.SourceTask.State!.Category,
+                SourceProjectId = l.SourceTask!.ProjectId,
+                SourceKey = l.SourceTask.ShortKey ?? $"#{l.SourceTask.Number}",
+                SourceTitle = l.SourceTask.Title,
+                SourceCategory = l.SourceTask.State!.Category,
                 l.TargetTaskId,
-                l.TargetTask!.ShortKey ?? $"#{l.TargetTask.Number}",
-                l.TargetTask.Title,
-                l.TargetTask.State!.Category,
-                l.LinkType))
+                TargetProjectId = l.TargetTask!.ProjectId,
+                TargetKey = l.TargetTask.ShortKey ?? $"#{l.TargetTask.Number}",
+                TargetTitle = l.TargetTask.Title,
+                TargetCategory = l.TargetTask.State!.Category,
+                l.LinkType,
+                l.LinkTypeDefinitionId,
+                LinkTypeKey = l.LinkTypeDefinition!.Key,
+                LinkTypeName = l.LinkTypeDefinition.Name,
+                Semantics = l.LinkTypeDefinition.Semantics,
+                OutwardLabel = l.LinkTypeDefinition.OutwardLabel,
+                InwardLabel = l.LinkTypeDefinition.InwardLabel,
+                Color = l.LinkTypeDefinition.Color,
+                SortOrder = l.LinkTypeDefinition.SortOrder
+            })
+            .OrderBy(l => l.SortOrder)
+            .ThenBy(l => l.LinkTypeKey)
             .ToListAsync(ct);
+
+        var links = rawLinks
+            .Where(l =>
+            {
+                var counterpartProjectId = l.SourceTaskId == task.Id ? l.TargetProjectId : l.SourceProjectId;
+                return accessibleProjectIds.Contains(counterpartProjectId);
+            })
+            .Select(l =>
+            {
+                var isSymmetric = l.Semantics == TaskLinkSemantics.Symmetric;
+                var isOutward = l.SourceTaskId == task.Id;
+                var direction = isSymmetric
+                    ? TaskLinkDirection.Symmetric
+                    : isOutward ? TaskLinkDirection.Outward : TaskLinkDirection.Inward;
+                var perspectiveLabel = isSymmetric
+                    ? l.OutwardLabel
+                    : isOutward ? l.OutwardLabel : l.InwardLabel;
+                var counterpartId = isOutward ? l.TargetTaskId : l.SourceTaskId;
+                var counterpartKey = isOutward ? l.TargetKey : l.SourceKey;
+                var counterpartTitle = isOutward ? l.TargetTitle : l.SourceTitle;
+                var counterpartCategory = isOutward ? l.TargetCategory : l.SourceCategory;
+
+                return new TaskLinkDetailResponse(
+                    l.SourceTaskId,
+                    l.SourceKey,
+                    l.SourceTitle,
+                    l.SourceCategory,
+                    l.TargetTaskId,
+                    l.TargetKey,
+                    l.TargetTitle,
+                    l.TargetCategory,
+                    l.LinkType,
+                    l.LinkTypeDefinitionId,
+                    l.LinkTypeKey,
+                    l.LinkTypeName,
+                    l.Semantics,
+                    l.OutwardLabel,
+                    l.InwardLabel,
+                    l.Color,
+                    direction,
+                    perspectiveLabel,
+                    counterpartId,
+                    counterpartKey,
+                    counterpartTitle,
+                    counterpartCategory);
+            })
+            .ToList();
 
         var activities = await db.TaskActivities
             .AsNoTracking()
@@ -816,10 +897,10 @@ public sealed class TasksController(
             .Select(pt => pt.ProjectId)
             .ToListAsync(ct);
 
-        // 与 List 投影保持一致：统计尚未关闭的源任务指向本任务的 Blocks 依赖
+        // 与 List 投影保持一致：统计尚未关闭的源任务指向本任务的 Blocking 语义依赖
         var unresolvedBlockers = links.Count(l =>
             l.TargetTaskId == task.Id &&
-            l.LinkType == TaskLinkType.Blocks &&
+            l.Semantics == TaskLinkSemantics.Blocking &&
             l.SourceCategory != StateCategory.Closed);
         var stateCategory = task.State?.Category;
 

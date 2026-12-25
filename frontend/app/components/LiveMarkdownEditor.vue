@@ -13,19 +13,24 @@ const props = defineProps<{
   readonly?: boolean
   projectId?: string
   taskId?: string
+  defaultMode?: 'live' | 'split' | 'source'
+  startEditing?: boolean
+  minRows?: number
+  borderless?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
   save: [value: string]
   navigateTask: [idOrKey: string]
+  submitShortcut: []
 }>()
 
 const config = useRuntimeConfig()
 const api = useAtlasApi()
 
-const mode = ref<'live' | 'split' | 'source'>('live')
-const editingInline = ref(false)
+const mode = ref<'live' | 'split' | 'source'>(props.defaultMode ?? 'live')
+const editingInline = ref(Boolean(props.startEditing && !props.readonly))
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const uploading = ref(false)
@@ -319,8 +324,14 @@ async function openProtectedLink(url: string) {
 </script>
 
 <template>
-  <div class="rounded-lg border border-default/70 bg-default overflow-hidden">
-    <div class="flex items-center justify-between border-b border-default/70 bg-elevated/30 px-3 py-1.5 gap-2">
+  <div
+    class="bg-default overflow-hidden"
+    :class="borderless ? 'rounded-none border-0' : 'rounded-lg border border-default/70'"
+  >
+    <div
+      class="flex items-center justify-between gap-2 py-1.5"
+      :class="borderless ? 'border-b border-default/50 bg-transparent px-1' : 'border-b border-default/70 bg-elevated/30 px-3'"
+    >
       <div class="flex items-center gap-1.5 text-xs text-muted min-w-0">
         <UIcon name="i-lucide-file-text" class="size-3.5 shrink-0" />
         <span class="truncate">Markdown<span class="hidden sm:inline"> 笔记（支持粘贴图片、`#42` / `KEY-1` 跳转）</span></span>
@@ -387,7 +398,7 @@ async function openProtectedLink(url: string) {
         <textarea
           ref="textareaRef"
           v-model="draft"
-          rows="7"
+          :rows="minRows ?? 7"
           :readonly="readonly"
           :placeholder="placeholder || '支持 Markdown：**加粗**、`代码`、粘贴图片、- [ ] 待办项、#42 任务引用...'"
           class="w-full resize-y bg-transparent font-mono text-base sm:text-sm leading-relaxed text-default placeholder:text-muted focus:outline-none"
@@ -395,6 +406,8 @@ async function openProtectedLink(url: string) {
           @paste="handlePaste"
           @keydown.meta.s.prevent="emit('save', draft)"
           @keydown.ctrl.s.prevent="emit('save', draft)"
+          @keydown.meta.enter.prevent="emit('submitShortcut')"
+          @keydown.ctrl.enter.prevent="emit('submitShortcut')"
         />
       </div>
 

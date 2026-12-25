@@ -86,6 +86,7 @@ public sealed class Startup : StartupBase
         services.AddScoped<ProjectsService>();
         services.AddScoped<TaskIdentifierResolver>();
         services.AddScoped<TaskService>();
+        services.AddScoped<TaskLinkTypesService>();
         services.AddScoped<StarMapService>();
         services.AddScoped<JqlCompiler>();
 

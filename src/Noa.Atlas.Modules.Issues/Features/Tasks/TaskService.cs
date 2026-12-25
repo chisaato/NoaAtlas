@@ -285,7 +285,7 @@ public sealed class TaskService(
         {
             var unresolvedBlockers = await db.TaskLinks
                 .AsNoTracking()
-                .Where(l => l.TargetTaskId == task.Id && l.LinkType == TaskLinkType.Blocks)
+                .Where(l => l.TargetTaskId == task.Id && l.LinkTypeDefinition!.Semantics == TaskLinkSemantics.Blocking)
                 .Join(db.Tasks, l => l.SourceTaskId, s => s.Id, (_, s) => s)
                 .Join(db.WorkflowStates, s => s.StateId, ws => ws.Id, (_, ws) => ws.Category)
                 .CountAsync(cat => cat != StateCategory.Closed, ct);

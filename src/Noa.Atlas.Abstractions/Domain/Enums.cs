@@ -66,6 +66,21 @@ public enum TaskLinkType
     Duplicates = 2
 }
 
+public enum TaskLinkSemantics
+{
+    Blocking = 0,
+    Directed = 1,
+    Symmetric = 2,
+    Duplicate = 3
+}
+
+public enum TaskLinkDirection
+{
+    Outward = 0,
+    Inward = 1,
+    Symmetric = 2
+}
+
 public enum ViewDisplayType
 {
     List = 0,

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.StarMap;
 
 namespace Noa.Atlas.Modules.Issues.Data;
 
@@ -63,6 +64,13 @@ public static class IssuesDbInitializer
             };
 
             db.Workflows.AddRange(wfTodoSeed, wfSimpleSeed, wfEngineeringSeed);
+            db.SaveChanges();
+        }
+
+        // 1.5 默认任务关联类型（所有环境均初始化）
+        if (!db.TaskLinkTypes.Any())
+        {
+            db.TaskLinkTypes.AddRange(TaskLinkTypesService.CreateDefaultSeedDefinitions());
             db.SaveChanges();
         }
 
@@ -398,11 +406,13 @@ public static class IssuesDbInitializer
         db.Tasks.AddRange(tLife1, tLife2, tNote1, tAtlasRoot, tCore1, tCore2, tWeb1, tWeb2);
 
         // DAG 依赖：CORE-1 -> CORE-2 -> ATLAS-2 -> ATLAS-3
+        var blocksTypeId = db.TaskLinkTypes.Where(x => x.Key == "blocks").Select(x => x.Id).First();
+        var relatesTypeId = db.TaskLinkTypes.Where(x => x.Key == "relates_to").Select(x => x.Id).First();
         db.TaskLinks.AddRange(
-            new TaskLink { SourceTaskId = tCore1.Id, TargetTaskId = tCore2.Id, LinkType = TaskLinkType.Blocks },
-            new TaskLink { SourceTaskId = tCore2.Id, TargetTaskId = tWeb1.Id, LinkType = TaskLinkType.Blocks },
-            new TaskLink { SourceTaskId = tWeb1.Id, TargetTaskId = tWeb2.Id, LinkType = TaskLinkType.Blocks },
-            new TaskLink { SourceTaskId = tNote1.Id, TargetTaskId = tCore2.Id, LinkType = TaskLinkType.RelatesTo }
+            new TaskLink { SourceTaskId = tCore1.Id, TargetTaskId = tCore2.Id, LinkTypeDefinitionId = blocksTypeId, LinkType = TaskLinkType.Blocks },
+            new TaskLink { SourceTaskId = tCore2.Id, TargetTaskId = tWeb1.Id, LinkTypeDefinitionId = blocksTypeId, LinkType = TaskLinkType.Blocks },
+            new TaskLink { SourceTaskId = tWeb1.Id, TargetTaskId = tWeb2.Id, LinkTypeDefinitionId = blocksTypeId, LinkType = TaskLinkType.Blocks },
+            new TaskLink { SourceTaskId = tNote1.Id, TargetTaskId = tCore2.Id, LinkTypeDefinitionId = relatesTypeId, LinkType = TaskLinkType.RelatesTo }
         );
 
         // 将跨项目的任务拉入同一个全局 Cycle

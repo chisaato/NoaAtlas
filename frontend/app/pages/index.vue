@@ -25,6 +25,15 @@ const router = useRouter()
 const toast = useToast()
 const api = useAtlasApi()
 const ws = useAtlasWorkspace()
+const { openComposer } = useTaskComposer()
+
+function openCreateTask() {
+  openComposer({
+    modalOpen: createTaskOpen,
+    projectId: ws.activeProject.value?.id,
+    cycleId: ws.activeCycle.value?.id
+  })
+}
 
 // --- 任务与星图数据 ---
 const tasks = ref<TaskItem[]>([])
@@ -375,7 +384,7 @@ function openTaskPage(taskOrKey: TaskItem | string) {
 
 // --- 任务创建 / 速记 / 状态流转 ---
 async function handleQuickCapture(
-  payload: { title: string; projectId?: string; emoji?: string; cycleId?: string },
+  payload: { title: string; projectId?: string; emoji?: string; cycleId?: string; continuousAdd: boolean },
   done: (ok: boolean) => void
 ) {
   captureSubmitting.value = true
@@ -387,12 +396,27 @@ async function handleQuickCapture(
       cycleId: payload.cycleId
     })
     done(true)
+    const targetKey = getTaskRouteKey(created)
+    if (payload.continuousAdd) {
+      toast.add({
+        title: `已录入 ${created.displayKey}`,
+        description: created.title,
+        color: 'success',
+        actions: [{
+          label: '打开',
+          onClick: () => openTaskPage(targetKey)
+        }]
+      })
+      await refreshAll()
+      return
+    }
     toast.add({
       title: `已录入 ${created.displayKey}`,
       description: created.title,
       color: 'success'
     })
     await refreshAll()
+    openTaskPage(targetKey)
   } catch (err) {
     done(false)
     toast.add({
@@ -405,17 +429,43 @@ async function handleQuickCapture(
   }
 }
 
-async function handleCreateTask(payload: {
-  title: string
-  projectId?: string
-  priority: TaskPriority
-  cycleId?: string
-  emoji?: string
-  descriptionMd?: string
-}) {
+async function handleCreateTask(
+  payload: {
+    title: string
+    projectId?: string
+    priority: TaskPriority
+    cycleId?: string
+    emoji?: string
+    descriptionMd?: string
+    continuousAdd: boolean
+  },
+  done: (ok: boolean) => void
+) {
   createTaskSubmitting.value = true
   try {
-    const created = await api.createTask(payload)
+    const created = await api.createTask({
+      title: payload.title,
+      projectId: payload.projectId,
+      priority: payload.priority,
+      cycleId: payload.cycleId,
+      emoji: payload.emoji,
+      descriptionMd: payload.descriptionMd
+    })
+    done(true)
+    const targetKey = getTaskRouteKey(created)
+    if (payload.continuousAdd) {
+      toast.add({
+        title: `已创建 ${created.displayKey}`,
+        description: created.title,
+        color: 'success',
+        actions: [{
+          label: '打开',
+          onClick: () => openTaskPage(targetKey)
+        }]
+      })
+      await refreshAll()
+      return
+    }
     createTaskOpen.value = false
     toast.add({
       title: `已创建 ${created.displayKey}`,
@@ -423,7 +473,9 @@ async function handleCreateTask(payload: {
       color: 'success'
     })
     await refreshAll()
+    openTaskPage(targetKey)
   } catch (err) {
+    done(false)
     toast.add({
       title: '创建任务失败',
       description: err instanceof Error ? err.message : '未知错误',
@@ -726,7 +778,7 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
       @open-issues="handleOpenIssues"
       @toggle-view="handleToggleView"
       @delete-view="handleDeleteView"
-      @open-create-task="createTaskOpen = true"
+      @open-create-task="openCreateTask"
       @open-create-project="openCreateProject"
       @open-edit-project="openEditProject"
       @open-create-cycle="cycleModalOpen = true"
@@ -857,7 +909,7 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
                   color="primary"
                   icon="i-lucide-plus"
                   aria-label="新建任务"
-                  @click="createTaskOpen = true"
+                  @click="openCreateTask"
                 >
                   <span class="hidden sm:inline">新建任务</span>
                 </UButton>

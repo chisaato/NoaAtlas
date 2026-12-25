@@ -21,8 +21,22 @@ public sealed class StarMapController(
     TaskIdentifierResolver resolver,
     StarMapService starMapService) : ControllerBase
 {
-    public sealed record CreateLinkRequest(string TargetIdOrKey, TaskLinkType LinkType = TaskLinkType.Blocks);
-    public sealed record TaskLinkResponse(Guid SourceTaskId, Guid TargetTaskId, TaskLinkType LinkType);
+    public sealed record CreateLinkRequest(
+        string TargetIdOrKey,
+        TaskLinkType? LinkType = null,
+        string? LinkTypeKey = null,
+        TaskLinkDirection? Direction = null);
+
+    public sealed record TaskLinkResponse(
+        Guid SourceTaskId,
+        Guid TargetTaskId,
+        TaskLinkType LinkType,
+        Guid LinkTypeDefinitionId,
+        string LinkTypeKey,
+        string OutwardLabel,
+        string InwardLabel,
+        TaskLinkSemantics Semantics,
+        TaskLinkDirection Direction);
 
     [HttpGet("starmap")]
     [EndpointName("getStarMapConstellation")]
@@ -110,13 +124,35 @@ public sealed class StarMapController(
             return Forbid();
         }
 
-        var (ok, error) = await starMapService.AddLinkAsync(source.Id, target.Id, req.LinkType, current.PrincipalId, ct);
-        if (!ok)
+        var (ok, error, created) = await starMapService.AddLinkAsync(
+            source.Id,
+            target.Id,
+            req.LinkTypeKey,
+            req.LinkType,
+            req.Direction ?? TaskLinkDirection.Outward,
+            current.PrincipalId,
+            ct);
+        if (!ok || created is null)
         {
             return BadRequest(new ApiErrorResponse("invalid_link", error ?? "无法创建任务关联。"));
         }
 
-        return Ok(new TaskLinkResponse(source.Id, target.Id, req.LinkType));
+        var effectiveDirection = created.Semantics == TaskLinkSemantics.Symmetric
+            ? TaskLinkDirection.Symmetric
+            : created.SourceTaskId == source.Id
+                ? TaskLinkDirection.Outward
+                : TaskLinkDirection.Inward;
+
+        return Ok(new TaskLinkResponse(
+            created.SourceTaskId,
+            created.TargetTaskId,
+            created.LinkType,
+            created.LinkTypeDefinitionId,
+            created.LinkTypeKey,
+            created.OutwardLabel,
+            created.InwardLabel,
+            created.Semantics,
+            effectiveDirection));
     }
 
     [HttpDelete("tasks/{idOrKey}/links")]
@@ -128,7 +164,9 @@ public sealed class StarMapController(
     public async Task<IActionResult> RemoveLink(
         string idOrKey,
         [FromQuery] string targetIdOrKey,
-        [FromQuery] TaskLinkType linkType = TaskLinkType.Blocks,
+        [FromQuery] TaskLinkType? linkType = null,
+        [FromQuery] string? linkTypeKey = null,
+        [FromQuery] TaskLinkDirection? direction = null,
         CancellationToken ct = default)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -136,15 +174,24 @@ public sealed class StarMapController(
         var target = await resolver.ResolveAsync(targetIdOrKey, ct);
         if (source is null || target is null)
         {
-            return NotFound();
+            return NotFound(new ApiErrorResponse("task_not_found", "未找到源任务或目标任务。"));
         }
 
-        if (!await accessService.HasTaskAccessAsync(current.PrincipalId, source, AclRole.Member, ct))
+        if (!await accessService.HasTaskAccessAsync(current.PrincipalId, source, AclRole.Member, ct) ||
+            !await accessService.HasTaskAccessAsync(current.PrincipalId, target, AclRole.Member, ct))
         {
             return Forbid();
         }
 
-        var removed = await starMapService.RemoveLinkAsync(source.Id, target.Id, linkType, ct);
-        return removed ? NoContent() : NotFound();
+        var removed = await starMapService.RemoveLinkAsync(
+            source.Id,
+            target.Id,
+            linkTypeKey,
+            linkType,
+            direction,
+            ct);
+        return removed
+            ? NoContent()
+            : NotFound(new ApiErrorResponse("link_not_found", "未找到指定的任务关联。"));
     }
 }

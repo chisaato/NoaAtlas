@@ -66,15 +66,34 @@ public sealed class TaskKeyAlias
     public TaskItem? Task { get; set; }
 }
 
+public sealed class TaskLinkTypeDefinition
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public required string Key { get; set; }
+    public required string Name { get; set; }
+    public required string OutwardLabel { get; set; }
+    public required string InwardLabel { get; set; }
+    public TaskLinkSemantics Semantics { get; set; } = TaskLinkSemantics.Directed;
+    public bool EnforceAcyclic { get; set; }
+    public bool IsSystem { get; set; }
+    public bool IsEnabled { get; set; } = true;
+    public string Color { get; set; } = "#64748b";
+    public int SortOrder { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public sealed class TaskLink
 {
     public Guid SourceTaskId { get; set; }
     public Guid TargetTaskId { get; set; }
+    public Guid LinkTypeDefinitionId { get; set; }
     public TaskLinkType LinkType { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public TaskItem? SourceTask { get; set; }
     public TaskItem? TargetTask { get; set; }
+    public TaskLinkTypeDefinition? LinkTypeDefinition { get; set; }
 }
 
 public sealed class TaskActivity

@@ -1,0 +1,223 @@
+<script setup lang="ts">
+import { PRIORITY_META, type CycleItem, type ProjectItem, type TaskPriority } from '~/types/atlas'
+import { COMPOSER_NONE_VALUE, isComposerSubmitShortcut } from '~/utils/taskComposer'
+import type { CreateTaskPayload } from '~/composables/useTaskComposer'
+
+const props = withDefaults(defineProps<{
+  projects: ProjectItem[]
+  cycles: CycleItem[]
+  submitting?: boolean
+  variant?: 'modal' | 'page'
+  showExpand?: boolean
+}>(), {
+  variant: 'modal',
+  showExpand: false
+})
+
+const emit = defineEmits<{
+  create: [payload: CreateTaskPayload, done: (ok: boolean) => void]
+  cancel: []
+  expand: []
+}>()
+
+const { draft, resetAfterCreate } = useTaskComposer()
+const titleInputRef = ref<HTMLInputElement | null>(null)
+
+const projectItems = computed(() =>
+  props.projects.map(p => ({
+    label: p.keyPrefix ? `${p.keyPrefix} · ${p.name}` : p.name,
+    value: p.id
+  }))
+)
+
+const cycleItems = computed(() => [
+  { label: '不加入 Cycle', value: COMPOSER_NONE_VALUE },
+  ...props.cycles.map(c => ({ label: c.name, value: c.id }))
+])
+
+const priorityItems = (['Urgent', 'High', 'Medium', 'Low', 'None'] as TaskPriority[]).map(p => ({
+  label: PRIORITY_META[p].label,
+  value: p,
+  icon: PRIORITY_META[p].icon
+}))
+
+const emojiOptions = [
+  { label: '无图标', value: COMPOSER_NONE_VALUE },
+  ...['⚡', '💡', '🏠', '🐛', '📌', '🔌', '🎯'].map(e => ({
+    label: e,
+    value: e
+  }))
+]
+
+watch(
+  () => props.projects,
+  (list) => {
+    if (!list.length) return
+    if (!draft.value.projectId || !list.some(p => p.id === draft.value.projectId)) {
+      draft.value.projectId = list.find(p => !p.isImplicit)?.id ?? list[0]!.id
+    }
+  },
+  { immediate: true }
+)
+
+function focusTitle() {
+  nextTick(() => {
+    titleInputRef.value?.focus()
+  })
+}
+
+onMounted(() => {
+  focusTitle()
+})
+
+defineExpose({ focusTitle })
+
+function submit() {
+  const trimmed = draft.value.title.trim()
+  if (!trimmed || props.submitting) return
+  const continuous = draft.value.continuousAdd
+
+  emit(
+    'create',
+    {
+      title: trimmed,
+      projectId: draft.value.projectId || undefined,
+      priority: draft.value.priority,
+      cycleId: draft.value.cycleId === COMPOSER_NONE_VALUE ? undefined : draft.value.cycleId,
+      emoji: draft.value.emoji === COMPOSER_NONE_VALUE ? undefined : draft.value.emoji,
+      descriptionMd: draft.value.descriptionMd.trim() || undefined,
+      continuousAdd: continuous
+    },
+    (ok: boolean) => {
+      if (!ok) return
+      resetAfterCreate()
+      if (continuous) {
+        focusTitle()
+      }
+    }
+  )
+}
+
+function onTitleKeydown(e: KeyboardEvent) {
+  if (isComposerSubmitShortcut(e)) {
+    e.preventDefault()
+    submit()
+  }
+}
+</script>
+
+<template>
+  <form class="flex h-full min-h-0 flex-col" @submit.prevent="submit">
+    <!-- 主编辑区：仿 Linear 大画布 -->
+    <div
+      class="flex-1 min-h-0 overflow-y-auto"
+      :class="variant === 'page' ? 'mx-auto w-full max-w-4xl px-4 py-6 sm:px-8 sm:py-10 space-y-5' : 'space-y-4'"
+    >
+      <div class="flex items-start gap-2">
+        <USelect
+          v-model="draft.emoji"
+          :items="emojiOptions"
+          size="sm"
+          variant="ghost"
+          class="w-24 shrink-0 mt-1"
+          aria-label="图标"
+        />
+        <input
+          ref="titleInputRef"
+          v-model="draft.title"
+          type="text"
+          placeholder="任务标题..."
+          class="min-w-0 flex-1 bg-transparent text-2xl font-semibold tracking-tight text-default placeholder:text-muted focus:outline-none py-0.5"
+          :class="variant === 'page' ? 'sm:text-3xl' : 'sm:text-2xl'"
+          @keydown="onTitleKeydown"
+        >
+      </div>
+
+      <LiveMarkdownEditor
+        v-model="draft.descriptionMd"
+        :project-id="draft.projectId || undefined"
+        default-mode="live"
+        start-editing
+        :min-rows="variant === 'page' ? 12 : 8"
+        borderless
+        placeholder="补充描述、验收条件或直接粘贴截图..."
+        @submit-shortcut="submit"
+      />
+    </div>
+
+    <!-- 底部属性栏与提交操作 -->
+    <div
+      class="shrink-0 border-t border-default bg-default/95"
+      :class="variant === 'page' ? 'px-4 py-3 sm:px-8 pb-safe-4' : 'pt-3 mt-3'"
+    >
+      <div
+        class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+        :class="variant === 'page' ? 'mx-auto w-full max-w-4xl' : ''"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <USelect
+            v-model="draft.projectId"
+            :items="projectItems"
+            size="sm"
+            variant="soft"
+            class="min-w-36"
+            aria-label="所属项目"
+          />
+          <USelect
+            v-model="draft.priority"
+            :items="priorityItems"
+            size="sm"
+            variant="soft"
+            class="w-28"
+            aria-label="优先级"
+          />
+          <USelect
+            v-model="draft.cycleId"
+            :items="cycleItems"
+            size="sm"
+            variant="soft"
+            class="min-w-36"
+            aria-label="所属 Cycle"
+          />
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3">
+          <USwitch
+            v-model="draft.continuousAdd"
+            size="sm"
+            label="继续添加"
+          />
+
+          <div class="flex items-center gap-2">
+            <UButton
+              v-if="showExpand"
+              type="button"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              icon="i-lucide-maximize-2"
+              aria-label="展开到全屏编辑"
+              @click="emit('expand')"
+            />
+            <UButton
+              type="button"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              label="取消"
+              @click="emit('cancel')"
+            />
+            <UButton
+              type="submit"
+              color="primary"
+              size="sm"
+              :loading="submitting"
+              :disabled="!draft.title.trim()"
+              label="创建任务"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  </form>
+</template>

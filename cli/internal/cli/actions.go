@@ -363,6 +363,126 @@ func newPatchCmd(profileFlag *string) *cobra.Command {
 	return cmd
 }
 
+func parseLinkDirection(raw string, allowEmpty bool) (api.TaskLinkDirection, bool, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" && allowEmpty {
+		return "", false, nil
+	}
+	switch strings.ToLower(trimmed) {
+	case "", "outward", "out":
+		return api.TaskLinkDirectionOutward, true, nil
+	case "inward", "in":
+		return api.TaskLinkDirectionInward, true, nil
+	case "symmetric":
+		return api.TaskLinkDirectionSymmetric, true, nil
+	default:
+		return "", false, fmt.Errorf("无效的方向 %q，可选值: Outward, Inward, Symmetric", raw)
+	}
+}
+
+func newLinkCmd(profileFlag *string) *cobra.Command {
+	var (
+		linkType  string
+		direction string
+	)
+
+	cmd := &cobra.Command{
+		Use:   "link <source> <target>",
+		Short: "Create a directed or symmetric link between two tasks",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			eff, err := config.ResolveEffective(*profileFlag)
+			if err != nil {
+				return err
+			}
+			client, err := resolveClient(cmd, *profileFlag)
+			if err != nil {
+				return err
+			}
+
+			var dirStr string
+			if cmd.Flags().Changed("direction") || strings.TrimSpace(direction) != "" {
+				parsedDir, _, err := parseLinkDirection(direction, false)
+				if err != nil {
+					return err
+				}
+				dirStr = string(parsedDir)
+			}
+
+			res, err := client.AddTaskLink(cmd.Context(), args[0], api.AddTaskLinkPayload{
+				TargetIDOrKey: args[1],
+				LinkTypeKey:   strings.TrimSpace(linkType),
+				Direction:     dirStr,
+			})
+			if err != nil {
+				return err
+			}
+			notifyWrite(eff.ProfileName, "tasks")
+
+			if res.Semantics == api.TaskLinkSemanticsSymmetric || res.Direction == api.TaskLinkDirectionSymmetric {
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Linked %s <-> %s (%s)\n", args[0], args[1], res.OutwardLabel)
+				return err
+			}
+			if res.Direction == api.TaskLinkDirectionInward {
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Linked %s <- %s (%s / canonical: %s %s -> %s)\n", args[0], args[1], res.InwardLabel, args[1], res.OutwardLabel, args[0])
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Linked %s -> %s (%s)\n", args[0], args[1], res.OutwardLabel)
+			return err
+		},
+	}
+
+	cmd.Flags().StringVarP(&linkType, "type", "t", "blocks", "Link type key or alias (e.g. blocks, blocked_by, precedes, follows, relates_to, duplicates)")
+	cmd.Flags().StringVar(&direction, "direction", "", "Optional link direction relative to source task (Outward|Inward|Symmetric)")
+	return cmd
+}
+
+func newUnlinkCmd(profileFlag *string) *cobra.Command {
+	var (
+		linkType  string
+		direction string
+	)
+
+	cmd := &cobra.Command{
+		Use:   "unlink <source> <target>",
+		Short: "Remove a link between two tasks",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			eff, err := config.ResolveEffective(*profileFlag)
+			if err != nil {
+				return err
+			}
+			client, err := resolveClient(cmd, *profileFlag)
+			if err != nil {
+				return err
+			}
+
+			lt := strings.TrimSpace(linkType)
+			target := args[1]
+			params := &api.RemoveTaskLinkParams{
+				TargetIdOrKey: &target,
+				LinkTypeKey:   &lt,
+			}
+			if parsedDir, ok, err := parseLinkDirection(direction, true); err != nil {
+				return err
+			} else if ok {
+				params.Direction = &parsedDir
+			}
+
+			if err := client.RemoveTaskLink(cmd.Context(), args[0], params); err != nil {
+				return err
+			}
+			notifyWrite(eff.ProfileName, "tasks")
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Unlinked %s and %s (%s)\n", args[0], args[1], lt)
+			return err
+		},
+	}
+
+	cmd.Flags().StringVarP(&linkType, "type", "t", "blocks", "Link type key or alias to remove")
+	cmd.Flags().StringVar(&direction, "direction", "", "Optional direction filter (Outward|Inward|Symmetric)")
+	return cmd
+}
+
 func applyKVToDiff(diff *taskdoc.FieldDiff, field, val string) error {
 	switch field {
 	case "title":

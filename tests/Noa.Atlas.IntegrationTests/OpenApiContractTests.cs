@@ -127,8 +127,14 @@ public sealed class OpenApiContractTests
             ("/api/admin/invites", "get", "listAdminInvites"),
             ("/api/admin/invites", "post", "createAdminInvite"),
             ("/api/admin/invites/{id}", "delete", "revokeAdminInvite"),
-            // StarMapController & McpController
+            // StarMapController, TaskLinkTypesController & McpController
             ("/api/starmap", "get", "getStarMapConstellation"),
+            ("/api/link-types", "get", "listLinkTypes"),
+            ("/api/admin/link-types/templates", "get", "listAdminLinkTypeTemplates"),
+            ("/api/admin/link-types/apply-template", "post", "applyAdminLinkTypeTemplate"),
+            ("/api/admin/link-types", "post", "createAdminLinkType"),
+            ("/api/admin/link-types/{id}", "patch", "updateAdminLinkType"),
+            ("/api/admin/link-types/{id}", "delete", "deleteAdminLinkType"),
             ("/api/mcp", "post", "handleMcpJsonRpc"),
             // WorkspacesController
             ("/api/workspaces", "get", "listWorkspaces"),
@@ -203,6 +209,9 @@ public sealed class OpenApiContractTests
             "StarMapConstellationResponse",
             "StarMapNodeResponse",
             "StarMapEdgeResponse",
+            "TaskLinkTypeResponse",
+            "TaskLinkTypeTemplateResponse",
+            "TaskLinkTypeTemplateEntryResponse",
             "McpJsonRpcResponse",
             "ProjectAclItemResponse",
             "ProjectAclUpsertResponse",
@@ -251,6 +260,8 @@ public sealed class OpenApiContractTests
             "TaskPriority",
             "TaskResolution",
             "TaskLinkType",
+            "TaskLinkSemantics",
+            "TaskLinkDirection",
             "ViewDisplayType",
             "WorkspaceRole"
         })

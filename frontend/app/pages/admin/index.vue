@@ -415,6 +415,8 @@ const overrideItems = [
             </table>
           </div>
         </section>
+
+        <AdminLinkTypesSection />
       </template>
     </main>
   </div>

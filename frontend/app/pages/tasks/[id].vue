@@ -9,7 +9,7 @@ import {
   type SavedViewItem,
   type TaskDetail,
   type TaskItem,
-  type TaskLinkType,
+  type TaskLinkDirection,
   type TaskPriority,
   type WorkspaceItem
 } from '~/types/atlas'
@@ -30,6 +30,21 @@ const loadError = ref<string | null>(null)
 
 // 弹窗状态（侧栏触发的新建任务/项目/Cycle/View 在详情页同样可用）
 const createTaskOpen = ref(false)
+const saveState = ref<'idle' | 'saving' | 'saved' | 'error'>('idle')
+let saveResetTimer: ReturnType<typeof setTimeout> | null = null
+const { openComposer } = useTaskComposer()
+
+function openCreateTask() {
+  openComposer({
+    modalOpen: createTaskOpen,
+    projectId: task.value?.projectId ?? ws.activeProject.value?.id,
+    cycleId: ws.activeCycle.value?.id
+  })
+}
+
+onBeforeUnmount(() => {
+  if (saveResetTimer) clearTimeout(saveResetTimer)
+})
 const createTaskSubmitting = ref(false)
 const createViewOpen = ref(false)
 const createViewSubmitting = ref(false)
@@ -139,13 +154,20 @@ async function handleDeleteView(v: SavedViewItem) {
 }
 
 async function handlePatch(idOrKey: string, payload: Record<string, unknown>, done?: (ok: boolean) => void) {
+  if (saveResetTimer) clearTimeout(saveResetTimer)
+  saveState.value = 'saving'
   try {
     const updated = await api.updateTask(idOrKey, payload)
     task.value = updated
+    saveState.value = 'saved'
     done?.(true)
+    saveResetTimer = setTimeout(() => {
+      if (saveState.value === 'saved') saveState.value = 'idle'
+    }, 2000)
     await syncCanonicalRoute(updated)
     await ws.refreshMetadata()
   } catch (err) {
+    saveState.value = 'error'
     done?.(false)
     toast.add({ title: '更新失败', description: err instanceof Error ? err.message : '未知错误', color: 'error' })
   }
@@ -184,11 +206,11 @@ async function handleAddChild(parentId: string, projectId: string, title: string
 async function handleAddLink(
   sourceKey: string,
   targetKey: string,
-  linkType: TaskLinkType,
+  options: { linkTypeKey: string; direction: TaskLinkDirection },
   done: (ok: boolean) => void
 ) {
   try {
-    await api.addLink(sourceKey, targetKey, linkType)
+    await api.addLink(sourceKey, targetKey, options)
     done(true)
     task.value = await api.getTask(sourceKey)
   } catch (err) {
@@ -197,9 +219,13 @@ async function handleAddLink(
   }
 }
 
-async function handleRemoveLink(sourceKey: string, targetKey: string, linkType: TaskLinkType) {
+async function handleRemoveLink(
+  sourceKey: string,
+  targetKey: string,
+  options: { linkTypeKey: string; direction: TaskLinkDirection }
+) {
   try {
-    await api.removeLink(sourceKey, targetKey, linkType)
+    await api.removeLink(sourceKey, targetKey, options)
     if (task.value) {
       task.value = await api.getTask(task.value.id)
     }
@@ -226,22 +252,48 @@ function handleNavigateTask(idOrKey: string) {
   void router.push(`/tasks/${encodeURIComponent(normalizeTaskRouteParam(idOrKey))}`)
 }
 
-async function handleCreateTask(payload: {
-  title: string
-  projectId?: string
-  priority: TaskPriority
-  cycleId?: string
-  emoji?: string
-  descriptionMd?: string
-}) {
+async function handleCreateTask(
+  payload: {
+    title: string
+    projectId?: string
+    priority: TaskPriority
+    cycleId?: string
+    emoji?: string
+    descriptionMd?: string
+    continuousAdd: boolean
+  },
+  done: (ok: boolean) => void
+) {
   createTaskSubmitting.value = true
   try {
-    const created = await api.createTask(payload)
+    const created = await api.createTask({
+      title: payload.title,
+      projectId: payload.projectId,
+      priority: payload.priority,
+      cycleId: payload.cycleId,
+      emoji: payload.emoji,
+      descriptionMd: payload.descriptionMd
+    })
+    done(true)
+    const targetKey = getTaskRouteKey(created)
+    await ws.refreshMetadata()
+    if (payload.continuousAdd) {
+      toast.add({
+        title: `已创建 ${created.displayKey}`,
+        description: created.title,
+        color: 'success',
+        actions: [{
+          label: '打开',
+          onClick: () => { void router.push(`/tasks/${encodeURIComponent(targetKey)}`) }
+        }]
+      })
+      return
+    }
     createTaskOpen.value = false
     toast.add({ title: `已创建 ${created.displayKey}`, description: created.title, color: 'success' })
-    await ws.refreshMetadata()
-    void router.push(`/tasks/${encodeURIComponent(getTaskRouteKey(created))}`)
+    void router.push(`/tasks/${encodeURIComponent(targetKey)}`)
   } catch (err) {
+    done(false)
     toast.add({ title: '创建任务失败', description: err instanceof Error ? err.message : '未知错误', color: 'error' })
   } finally {
     createTaskSubmitting.value = false
@@ -444,7 +496,7 @@ async function handleWorkspaceDeleted() {
       @open-issues="handleOpenIssues"
       @toggle-view="handleToggleView"
       @delete-view="handleDeleteView"
-      @open-create-task="createTaskOpen = true"
+      @open-create-task="openCreateTask"
       @open-create-project="openCreateProject"
       @open-edit-project="openEditProject"
       @open-create-cycle="cycleModalOpen = true"
@@ -473,6 +525,8 @@ async function handleWorkspaceDeleted() {
         :principals="ws.meta.value.principals"
         :cycles="ws.meta.value.cycles"
         :link-candidates="linkCandidates"
+        :link-types="ws.meta.value.linkTypes"
+        :save-state="saveState"
         @back="goBackToWorkspace"
         @patch="handlePatch"
         @delete="handleDelete"

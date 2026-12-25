@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
@@ -31,7 +32,22 @@ public sealed record StarMapNodeResponse(
 public sealed record StarMapEdgeResponse(
     Guid Source,
     Guid Target,
-    string Kind);
+    string Kind,
+    string? LinkTypeKey = null,
+    TaskLinkSemantics? Semantics = null,
+    string? OutwardLabel = null,
+    string? InwardLabel = null,
+    string? Color = null);
+
+public sealed record TaskLinkResult(
+    Guid SourceTaskId,
+    Guid TargetTaskId,
+    TaskLinkType LinkType,
+    Guid LinkTypeDefinitionId,
+    string LinkTypeKey,
+    string OutwardLabel,
+    string InwardLabel,
+    TaskLinkSemantics Semantics);
 
 public sealed record StarMapConstellationResponse(
     IReadOnlyList<StarMapNodeResponse> Nodes,
@@ -46,77 +62,286 @@ public sealed class StarMapService(IssuesDbContext db)
         Guid actorPrincipalId,
         CancellationToken ct = default)
     {
-        if (sourceTaskId == targetTaskId)
+        var (ok, error, _) = await AddLinkAsync(
+            sourceTaskId,
+            targetTaskId,
+            linkTypeKey: null,
+            legacyLinkType: linkType,
+            direction: TaskLinkDirection.Outward,
+            actorPrincipalId,
+            ct);
+        return (ok, error);
+    }
+
+    public async Task<(bool Ok, string? Error, TaskLinkResult? Link)> AddLinkAsync(
+        Guid currentTaskId,
+        Guid targetTaskId,
+        string? linkTypeKey,
+        TaskLinkType? legacyLinkType,
+        TaskLinkDirection direction,
+        Guid actorPrincipalId,
+        CancellationToken ct = default)
+    {
+        if (currentTaskId == targetTaskId)
         {
-            return (false, "任务不能与自身建立依赖关系。");
+            return (false, "任务不能与自身建立依赖关系。", null);
         }
 
-        var exists = await db.TaskLinks.AnyAsync(
-            l => l.SourceTaskId == sourceTaskId && l.TargetTaskId == targetTaskId && l.LinkType == linkType,
+        var (definition, effectiveDirection, _, resolveError) = await ResolveDefinitionForWriteAsync(
+            linkTypeKey,
+            legacyLinkType,
+            direction,
+            requireEnabled: true,
             ct);
+
+        if (definition is null)
+        {
+            return (false, resolveError ?? "未找到指定的任务关联类型。", null);
+        }
+
+        var isSymmetric = definition.Semantics == TaskLinkSemantics.Symmetric;
+        Guid canonicalSourceId;
+        Guid canonicalTargetId;
+        if (isSymmetric)
+        {
+            // 对称关联按 ID 规范排序，避免并发双向写入产生重复行
+            if (currentTaskId.CompareTo(targetTaskId) <= 0)
+            {
+                canonicalSourceId = currentTaskId;
+                canonicalTargetId = targetTaskId;
+            }
+            else
+            {
+                canonicalSourceId = targetTaskId;
+                canonicalTargetId = currentTaskId;
+            }
+        }
+        else if (effectiveDirection == TaskLinkDirection.Inward)
+        {
+            canonicalSourceId = targetTaskId;
+            canonicalTargetId = currentTaskId;
+        }
+        else
+        {
+            canonicalSourceId = currentTaskId;
+            canonicalTargetId = targetTaskId;
+        }
+        var legacyType = TaskLinkTypesService.MapLegacyLinkType(definition.Semantics);
+
+        var exists = isSymmetric
+            ? await db.TaskLinks.AnyAsync(
+                l => l.LinkTypeDefinitionId == definition.Id &&
+                     ((l.SourceTaskId == currentTaskId && l.TargetTaskId == targetTaskId) ||
+                      (l.SourceTaskId == targetTaskId && l.TargetTaskId == currentTaskId)),
+                ct)
+            : await db.TaskLinks.AnyAsync(
+                l => l.SourceTaskId == canonicalSourceId &&
+                     l.TargetTaskId == canonicalTargetId &&
+                     l.LinkTypeDefinitionId == definition.Id,
+                ct);
+
+        var result = new TaskLinkResult(
+            canonicalSourceId,
+            canonicalTargetId,
+            legacyType,
+            definition.Id,
+            definition.Key,
+            definition.OutwardLabel,
+            definition.InwardLabel,
+            definition.Semantics);
 
         if (exists)
         {
-            return (true, null);
+            return (true, null, result);
         }
 
-        if (linkType == TaskLinkType.Blocks)
+        var cycleError = await WouldCreateCycleAsync(canonicalSourceId, canonicalTargetId, definition, ct);
+        if (cycleError is not null)
         {
-            // 递归 CTE 防成环检查：判断 target 是否已沿着 BLOCKS 边可达 source
-            var wouldCycle = await db.Database
-                .SqlQueryRaw<int>(
-                    """
-                    WITH RECURSIVE reach(node_id) AS (
-                        SELECT target_task_id
-                        FROM issues.task_links
-                        WHERE source_task_id = {0} AND link_type = 'Blocks'
-                        UNION
-                        SELECT l.target_task_id
-                        FROM issues.task_links l
-                        INNER JOIN reach r ON l.source_task_id = r.node_id
-                        WHERE l.link_type = 'Blocks'
-                    )
-                    SELECT COUNT(*)::int AS "Value" FROM reach WHERE node_id = {1}
-                    """,
-                    targetTaskId,
-                    sourceTaskId)
-                .FirstAsync(ct);
-
-            if (wouldCycle > 0)
-            {
-                return (false, "检测到 DAG 阻塞闭环（Cycles are not allowed in BLOCKS links），已拒绝写入。");
-            }
+            return (false, cycleError, null);
         }
 
         db.TaskLinks.Add(new TaskLink
         {
-            SourceTaskId = sourceTaskId,
-            TargetTaskId = targetTaskId,
-            LinkType = linkType
+            SourceTaskId = canonicalSourceId,
+            TargetTaskId = canonicalTargetId,
+            LinkTypeDefinitionId = definition.Id,
+            LinkType = legacyType
         });
 
         db.TaskActivities.Add(new TaskActivity
         {
-            TaskId = sourceTaskId,
+            TaskId = canonicalSourceId,
             ActorPrincipalId = actorPrincipalId,
             Action = "LINKED",
-            Field = linkType.ToString(),
-            NewValue = targetTaskId.ToString()
+            Field = isSymmetric ? definition.Key : definition.OutwardLabel,
+            NewValue = canonicalTargetId.ToString()
         });
 
-        await db.SaveChangesAsync(ct);
-        return (true, null);
+        db.TaskActivities.Add(new TaskActivity
+        {
+            TaskId = canonicalTargetId,
+            ActorPrincipalId = actorPrincipalId,
+            Action = "LINKED",
+            Field = isSymmetric ? definition.Key : definition.InwardLabel,
+            NewValue = canonicalSourceId.ToString()
+        });
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg && pg.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return (true, null, result);
+        }
+
+        return (true, null, result);
     }
 
-    public async Task<bool> RemoveLinkAsync(
+    public static async Task<bool> HasExistingCycleForLinkTypeAsync(
+        IssuesDbContext db,
+        Guid linkTypeDefinitionId,
+        CancellationToken ct = default)
+    {
+        var cycleCount = await db.Database
+            .SqlQueryRaw<int>(
+                """
+                WITH RECURSIVE reach(node_id, start_id) AS (
+                    SELECT l.target_task_id, l.source_task_id
+                    FROM issues.task_links l
+                    WHERE l.link_type_definition_id = {0}
+                    UNION
+                    SELECT l.target_task_id, r.start_id
+                    FROM issues.task_links l
+                    INNER JOIN reach r ON l.source_task_id = r.node_id
+                    WHERE l.link_type_definition_id = {0}
+                )
+                SELECT COUNT(*)::int AS "Value" FROM reach WHERE node_id = start_id
+                """,
+                linkTypeDefinitionId)
+            .FirstAsync(ct);
+
+        return cycleCount > 0;
+    }
+
+    private async Task<string?> WouldCreateCycleAsync(
+        Guid canonicalSourceId,
+        Guid canonicalTargetId,
+        TaskLinkTypeDefinition definition,
+        CancellationToken ct)
+    {
+        if (definition.Semantics == TaskLinkSemantics.Blocking)
+        {
+            var wouldCycle = await db.Database
+                .SqlQueryRaw<int>(
+                    """
+                    WITH RECURSIVE reach(node_id) AS (
+                        SELECT l.target_task_id
+                        FROM issues.task_links l
+                        INNER JOIN issues.task_link_types t ON t.id = l.link_type_definition_id
+                        WHERE l.source_task_id = {0} AND t.semantics = 'Blocking'
+                        UNION
+                        SELECT l.target_task_id
+                        FROM issues.task_links l
+                        INNER JOIN issues.task_link_types t ON t.id = l.link_type_definition_id
+                        INNER JOIN reach r ON l.source_task_id = r.node_id
+                        WHERE t.semantics = 'Blocking'
+                    )
+                    SELECT COUNT(*)::int AS "Value" FROM reach WHERE node_id = {1}
+                    """,
+                    canonicalTargetId,
+                    canonicalSourceId)
+                .FirstAsync(ct);
+
+            return wouldCycle > 0
+                ? "检测到 DAG 阻塞闭环（Cycles are not allowed in BLOCKS links），已拒绝写入。"
+                : null;
+        }
+
+        if (definition.Semantics == TaskLinkSemantics.Directed && definition.EnforceAcyclic)
+        {
+            var wouldCycle = await db.Database
+                .SqlQueryRaw<int>(
+                    """
+                    WITH RECURSIVE reach(node_id) AS (
+                        SELECT l.target_task_id
+                        FROM issues.task_links l
+                        WHERE l.source_task_id = {0} AND l.link_type_definition_id = {2}
+                        UNION
+                        SELECT l.target_task_id
+                        FROM issues.task_links l
+                        INNER JOIN reach r ON l.source_task_id = r.node_id
+                        WHERE l.link_type_definition_id = {2}
+                    )
+                    SELECT COUNT(*)::int AS "Value" FROM reach WHERE node_id = {1}
+                    """,
+                    canonicalTargetId,
+                    canonicalSourceId,
+                    definition.Id)
+                .FirstAsync(ct);
+
+            return wouldCycle > 0
+                ? $"检测到「{definition.Name}」有向关联闭环，已拒绝写入。"
+                : null;
+        }
+
+        return null;
+    }
+
+    public Task<bool> RemoveLinkAsync(
         Guid sourceTaskId,
         Guid targetTaskId,
         TaskLinkType linkType,
+        CancellationToken ct = default) =>
+        RemoveLinkAsync(sourceTaskId, targetTaskId, null, linkType, null, ct);
+
+    public async Task<bool> RemoveLinkAsync(
+        Guid currentTaskId,
+        Guid targetTaskId,
+        string? linkTypeKey,
+        TaskLinkType? legacyLinkType,
+        TaskLinkDirection? direction,
         CancellationToken ct = default)
     {
-        var link = await db.TaskLinks.FirstOrDefaultAsync(
-            l => l.SourceTaskId == sourceTaskId && l.TargetTaskId == targetTaskId && l.LinkType == linkType,
+        var (definition, effectiveDirection, resolvedByAlias, _) = await ResolveDefinitionForWriteAsync(
+            linkTypeKey,
+            legacyLinkType,
+            direction ?? TaskLinkDirection.Outward,
+            requireEnabled: false,
             ct);
+
+        if (definition is null)
+        {
+            return false;
+        }
+
+        var directionSpecified = direction.HasValue || resolvedByAlias;
+        TaskLink? link;
+        if (definition.Semantics == TaskLinkSemantics.Symmetric || !directionSpecified)
+        {
+            link = await db.TaskLinks.FirstOrDefaultAsync(
+                l => l.LinkTypeDefinitionId == definition.Id &&
+                     ((l.SourceTaskId == currentTaskId && l.TargetTaskId == targetTaskId) ||
+                      (l.SourceTaskId == targetTaskId && l.TargetTaskId == currentTaskId)),
+                ct);
+        }
+        else if (effectiveDirection == TaskLinkDirection.Inward)
+        {
+            link = await db.TaskLinks.FirstOrDefaultAsync(
+                l => l.SourceTaskId == targetTaskId &&
+                     l.TargetTaskId == currentTaskId &&
+                     l.LinkTypeDefinitionId == definition.Id,
+                ct);
+        }
+        else
+        {
+            link = await db.TaskLinks.FirstOrDefaultAsync(
+                l => l.SourceTaskId == currentTaskId &&
+                     l.TargetTaskId == targetTaskId &&
+                     l.LinkTypeDefinitionId == definition.Id,
+                ct);
+        }
 
         if (link is null)
         {
@@ -126,6 +351,75 @@ public sealed class StarMapService(IssuesDbContext db)
         db.TaskLinks.Remove(link);
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    private async Task<(TaskLinkTypeDefinition? Definition, TaskLinkDirection Direction, bool DirectionResolvedByAlias, string? Error)> ResolveDefinitionForWriteAsync(
+        string? linkTypeKey,
+        TaskLinkType? legacyLinkType,
+        TaskLinkDirection requestedDirection,
+        bool requireEnabled,
+        CancellationToken ct)
+    {
+        var effectiveDirection = requestedDirection;
+        var resolvedByAlias = false;
+        string targetKey;
+
+        if (!string.IsNullOrWhiteSpace(linkTypeKey))
+        {
+            var raw = TaskLinkTypesService.NormalizeKey(linkTypeKey);
+            switch (raw)
+            {
+                case "blocked_by":
+                case "blockedby":
+                case "depends_on":
+                case "dependson":
+                    targetKey = "blocks";
+                    effectiveDirection = TaskLinkDirection.Inward;
+                    resolvedByAlias = true;
+                    break;
+                case "duplicated_by":
+                case "duplicatedby":
+                    targetKey = "duplicates";
+                    effectiveDirection = TaskLinkDirection.Inward;
+                    resolvedByAlias = true;
+                    break;
+                case "follows":
+                case "followed_by":
+                case "followedby":
+                    targetKey = "precedes";
+                    effectiveDirection = TaskLinkDirection.Inward;
+                    resolvedByAlias = true;
+                    break;
+                default:
+                    targetKey = raw;
+                    break;
+            }
+        }
+        else
+        {
+            targetKey = TaskLinkTypesService.MapLegacyLinkTypeKey(legacyLinkType ?? TaskLinkType.Blocks);
+        }
+
+        var definition = await db.TaskLinkTypes
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Key == targetKey, ct);
+
+        if (definition is null)
+        {
+            return (null, effectiveDirection, resolvedByAlias, $"未找到关联类型 '{targetKey}'。");
+        }
+
+        if (requireEnabled && !definition.IsEnabled)
+        {
+            return (null, effectiveDirection, resolvedByAlias, $"关联类型 '{definition.Name}' 已停用，无法新建连线。");
+        }
+
+        if (definition.Semantics == TaskLinkSemantics.Symmetric)
+        {
+            effectiveDirection = TaskLinkDirection.Symmetric;
+        }
+
+        return (definition, effectiveDirection, resolvedByAlias, null);
     }
 
     public async Task<StarMapConstellationResponse> BuildConstellationAsync(
@@ -221,13 +515,18 @@ public sealed class StarMapService(IssuesDbContext db)
             {
                 l.SourceTaskId,
                 l.TargetTaskId,
-                l.LinkType
+                l.LinkType,
+                LinkTypeKey = l.LinkTypeDefinition!.Key,
+                Semantics = l.LinkTypeDefinition.Semantics,
+                OutwardLabel = l.LinkTypeDefinition.OutwardLabel,
+                InwardLabel = l.LinkTypeDefinition.InwardLabel,
+                Color = l.LinkTypeDefinition.Color
             })
             .ToListAsync(ct);
 
         var openSet = rawNodes.Where(n => n.StateCategory != StateCategory.Closed).Select(n => n.Id).ToHashSet();
         var unresolvedByTarget = links
-            .Where(l => l.LinkType == TaskLinkType.Blocks && openSet.Contains(l.SourceTaskId))
+            .Where(l => l.Semantics == TaskLinkSemantics.Blocking && openSet.Contains(l.SourceTaskId))
             .GroupBy(l => l.TargetTaskId)
             .ToDictionary(g => g.Key, g => g.Count());
 
@@ -259,10 +558,22 @@ public sealed class StarMapService(IssuesDbContext db)
         var edges = new List<StarMapEdgeResponse>();
         foreach (var l in links)
         {
+            var kind = l.Semantics switch
+            {
+                TaskLinkSemantics.Blocking => "Blocks",
+                TaskLinkSemantics.Directed => "Directed",
+                TaskLinkSemantics.Duplicate => "Duplicates",
+                _ => "RelatesTo"
+            };
             edges.Add(new StarMapEdgeResponse(
                 l.SourceTaskId,
                 l.TargetTaskId,
-                l.LinkType.ToString()));
+                kind,
+                l.LinkTypeKey,
+                l.Semantics,
+                l.OutwardLabel,
+                l.InwardLabel,
+                l.Color));
         }
 
         foreach (var n in rawNodes)

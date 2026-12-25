@@ -32,6 +32,7 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
     public DbSet<ProjectTask> ProjectTasks => Set<ProjectTask>();
     public DbSet<TaskKeyAlias> TaskKeyAliases => Set<TaskKeyAlias>();
+    public DbSet<TaskLinkTypeDefinition> TaskLinkTypes => Set<TaskLinkTypeDefinition>();
     public DbSet<TaskLink> TaskLinks => Set<TaskLink>();
     public DbSet<TaskActivity> TaskActivities => Set<TaskActivity>();
 
@@ -448,13 +449,27 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<TaskLinkTypeDefinition>(e =>
+        {
+            e.ToTable("task_link_types");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Key).HasMaxLength(48).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(64).IsRequired();
+            e.Property(x => x.OutwardLabel).HasMaxLength(64).IsRequired();
+            e.Property(x => x.InwardLabel).HasMaxLength(64).IsRequired();
+            e.Property(x => x.Semantics).HasConversion<string>().HasMaxLength(24).IsRequired();
+            e.Property(x => x.Color).HasMaxLength(32).IsRequired();
+            e.HasIndex(x => x.Key).IsUnique().HasDatabaseName("ux_task_link_types_key");
+        });
+
         modelBuilder.Entity<TaskLink>(e =>
         {
             e.ToTable("task_links", t =>
                 t.HasCheckConstraint("ck_task_links_not_self", "source_task_id <> target_task_id"));
-            e.HasKey(x => new { x.SourceTaskId, x.TargetTaskId, x.LinkType });
+            e.HasKey(x => new { x.SourceTaskId, x.TargetTaskId, x.LinkTypeDefinitionId });
             e.Property(x => x.LinkType).HasConversion<string>().HasMaxLength(24);
-            e.HasIndex(x => new { x.TargetTaskId, x.LinkType });
+            e.HasIndex(x => new { x.TargetTaskId, x.LinkTypeDefinitionId });
+            e.HasIndex(x => x.LinkTypeDefinitionId);
             e.HasOne(x => x.SourceTask)
                 .WithMany()
                 .HasForeignKey(x => x.SourceTaskId)
@@ -463,6 +478,10 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
                 .WithMany()
                 .HasForeignKey(x => x.TargetTaskId)
                 .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.LinkTypeDefinition)
+                .WithMany()
+                .HasForeignKey(x => x.LinkTypeDefinitionId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<TaskActivity>(e =>

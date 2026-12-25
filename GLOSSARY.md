@@ -80,3 +80,8 @@ _Avoid_: 不要将不同实例的令牌、会话或补全缓存混存在全局�
 
 实例在数据库尚无任何人类 **Local User** 时触发的一次性开箱引导（Out-of-Box Experience）流程，通过 `/setup` 与 `POST /api/auth/setup` 原子创建首个本地应急超管、初始默认 **Workspace** 与注册策略（可选受 `Auth:SetupToken` 保护），与无人值守声明式 `Auth:BootstrapAdmin` 模式互补。
 _Avoid_: 不要让 OOBE 自动提权外部 OIDC 登录用户，也不要在已存在人类用户时重新放行初始化接口。
+
+## Task Link Type
+
+实例级可扩展的任务关联类型定义，用于描述任务之间的四种语义关系——阻塞依赖（`Blocking`）、有向顺序（`Directed`）、对称无向（`Symmetric`）与重复引用（`Duplicate`）——并配备正反双侧视角文案、可选判环规则与显示颜色，由 **Instance Admin Console** 统一治理。
+_Avoid_: 不要将所有无方向的“关联”与具有先后顺序或阻塞约束的依赖混为一谈，也不要假设每条关联只存在单向阅读视角。

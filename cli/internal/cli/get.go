@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +28,7 @@ func newGetCmd(profileFlag *string) *cobra.Command {
 	getCmd.AddCommand(newGetCyclesCmd(profileFlag))
 	getCmd.AddCommand(newGetViewsCmd(profileFlag))
 	getCmd.AddCommand(newGetWorkflowsCmd(profileFlag))
+	getCmd.AddCommand(newGetLinkTypesCmd(profileFlag))
 	return getCmd
 }
 
@@ -525,6 +527,36 @@ func newGetWorkflowsCmd(profileFlag *string) *cobra.Command {
 	return cmd
 }
 
+func newGetLinkTypesCmd(profileFlag *string) *cobra.Command {
+	var (
+		outputFormat    string
+		includeDisabled bool
+	)
+	cmd := &cobra.Command{
+		Use:     "link-types",
+		Aliases: []string{"linktype", "linktypes", "lt"},
+		Short:   "List task link type definitions",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			format, err := output.ParseFormat(outputFormat)
+			if err != nil {
+				return err
+			}
+			client, err := resolveClient(cmd, *profileFlag)
+			if err != nil {
+				return err
+			}
+			items, err := client.ListLinkTypes(cmd.Context(), includeDisabled)
+			if err != nil {
+				return err
+			}
+			return renderLinkTypes(cmd, format, items)
+		},
+	}
+	cmd.Flags().StringVarP(&outputFormat, "output", "o", string(output.FormatTable), "Output format: table|wide|json|yaml")
+	cmd.Flags().BoolVar(&includeDisabled, "include-disabled", false, "Include disabled link types")
+	return cmd
+}
+
 func newDescribeCmd(profileFlag *string) *cobra.Command {
 	describeCmd := &cobra.Command{
 		Use:   "describe",
@@ -701,7 +733,33 @@ func renderTaskDetail(cmd *cobra.Command, client *api.AtlasClient, format output
 		if len(task.Links) > 0 {
 			fmt.Fprintf(&b, "\nLinks:\n")
 			for _, l := range task.Links {
-				fmt.Fprintf(&b, "  - %s %s -> %s (%s)\n", l.SourceKey, l.LinkType, l.TargetKey, l.TargetTitle)
+				label := strings.TrimSpace(l.PerspectiveLabel)
+				if label == "" {
+					label = string(l.LinkType)
+				}
+				counterpartKey := strings.TrimSpace(l.CounterpartKey)
+				counterpartTitle := strings.TrimSpace(l.CounterpartTitle)
+				if counterpartKey == "" {
+					if l.SourceTaskId == task.Id {
+						counterpartKey = l.TargetKey
+						counterpartTitle = l.TargetTitle
+					} else {
+						counterpartKey = l.SourceKey
+						counterpartTitle = l.SourceTitle
+					}
+				}
+				arrow := "->"
+				switch l.Direction {
+				case api.TaskLinkDirectionInward:
+					arrow = "<-"
+				case api.TaskLinkDirectionSymmetric:
+					arrow = "<->"
+				case "":
+					if l.SourceTaskId != task.Id {
+						arrow = "<-"
+					}
+				}
+				fmt.Fprintf(&b, "  - %s %s %s (%s)\n", label, arrow, counterpartKey, counterpartTitle)
 			}
 		}
 
@@ -907,6 +965,58 @@ func renderWorkflows(cmd *cobra.Command, format output.Format, workflows []api.W
 				wf.Name,
 				strconv.FormatBool(wf.StrictTransitions),
 				strings.Join(stateNames, ", "),
+			})
+		}
+		return output.WriteTable(out, headers, rows)
+	}
+}
+
+func renderLinkTypes(cmd *cobra.Command, format output.Format, items []api.TaskLinkTypeResponse) error {
+	out := cmd.OutOrStdout()
+	switch format {
+	case output.FormatJSON:
+		return output.WriteJSON(out, items)
+	case output.FormatYAML:
+		return output.WriteYAML(out, items)
+	case output.FormatMD:
+		var b strings.Builder
+		b.WriteString("| KEY | NAME | OUTWARD | INWARD | SEMANTICS | ACYCLIC | ENABLED | SYSTEM |\n")
+		b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- |\n")
+		for _, lt := range items {
+			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %t | %t | %t |\n",
+				lt.Key, lt.Name, lt.OutwardLabel, lt.InwardLabel,
+				string(lt.Semantics), lt.EnforceAcyclic, lt.IsEnabled, lt.IsSystem)
+		}
+		_, err := io.WriteString(out, b.String())
+		return err
+	case output.FormatWide:
+		headers := []string{"KEY", "NAME", "OUTWARD", "INWARD", "SEMANTICS", "ACYCLIC", "ENABLED", "SYSTEM", "ID"}
+		rows := make([][]string, 0, len(items))
+		for _, lt := range items {
+			rows = append(rows, []string{
+				lt.Key,
+				lt.Name,
+				lt.OutwardLabel,
+				lt.InwardLabel,
+				string(lt.Semantics),
+				strconv.FormatBool(lt.EnforceAcyclic),
+				strconv.FormatBool(lt.IsEnabled),
+				strconv.FormatBool(lt.IsSystem),
+				lt.Id.String(),
+			})
+		}
+		return output.WriteTable(out, headers, rows)
+	default:
+		headers := []string{"KEY", "NAME", "OUTWARD", "INWARD", "SEMANTICS", "ENABLED"}
+		rows := make([][]string, 0, len(items))
+		for _, lt := range items {
+			rows = append(rows, []string{
+				lt.Key,
+				lt.Name,
+				lt.OutwardLabel,
+				lt.InwardLabel,
+				string(lt.Semantics),
+				strconv.FormatBool(lt.IsEnabled),
 			})
 		}
 		return output.WriteTable(out, headers, rows)

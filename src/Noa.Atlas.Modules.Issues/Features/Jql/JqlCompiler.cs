@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
+using Noa.Atlas.Modules.Issues.Features.StarMap;
 
 namespace Noa.Atlas.Modules.Issues.Features.Jql;
 
@@ -91,7 +92,7 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
             {
                 var blockedTaskIds = await db.TaskLinks
                     .AsNoTracking()
-                    .Where(l => l.LinkType == TaskLinkType.Blocks &&
+                    .Where(l => l.LinkTypeDefinition!.Semantics == TaskLinkSemantics.Blocking &&
                                 l.SourceTask!.State!.Category != StateCategory.Closed)
                     .Select(l => l.TargetTaskId)
                     .Distinct()
@@ -170,18 +171,28 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
                     return Expression.Constant(false);
                 }
 
-                TaskLinkType? linkTypeFilter = null;
-                if (fn.Args.Count == 2 && Enum.TryParse<TaskLinkType>(fn.Args[1].Replace("_", ""), true, out var lt))
-                {
-                    linkTypeFilter = lt;
-                }
-
                 var linkQuery = db.TaskLinks.AsNoTracking()
                     .Where(l => l.SourceTaskId == seedId.Value || l.TargetTaskId == seedId.Value);
 
-                if (linkTypeFilter.HasValue)
+                if (fn.Args.Count == 2 && !string.IsNullOrWhiteSpace(fn.Args[1]))
                 {
-                    linkQuery = linkQuery.Where(l => l.LinkType == linkTypeFilter.Value);
+                    var rawType = fn.Args[1].Trim().ToLowerInvariant();
+                    var snakeType = rawType.Replace('-', '_');
+                    var compactType = rawType.Replace("_", "").Replace("-", "");
+                    var mappedKey = compactType switch
+                    {
+                        "blocks" or "blockedby" or "dependson" => "blocks",
+                        "precedes" or "follows" or "followedby" => "precedes",
+                        "relatesto" => "relates_to",
+                        "duplicates" or "duplicatedby" => "duplicates",
+                        _ => snakeType
+                    };
+
+                    linkQuery = linkQuery.Where(l =>
+                        l.LinkTypeDefinition!.Key == snakeType ||
+                        l.LinkTypeDefinition.Key == mappedKey ||
+                        l.LinkTypeDefinition.Key.Replace("_", "") == compactType ||
+                        l.LinkTypeDefinition.Name.ToLower() == rawType);
                 }
 
                 var relatedIds = (await linkQuery

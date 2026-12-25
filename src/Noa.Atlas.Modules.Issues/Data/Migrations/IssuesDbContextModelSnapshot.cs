@@ -1317,25 +1317,110 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("target_task_id");
 
-                    b.Property<string>("LinkType")
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)")
-                        .HasColumnName("link_type");
+                    b.Property<Guid>("LinkTypeDefinitionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("link_type_definition_id");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
-                    b.HasKey("SourceTaskId", "TargetTaskId", "LinkType")
+                    b.Property<string>("LinkType")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("link_type");
+
+                    b.HasKey("SourceTaskId", "TargetTaskId", "LinkTypeDefinitionId")
                         .HasName("pk_task_links");
 
-                    b.HasIndex("TargetTaskId", "LinkType")
-                        .HasDatabaseName("ix_task_links_target_task_id_link_type");
+                    b.HasIndex("LinkTypeDefinitionId")
+                        .HasDatabaseName("ix_task_links_link_type_definition_id");
+
+                    b.HasIndex("TargetTaskId", "LinkTypeDefinitionId")
+                        .HasDatabaseName("ix_task_links_target_task_id_link_type_definition_id");
 
                     b.ToTable("task_links", "issues", t =>
                         {
                             t.HasCheckConstraint("ck_task_links_not_self", "source_task_id <> target_task_id");
                         });
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.TaskLinkTypeDefinition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("color");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("EnforceAcyclic")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enforce_acyclic");
+
+                    b.Property<string>("InwardLabel")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("inward_label");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_enabled");
+
+                    b.Property<bool>("IsSystem")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_system");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("OutwardLabel")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("outward_label");
+
+                    b.Property<string>("Semantics")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("semantics");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_link_types");
+
+                    b.HasIndex("Key")
+                        .IsUnique()
+                        .HasDatabaseName("ux_task_link_types_key");
+
+                    b.ToTable("task_link_types", "issues");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.UserProfile", b =>
@@ -1983,6 +2068,13 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.TaskLink", b =>
                 {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.TaskLinkTypeDefinition", "LinkTypeDefinition")
+                        .WithMany()
+                        .HasForeignKey("LinkTypeDefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_links_task_link_types_link_type_definition_id");
+
                     b.HasOne("Noa.Atlas.Modules.Issues.Domain.TaskItem", "SourceTask")
                         .WithMany()
                         .HasForeignKey("SourceTaskId")
@@ -1996,6 +2088,8 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_task_links_tasks_target_task_id");
+
+                    b.Navigation("LinkTypeDefinition");
 
                     b.Navigation("SourceTask");
 

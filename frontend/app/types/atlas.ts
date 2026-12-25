@@ -11,6 +11,8 @@ export type StateCategory = Schemas['StateCategory']
 export type TaskResolution = Schemas['TaskResolution']
 export type TaskPriority = Schemas['TaskPriority']
 export type TaskLinkType = Schemas['TaskLinkType']
+export type TaskLinkSemantics = Schemas['TaskLinkSemantics']
+export type TaskLinkDirection = Schemas['TaskLinkDirection']
 // 与后端 Noa.Atlas.Abstractions.Domain.Enums.ViewDisplayType 逐项对齐
 export type ViewDisplayType = Schemas['ViewDisplayType']
 
@@ -92,10 +94,14 @@ export type ProjectItem = Schemas['ProjectResponse']
 export type ProjectAclItem = Schemas['ProjectAclItemResponse']
 export type TaskItem = Schemas['TaskListItemResponse']
 export type TaskDetail = Schemas['TaskDetailResponse']
+export type TaskLinkDetail = Schemas['TaskLinkDetailResponse']
+export type TaskLinkTypeItem = Schemas['TaskLinkTypeResponse']
+export type TaskLinkTypeTemplate = Schemas['TaskLinkTypeTemplateResponse']
+export type TaskLinkTypeTemplateEntry = Schemas['TaskLinkTypeTemplateEntryResponse']
 export type StarMapNode = Schemas['StarMapNodeResponse']
 
 export interface StarMapEdge extends Omit<Schemas['StarMapEdgeResponse'], 'kind'> {
-  kind: 'Blocks' | 'RelatesTo' | 'Duplicates' | 'ParentChild'
+  kind: 'Blocks' | 'Directed' | 'RelatesTo' | 'Duplicates' | 'ParentChild'
 }
 
 export interface StarMapGraph {

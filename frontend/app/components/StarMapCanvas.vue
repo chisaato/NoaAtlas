@@ -45,7 +45,7 @@ const layout = computed(() => {
   }
 
   for (const e of edges) {
-    if ((e.kind === 'Blocks' || e.kind === 'ParentChild') && nodeMap.has(e.source) && nodeMap.has(e.target)) {
+    if ((e.kind === 'Blocks' || e.kind === 'Directed' || e.kind === 'ParentChild') && nodeMap.has(e.source) && nodeMap.has(e.target)) {
       outgoing.get(e.source)!.push(e.target)
       incoming.get(e.target)!.push(e.source)
     }
@@ -194,22 +194,57 @@ function resetView() {
 function truncateTitle(title: string, max = 20) {
   return title.length > max ? `${title.slice(0, max - 1)}…` : title
 }
+
+function edgeStrokeColor(edge: { kind: string; color?: string | null }) {
+  if (edge.color) return edge.color
+  if (edge.kind === 'Blocks') return '#f59e0b'
+  if (edge.kind === 'Directed') return '#3b82f6'
+  if (edge.kind === 'ParentChild') return '#818cf8'
+  if (edge.kind === 'Duplicates') return '#8b5cf6'
+  return '#71717a'
+}
+
+function colorMarkerId(color: string) {
+  return `arrow-c-${color.replace(/[^a-zA-Z0-9]/g, '')}`
+}
+
+const arrowMarkerColors = computed(() => {
+  const colors = new Set<string>(['#f59e0b', '#3b82f6'])
+  for (const edge of layout.value.edges) {
+    if (edge.kind === 'Blocks' || edge.kind === 'Directed') {
+      colors.add(edgeStrokeColor(edge))
+    }
+  }
+  return Array.from(colors)
+})
 </script>
 
 <template>
   <div class="relative h-[calc(100dvh-13rem)] min-h-96 rounded-lg border border-default bg-elevated/30 overflow-hidden select-none">
-    <div class="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-2 rounded-md border border-default bg-default/90 backdrop-blur px-2.5 py-1.5 text-xs text-muted">
+    <div class="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-2.5 rounded-md border border-default bg-default/90 backdrop-blur px-2.5 py-1.5 text-xs text-muted">
       <span class="inline-flex items-center gap-1.5">
         <span class="h-0.5 w-4 bg-amber-500" />
-        阻塞 (Blocks)
+        阻塞
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-0.5 w-4 bg-blue-500" />
+        有向顺序
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-0.5 w-4 border-t border-dotted border-zinc-500" />
+        关联
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-0.5 w-4 bg-violet-500" />
+        重复
       </span>
       <span class="inline-flex items-center gap-1.5">
         <span class="h-0.5 w-4 border-t border-dashed border-indigo-400" />
-        子任务 (WBS)
+        子任务
       </span>
       <span class="inline-flex items-center gap-1.5">
         <span class="size-2 rounded-full bg-emerald-500" />
-        Ready 可执行
+        可执行
       </span>
     </div>
 
@@ -242,8 +277,18 @@ function truncateTitle(title: string, max = 20) {
         <pattern id="starmap-grid" width="24" height="24" patternUnits="userSpaceOnUse">
           <circle cx="1" cy="1" r="1" fill="currentColor" class="text-muted/20" />
         </pattern>
-        <marker id="arrow-blocks" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+        <marker
+          v-for="color in arrowMarkerColors"
+          :id="colorMarkerId(color)"
+          :key="color"
+          viewBox="0 0 10 10"
+          refX="9"
+          refY="5"
+          markerWidth="6"
+          markerHeight="6"
+          orient="auto-start-reverse"
+        >
+          <path d="M 0 1 L 10 5 L 0 9 z" :fill="color" />
         </marker>
         <marker id="arrow-parent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
           <path d="M 0 1 L 10 5 L 0 9 z" fill="#818cf8" />
@@ -258,10 +303,10 @@ function truncateTitle(title: string, max = 20) {
           :key="idx"
           :d="edge.d"
           fill="none"
-          :stroke="edge.kind === 'Blocks' ? '#f59e0b' : edge.kind === 'ParentChild' ? '#818cf8' : '#71717a'"
+          :stroke="edgeStrokeColor(edge)"
           :stroke-width="edge.kind === 'Blocks' ? 2 : 1.5"
           :stroke-dasharray="edge.kind === 'ParentChild' ? '5 4' : edge.kind === 'RelatesTo' ? '2 4' : undefined"
-          :marker-end="edge.kind === 'Blocks' ? 'url(#arrow-blocks)' : edge.kind === 'ParentChild' ? 'url(#arrow-parent)' : undefined"
+          :marker-end="(edge.kind === 'Blocks' || edge.kind === 'Directed') ? `url(#${colorMarkerId(edgeStrokeColor(edge))})` : edge.kind === 'ParentChild' ? 'url(#arrow-parent)' : undefined"
           :opacity="isEdgeHighlighted(edge) ? 0.9 : 0.18"
         />
 

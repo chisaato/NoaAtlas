@@ -24,6 +24,7 @@ output-options:
     - addTaskComment
     - addTaskLink
     - removeTaskLink
+    - listLinkTypes
     - mountTaskProject
     - unmountTaskProject
     - listCycles

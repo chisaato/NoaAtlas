@@ -201,7 +201,8 @@ public sealed class McpController(
 
                 var blockedIds = await db.TaskLinks
                     .AsNoTracking()
-                    .Where(l => l.LinkType == TaskLinkType.Blocks && l.SourceTask!.State!.Category != StateCategory.Closed)
+                    .Where(l => l.LinkTypeDefinition!.Semantics == TaskLinkSemantics.Blocking &&
+                                l.SourceTask!.State!.Category != StateCategory.Closed)
                     .Select(l => l.TargetTaskId)
                     .Distinct()
                     .ToListAsync(ct);
@@ -366,8 +367,32 @@ public sealed class McpController(
             {
                 var srcRef = GetString(args, "sourceIdOrKey") ?? throw new InvalidOperationException("sourceIdOrKey 不能为空");
                 var dstRef = GetString(args, "targetIdOrKey") ?? throw new InvalidOperationException("targetIdOrKey 不能为空");
-                var ltStr = GetString(args, "linkType") ?? "Blocks";
-                var linkType = Enum.TryParse<TaskLinkType>(ltStr, true, out var parsed) ? parsed : TaskLinkType.Blocks;
+                var linkTypeKey = GetString(args, "linkTypeKey");
+                var ltStr = GetString(args, "linkType");
+                TaskLinkType? legacyType = null;
+                if (!string.IsNullOrWhiteSpace(ltStr))
+                {
+                    if (!Enum.TryParse<TaskLinkType>(ltStr, true, out var parsed))
+                    {
+                        throw new InvalidOperationException($"无效的 linkType '{ltStr}'，可选值: Blocks, RelatesTo, Duplicates");
+                    }
+                    legacyType = parsed;
+                }
+                else if (string.IsNullOrWhiteSpace(linkTypeKey))
+                {
+                    legacyType = TaskLinkType.Blocks;
+                }
+
+                var dirStr = GetString(args, "direction");
+                var direction = TaskLinkDirection.Outward;
+                if (!string.IsNullOrWhiteSpace(dirStr))
+                {
+                    if (!Enum.TryParse<TaskLinkDirection>(dirStr, true, out var parsedDir))
+                    {
+                        throw new InvalidOperationException($"无效的 direction '{dirStr}'，可选值: Outward, Inward, Symmetric");
+                    }
+                    direction = parsedDir;
+                }
 
                 var src = await resolver.ResolveAsync(srcRef, ct) ?? throw new InvalidOperationException("未找到源任务");
                 var dst = await resolver.ResolveAsync(dstRef, ct) ?? throw new InvalidOperationException("未找到目标任务");
@@ -378,13 +403,37 @@ public sealed class McpController(
                     throw new InvalidOperationException("无权限关联该任务");
                 }
 
-                var (ok, error) = await starMapService.AddLinkAsync(src.Id, dst.Id, linkType, current.PrincipalId, ct);
-                if (!ok)
+                var (ok, error, created) = await starMapService.AddLinkAsync(
+                    src.Id,
+                    dst.Id,
+                    linkTypeKey,
+                    legacyType,
+                    direction,
+                    current.PrincipalId,
+                    ct);
+                if (!ok || created is null)
                 {
                     throw new InvalidOperationException(error);
                 }
 
-                return new { linked = true, source = src.ShortKey ?? $"#{src.Number}", target = dst.ShortKey ?? $"#{dst.Number}", linkType };
+                var effectiveDirection = created.Semantics == TaskLinkSemantics.Symmetric
+                    ? TaskLinkDirection.Symmetric
+                    : created.SourceTaskId == src.Id
+                        ? TaskLinkDirection.Outward
+                        : TaskLinkDirection.Inward;
+
+                return new
+                {
+                    linked = true,
+                    source = created.SourceTaskId == src.Id ? src.ShortKey ?? $"#{src.Number}" : dst.ShortKey ?? $"#{dst.Number}",
+                    target = created.TargetTaskId == dst.Id ? dst.ShortKey ?? $"#{dst.Number}" : src.ShortKey ?? $"#{src.Number}",
+                    linkType = created.LinkType,
+                    linkTypeKey = created.LinkTypeKey,
+                    semantics = created.Semantics,
+                    direction = effectiveDirection,
+                    outwardLabel = created.OutwardLabel,
+                    inwardLabel = created.InwardLabel
+                };
             }
 
             case "claim_task":
@@ -513,13 +562,15 @@ public sealed class McpController(
                         Required: ["title"]))
             },
             Required: ["parentIdOrKey", "subtasks"])),
-        Tool("link_tasks", "建立任务 DAG 关系（Blocks / RelatesTo / Duplicates），写入前自动防成环", new McpToolInputSchema(
+        Tool("link_tasks", "建立任务关联关系（支持可扩展 linkTypeKey 与 Outward/Inward 方向，或兼容旧 linkType），写入前自动防成环", new McpToolInputSchema(
             "object",
             new Dictionary<string, McpToolPropertySchema>
             {
                 ["sourceIdOrKey"] = new("string"),
                 ["targetIdOrKey"] = new("string"),
-                ["linkType"] = new("string", Enum: ["Blocks", "RelatesTo", "Duplicates"])
+                ["linkType"] = new("string", Enum: ["Blocks", "RelatesTo", "Duplicates"]),
+                ["linkTypeKey"] = new("string"),
+                ["direction"] = new("string", Enum: ["Outward", "Inward", "Symmetric"])
             },
             Required: ["sourceIdOrKey", "targetIdOrKey"])),
         Tool("claim_task", "将任务原子认领给当前调用方并可选切至 Active", new McpToolInputSchema(

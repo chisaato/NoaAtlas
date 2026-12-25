@@ -10,11 +10,21 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   // done：父级确认创建结果后回调，成功才清空输入，失败时保留用户刚输入的标题
-  submit: [payload: { title: string; projectId?: string; emoji?: string; cycleId?: string }, done: (ok: boolean) => void]
+  submit: [
+    payload: {
+      title: string
+      projectId?: string
+      emoji?: string
+      cycleId?: string
+      continuousAdd: boolean
+    },
+    done: (ok: boolean) => void
+  ]
 }>()
 
 const title = ref('')
 const emoji = ref<string>('')
+const continuousAdd = ref(false)
 const selectedProjectId = ref<string | undefined>(props.defaultProjectId)
 const inputRef = ref<HTMLInputElement | null>(null)
 
@@ -79,6 +89,7 @@ function handleSubmit() {
   if (!trimmed || props.submitting) {
     return
   }
+  const keepHere = continuousAdd.value
 
   emit(
     'submit',
@@ -86,12 +97,17 @@ function handleSubmit() {
       title: trimmed,
       projectId: selectedProjectId.value,
       emoji: emoji.value || undefined,
-      cycleId: props.activeCycleId
+      cycleId: props.activeCycleId,
+      continuousAdd: keepHere
     },
     (ok: boolean) => {
       // 创建成功才清空；若用户在请求期间已输入新内容，则保留新输入
       if (ok && title.value.trim() === trimmed) {
         title.value = ''
+        emoji.value = ''
+        if (keepHere) {
+          nextTick(() => focus())
+        }
       }
     }
   )
@@ -191,6 +207,20 @@ function onTitleKeydown(e: KeyboardEvent) {
         class="w-full"
       />
     </div>
+
+    <UButton
+      type="button"
+      size="xs"
+      :color="continuousAdd ? 'primary' : 'neutral'"
+      :variant="continuousAdd ? 'soft' : 'ghost'"
+      icon="i-lucide-repeat-2"
+      :aria-pressed="continuousAdd"
+      :aria-label="continuousAdd ? '已开启继续添加' : '开启继续添加'"
+      class="shrink-0 min-h-10 min-w-10 sm:min-h-0 sm:min-w-0 justify-center"
+      @click="continuousAdd = !continuousAdd"
+    >
+      <span class="hidden md:inline">继续添加</span>
+    </UButton>
 
     <UButton
       type="submit"

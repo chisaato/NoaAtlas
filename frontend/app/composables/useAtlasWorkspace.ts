@@ -5,6 +5,7 @@ import type {
   PrincipalItem,
   ProjectItem,
   SavedViewItem,
+  TaskLinkTypeItem,
   WorkflowItem,
   WorkspaceItem
 } from '~/types/atlas'
@@ -46,6 +47,7 @@ export interface WorkspaceMetadata {
   projects: ProjectItem[]
   cycles: CycleItem[]
   savedViews: SavedViewItem[]
+  linkTypes: TaskLinkTypeItem[]
   loaded: boolean
 }
 
@@ -67,6 +69,7 @@ export function useAtlasWorkspace() {
     projects: [],
     cycles: [],
     savedViews: [],
+    linkTypes: [],
     loaded: false
   }))
 
@@ -163,12 +166,13 @@ export function useAtlasWorkspace() {
     activeWorkspaceId.value = resolvedWorkspace?.id ?? null
     writeStoredWorkspaceId(activeWorkspaceId.value)
 
-    const [principalList, workflowList, projectList, cycleList, viewList] = await Promise.all([
+    const [principalList, workflowList, projectList, cycleList, viewList, linkTypeList] = await Promise.all([
       api.listPrincipals(),
       api.listWorkflows(),
       api.listProjects(),
       api.listCycles(),
-      api.listViews()
+      api.listViews(),
+      api.listLinkTypes()
     ])
     meta.value = {
       me: meRes,
@@ -178,6 +182,7 @@ export function useAtlasWorkspace() {
       projects: projectList,
       cycles: cycleList,
       savedViews: viewList,
+      linkTypes: linkTypeList,
       loaded: true
     }
     ensureValidScope()
