@@ -10,6 +10,21 @@ const router = useRouter()
 const route = useRoute()
 const toast = useToast()
 
+const NOA_QUOTES = [
+  '请多多指教，老师……在各种方面，是的。',
+  '要和我一起前往，合理与理性的世界吗？',
+  '啊，请不用在意。我只是在观察罢了。',
+  '我想要将老师的一切，都留在记录里。',
+  '为了记录老师的日常，研讨会书记生盐诺亚前来报到。'
+] as const
+
+const quoteIndex = ref(0)
+const currentQuote = computed(() => NOA_QUOTES[quoteIndex.value] ?? NOA_QUOTES[0])
+
+function nextQuote() {
+  quoteIndex.value = (quoteIndex.value + 1) % NOA_QUOTES.length
+}
+
 const authConfig = ref<PublicAuthConfig | null>(null)
 const loadingConfig = ref(true)
 const mode = ref<'login' | 'register'>('login')
@@ -57,6 +72,7 @@ async function loadConfig() {
 }
 
 onMounted(() => {
+  quoteIndex.value = Math.floor(Math.random() * NOA_QUOTES.length)
   void loadConfig()
 })
 
@@ -112,7 +128,13 @@ function startOidc(providerKey: string) {
         </div>
         <div>
           <h1 class="text-lg font-semibold text-default">Noa.Atlas</h1>
-          <p class="text-xs text-muted">任务与依赖工作台</p>
+          <p
+            class="text-xs text-muted cursor-pointer select-none transition-colors hover:text-default"
+            title="点击切换台词"
+            @click="nextQuote"
+          >
+            {{ currentQuote }}
+          </p>
         </div>
       </div>
 
