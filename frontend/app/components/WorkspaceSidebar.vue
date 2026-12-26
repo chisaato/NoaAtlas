@@ -11,6 +11,7 @@ import {
   type WorkspaceRole
 } from '~/types/atlas'
 import type { ScopeKind } from '~/composables/useAtlasWorkspace'
+import { SETTINGS_WORKSPACE_PATH, getProjectSettingsPath } from '~/utils/settingsNav'
 
 const props = defineProps<{
   me: PrincipalContext | null
@@ -30,14 +31,12 @@ const props = defineProps<{
 const emit = defineEmits<{
   switchWorkspace: [workspaceId: string]
   createWorkspace: []
-  manageWorkspace: []
   selectScope: [kind: ScopeKind, id: string]
   openIssues: []
   toggleView: [view: SavedViewItem]
   deleteView: [view: SavedViewItem]
   openCreateTask: []
   openCreateProject: []
-  openEditProject: [project: ProjectItem]
   openCreateCycle: []
   openCreateView: []
   switchPrincipal: [principalId: string]
@@ -76,11 +75,6 @@ function handleOpenCreateTask() {
 function handleOpenCreateProject() {
   closeMobileDrawer()
   emit('openCreateProject')
-}
-
-function handleOpenEditProject(project: ProjectItem) {
-  closeMobileDrawer()
-  emit('openEditProject', project)
 }
 
 function handleOpenCreateCycle() {
@@ -170,10 +164,10 @@ const workspaceMenuItems = computed<WorkspaceMenuItem[][]>(() => {
     {
       label: '工作区设置与成员',
       icon: 'i-lucide-settings',
+      to: SETTINGS_WORKSPACE_PATH,
       disabled: !props.activeWorkspace,
       onSelect: () => {
         closeMobileDrawer()
-        emit('manageWorkspace')
       }
     },
     {
@@ -378,13 +372,14 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
               <span class="ml-auto font-mono text-xs text-muted tabular-nums lg:group-hover:opacity-0 transition-opacity">{{ proj.taskCount }}</span>
             </UButton>
             <UButton
+              :to="getProjectSettingsPath(proj.id)"
               size="xs"
               color="neutral"
               variant="ghost"
               icon="i-lucide-sliders-horizontal"
               class="absolute right-0.5 min-h-9 min-w-9 lg:min-h-0 lg:min-w-0 justify-center opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 transition-opacity"
               aria-label="项目设置"
-              @click.stop="handleOpenEditProject(proj)"
+              @click.stop="closeMobileDrawer()"
             />
           </div>
 
@@ -406,13 +401,14 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
                 <span class="ml-auto font-mono text-xs text-muted tabular-nums lg:group-hover:opacity-0 transition-opacity">{{ proj.taskCount }}</span>
               </UButton>
               <UButton
+                :to="getProjectSettingsPath(proj.id)"
                 size="xs"
                 color="neutral"
                 variant="ghost"
                 icon="i-lucide-sliders-horizontal"
                 class="absolute right-0.5 min-h-9 min-w-9 lg:min-h-0 lg:min-w-0 justify-center opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 transition-opacity"
                 aria-label="速记本设置"
-                @click.stop="handleOpenEditProject(proj)"
+                @click.stop="closeMobileDrawer()"
               />
             </div>
           </div>

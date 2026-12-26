@@ -1,0 +1,114 @@
+<script setup lang="ts">
+import type { ProjectItem } from '~/types/atlas'
+import {
+  getProjectAccessSettingsPath,
+  getProjectSettingsPath,
+  type ScopedNavGroup
+} from '~/utils/settingsNav'
+
+const props = defineProps<{
+  project: ProjectItem | null
+  title: string
+}>()
+
+const router = useRouter()
+const ws = useAtlasWorkspace()
+
+const workspaceName = computed(() => ws.activeWorkspace.value?.name?.trim() || '')
+
+const navGroups = computed<ScopedNavGroup[]>(() => {
+  if (!props.project) return []
+  return [
+    {
+      label: '项目设置',
+      items: [
+        {
+          label: '常规与工作流',
+          to: getProjectSettingsPath(props.project.id),
+          icon: 'i-lucide-sliders-horizontal',
+          exact: true
+        },
+        {
+          label: '共享与授权',
+          to: getProjectAccessSettingsPath(props.project.id),
+          icon: 'i-lucide-users-round'
+        }
+      ]
+    }
+  ]
+})
+
+const subtitle = computed(() => {
+  if (!props.project) return workspaceName.value || undefined
+  return workspaceName.value ? `${workspaceName.value} · ${props.project.name}` : props.project.name
+})
+
+function openProjectTasks() {
+  if (!props.project) return
+  ws.selectScope('project', props.project.id, { resetDisplayToList: true })
+  void router.push('/')
+}
+</script>
+
+<template>
+  <ScopedSettingsLayout
+    storage-key="noa-atlas-project-settings-v1"
+    :title="title"
+    :subtitle="subtitle"
+    :nav-groups="navGroups"
+    content-max-width="3xl"
+  >
+    <template #sidebar-identity="{ collapsed }">
+      <div v-if="project" class="flex items-center gap-2 rounded-lg px-2 py-1.5" :class="collapsed ? 'justify-center px-0' : ''">
+        <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/12 text-primary ring-1 ring-inset ring-primary/20">
+          <UIcon :name="project.isImplicit ? 'i-lucide-notebook-pen' : 'i-lucide-box'" class="size-4" />
+        </span>
+        <div v-if="!collapsed" class="min-w-0 space-y-0.5">
+          <div class="truncate text-sm font-semibold text-default leading-tight">{{ project.name }}</div>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs text-muted leading-tight">
+            <span class="font-mono">{{ project.effectivePrefix || '#数字' }}</span>
+            <span v-if="workspaceName" class="truncate">· {{ workspaceName }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div v-else class="flex items-center gap-2 rounded-lg px-2 py-1.5" :class="collapsed ? 'justify-center px-0' : ''">
+        <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-elevated text-muted">
+          <UIcon name="i-lucide-box" class="size-4" />
+        </span>
+        <span v-if="!collapsed" class="truncate text-sm font-medium text-muted">项目设置</span>
+      </div>
+    </template>
+
+    <template v-if="project" #actions>
+      <slot name="actions" />
+      <UButton
+        size="xs"
+        color="neutral"
+        variant="outline"
+        icon="i-lucide-arrow-up-right"
+        label="查看任务"
+        @click="openProjectTasks"
+      />
+    </template>
+
+    <div v-if="!ws.meta.value.loaded" class="space-y-4">
+      <USkeleton class="h-56 w-full rounded-xl" />
+      <USkeleton class="h-40 w-full rounded-xl" />
+    </div>
+
+    <div
+      v-else-if="!project"
+      class="rounded-xl border border-default bg-elevated/30 p-8 text-center space-y-3"
+    >
+      <UIcon name="i-lucide-folder-x" class="mx-auto size-8 text-muted" />
+      <h2 class="text-sm font-medium text-default">未找到该项目</h2>
+      <p class="text-xs text-muted">项目可能已被移动至其他工作区，或当前账号无访问权限。</p>
+      <div class="flex items-center justify-center pt-1">
+        <UButton size="sm" color="primary" variant="soft" label="返回工作台" to="/" />
+      </div>
+    </div>
+
+    <slot v-else />
+  </ScopedSettingsLayout>
+</template>

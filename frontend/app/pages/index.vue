@@ -5,9 +5,6 @@ import {
   PRIORITY_META,
   getTaskRouteKey,
   normalizeTaskRouteParam,
-  type AclRole,
-  type ProjectAclItem,
-  type ProjectItem,
   type ProjectVisibility,
   type SavedViewItem,
   type StarMapGraph,
@@ -64,13 +61,9 @@ const cycleSubmitting = ref(false)
 const cycleTasksModalOpen = ref(false)
 
 const projectModalOpen = ref(false)
-const projectModalMode = ref<'create' | 'edit'>('create')
-const editingProject = ref<ProjectItem | null>(null)
-const editingProjectAcl = ref<ProjectAclItem[]>([])
 const projectSubmitting = ref(false)
 
 const workspaceModalOpen = ref(false)
-const workspaceModalMode = ref<'create' | 'manage'>('create')
 
 // --- 当前标题与派生状态 ---
 const currentHeading = computed(() => {
@@ -594,21 +587,7 @@ async function handleCreateCycle(payload: { name: string; goal?: string; isActiv
 }
 
 function openCreateProject() {
-  projectModalMode.value = 'create'
-  editingProject.value = null
-  editingProjectAcl.value = []
   projectModalOpen.value = true
-}
-
-async function openEditProject(proj: ProjectItem) {
-  projectModalMode.value = 'edit'
-  editingProject.value = proj
-  projectModalOpen.value = true
-  try {
-    editingProjectAcl.value = await api.listProjectAcl(proj.id)
-  } catch {
-    editingProjectAcl.value = []
-  }
 }
 
 async function handleCreateProject(payload: {
@@ -638,62 +617,6 @@ async function handleCreateProject(payload: {
   }
 }
 
-async function handleUpdateProject(
-  id: string,
-  payload: {
-    name?: string
-    description?: string
-    keyPrefix?: string
-    clearKeyPrefix?: boolean
-    isImplicit?: boolean
-    visibility?: ProjectVisibility
-    workflowId?: string
-  }
-) {
-  projectSubmitting.value = true
-  try {
-    await api.updateProject(id, payload)
-    projectModalOpen.value = false
-    toast.add({ title: '项目设置已保存', color: 'success' })
-    await refreshAll()
-  } catch (err) {
-    toast.add({
-      title: '保存失败',
-      description: err instanceof Error ? err.message : '未知错误',
-      color: 'error'
-    })
-  } finally {
-    projectSubmitting.value = false
-  }
-}
-
-async function handleUpsertAcl(projectId: string, principalId: string, role: AclRole) {
-  try {
-    await api.upsertProjectAcl(projectId, { principalId, role })
-    editingProjectAcl.value = await api.listProjectAcl(projectId)
-    await ws.refreshMetadata()
-  } catch (err) {
-    toast.add({
-      title: '授权失败',
-      description: err instanceof Error ? err.message : '未知错误',
-      color: 'error'
-    })
-  }
-}
-
-async function handleDeleteAcl(projectId: string, principalId: string) {
-  try {
-    await api.deleteProjectAcl(projectId, principalId)
-    editingProjectAcl.value = await api.listProjectAcl(projectId)
-  } catch (err) {
-    toast.add({
-      title: '移除授权失败',
-      description: err instanceof Error ? err.message : '未知错误',
-      color: 'error'
-    })
-  }
-}
-
 async function handleSwitchPrincipal(id: string) {
   api.activePrincipalId.value = id
   ws.clearFilter()
@@ -702,12 +625,6 @@ async function handleSwitchPrincipal(id: string) {
 }
 
 function openCreateWorkspace() {
-  workspaceModalMode.value = 'create'
-  workspaceModalOpen.value = true
-}
-
-function openManageWorkspace() {
-  workspaceModalMode.value = 'manage'
   workspaceModalOpen.value = true
 }
 
@@ -728,17 +645,6 @@ async function handleSwitchWorkspace(workspaceId: string) {
 
 async function handleWorkspaceCreated(created: WorkspaceItem) {
   await handleSwitchWorkspace(created.id)
-}
-
-async function handleWorkspaceUpdated() {
-  await ws.refreshMetadata()
-}
-
-async function handleWorkspaceDeleted() {
-  ws.activeWorkspaceId.value = null
-  ws.clearFilter()
-  ws.scopeId.value = undefined
-  await refreshAll()
 }
 
 const groupByItems: Array<{ label: string; value: SwimlaneAxis }> = [
@@ -773,14 +679,12 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
       :active-view-id="ws.activeViewId.value"
       @switch-workspace="handleSwitchWorkspace"
       @create-workspace="openCreateWorkspace"
-      @manage-workspace="openManageWorkspace"
       @select-scope="handleSelectScope"
       @open-issues="handleOpenIssues"
       @toggle-view="handleToggleView"
       @delete-view="handleDeleteView"
       @open-create-task="openCreateTask"
       @open-create-project="openCreateProject"
-      @open-edit-project="openEditProject"
       @open-create-cycle="cycleModalOpen = true"
       @open-create-view="openCreateViewModal"
       @switch-principal="handleSwitchPrincipal"
@@ -1350,28 +1254,15 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
 
     <ProjectModal
       v-model:open="projectModalOpen"
-      :mode="projectModalMode"
-      :project="editingProject"
       :projects="ws.meta.value.projects"
       :workflows="ws.meta.value.workflows"
-      :principals="ws.meta.value.principals"
-      :acl-entries="editingProjectAcl"
       :submitting="projectSubmitting"
       @create="handleCreateProject"
-      @update="handleUpdateProject"
-      @upsert-acl="handleUpsertAcl"
-      @delete-acl="handleDeleteAcl"
     />
 
     <WorkspaceModal
       v-model:open="workspaceModalOpen"
-      :mode="workspaceModalMode"
-      :workspace="ws.activeWorkspace.value"
-      :principals="ws.meta.value.principals"
-      :current-principal-id="ws.meta.value.me?.principalId"
       @created="handleWorkspaceCreated"
-      @updated="handleWorkspaceUpdated"
-      @deleted="handleWorkspaceDeleted"
     />
   </UDashboardGroup>
 </template>
