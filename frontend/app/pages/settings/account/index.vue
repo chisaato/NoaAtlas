@@ -91,13 +91,13 @@ async function handleUnlink(identity: ExternalIdentityItem) {
 <template>
   <AccountSettingsShell title="登录与安全">
     <div v-if="loading" class="space-y-4">
-      <USkeleton class="h-32 w-full rounded-xl" />
-      <USkeleton class="h-36 w-full rounded-xl" />
+      <USkeleton class="h-32 w-full rounded-lg" />
+      <USkeleton class="h-36 w-full rounded-lg" />
     </div>
 
     <template v-else>
       <!-- 本地密码 -->
-      <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
         <div>
           <h2 class="text-sm font-semibold text-default">本地密码</h2>
           <p class="mt-0.5 text-xs text-muted">
@@ -118,7 +118,7 @@ async function handleUnlink(identity: ExternalIdentityItem) {
       </section>
 
       <!-- 外部身份绑定 -->
-      <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
         <div>
           <h2 class="text-sm font-semibold text-default">外部身份绑定 (OIDC)</h2>
           <p class="mt-0.5 text-xs text-muted">可显式绑定多个外部身份；若无本地密码，最后一个外部身份不可解绑。</p>

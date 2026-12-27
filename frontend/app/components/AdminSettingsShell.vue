@@ -56,13 +56,13 @@ const isAdmin = computed(() => Boolean(ws.meta.value.me?.isInstanceAdmin))
     </template>
 
     <div v-if="!ws.meta.value.loaded" class="space-y-4">
-      <USkeleton class="h-32 w-full rounded-xl" />
-      <USkeleton class="h-48 w-full rounded-xl" />
+      <USkeleton class="h-32 w-full rounded-lg" />
+      <USkeleton class="h-48 w-full rounded-lg" />
     </div>
 
     <div
       v-else-if="!isAdmin"
-      class="rounded-xl border border-error/40 bg-error/10 p-8 text-center space-y-3"
+      class="rounded-lg border border-error/40 bg-error/10 p-8 text-center space-y-3"
     >
       <UIcon name="i-lucide-shield-off" class="mx-auto size-9 text-error" />
       <h2 class="text-base font-semibold text-default">无权访问超管后台</h2>

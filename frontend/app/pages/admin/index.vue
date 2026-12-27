@@ -143,12 +143,12 @@ const overrideItems = [
     </template>
 
     <div v-if="loading && !settings" class="space-y-4">
-      <USkeleton class="h-32 w-full rounded-xl" />
-      <USkeleton class="h-44 w-full rounded-xl" />
+      <USkeleton class="h-32 w-full rounded-lg" />
+      <USkeleton class="h-44 w-full rounded-lg" />
     </div>
 
     <template v-else-if="settings">
-      <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 class="text-sm font-semibold text-default">全局注册与建号开关</h2>
@@ -175,7 +175,7 @@ const overrideItems = [
         </div>
       </section>
 
-      <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
         <div>
           <h2 class="text-sm font-semibold text-default">新用户工作区归属策略</h2>
           <p class="mt-0.5 text-xs text-muted">决定新注册或管理员创建的用户首次进入实例时归属的工作区模式。</p>
@@ -206,7 +206,7 @@ const overrideItems = [
         </div>
       </section>
 
-      <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
         <div>
           <h2 class="text-sm font-semibold text-default">OIDC 提供方细粒度策略</h2>
           <p class="mt-0.5 text-xs text-muted">凭据仍由部署配置静态托管，此处不回传密钥。</p>

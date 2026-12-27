@@ -78,7 +78,7 @@ async function handleRevokeInvite(id: string) {
 
 <template>
   <AdminSettingsShell title="邀请码">
-    <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+    <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
       <div>
         <h2 class="text-sm font-semibold text-default">生成邀请码</h2>
         <p class="mt-0.5 text-xs text-muted">邀请码明文仅在生成时展示一次，请妥善保存。</p>
@@ -109,7 +109,7 @@ async function handleRevokeInvite(id: string) {
       </div>
     </section>
 
-    <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+    <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
       <div class="flex items-center gap-2">
         <h2 class="text-sm font-semibold text-default">历史邀请码</h2>
         <UBadge color="neutral" variant="subtle" size="xs" class="tabular-nums">{{ invites.length }}</UBadge>

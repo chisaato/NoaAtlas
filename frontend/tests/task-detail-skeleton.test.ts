@@ -23,10 +23,14 @@ describe('TaskDetailSkeleton & instant preview', () => {
 
   it('TaskDetailView supports detailPending local skeletons without hiding core content', () => {
     const src = readSource('app/components/TaskDetailView.vue')
+    const relationsSrc = readSource('app/components/TaskDetailRelations.vue')
+    const activitySrc = readSource('app/components/TaskActivityFeed.vue')
 
     expect(src).toContain('detailPending?: boolean')
-    expect(src).toContain('aria-busy="true"')
-    expect(src).toContain('v-if="detailPending"')
+    expect(relationsSrc).toContain('aria-busy="true"')
+    expect(relationsSrc).toContain('v-if="detailPending"')
+    expect(activitySrc).toContain('aria-busy="true"')
+    expect(activitySrc).toContain('v-if="detailPending"')
   })
 
   it('tasks/[id].vue uses TaskDetailSkeleton and does not block first paint on linkCandidates', () => {

@@ -218,7 +218,7 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-5">
+  <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-sm font-semibold text-default">任务关联类型与预设模板</h2>
       <UCheckbox

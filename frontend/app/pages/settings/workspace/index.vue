@@ -190,13 +190,13 @@ async function handleDeleteWorkspace() {
 <template>
   <WorkspaceSettingsShell title="工作区常规">
     <div v-if="!ws.meta.value.loaded" class="space-y-4">
-      <USkeleton class="h-20 w-full rounded-xl" />
-      <USkeleton class="h-56 w-full rounded-xl" />
+      <USkeleton class="h-20 w-full rounded-lg" />
+      <USkeleton class="h-56 w-full rounded-lg" />
     </div>
 
     <div
       v-else-if="!activeWorkspace"
-      class="rounded-xl border border-default bg-elevated/30 p-8 text-center space-y-3"
+      class="rounded-lg border border-default bg-elevated/30 p-8 text-center space-y-3"
     >
       <p class="text-sm font-medium text-default">当前没有可用的工作区</p>
       <UButton size="sm" color="neutral" variant="soft" label="返回工作台" to="/" />
@@ -204,7 +204,7 @@ async function handleDeleteWorkspace() {
 
     <template v-else>
       <!-- 工作区概览 -->
-      <section class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-default bg-elevated/30 p-5">
+      <section class="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-default bg-elevated/30 p-5">
         <div class="flex min-w-0 items-center gap-3">
           <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-inverted">
             {{ workspaceInitial }}
@@ -252,7 +252,7 @@ async function handleDeleteWorkspace() {
       </section>
 
       <!-- 基本信息表单 -->
-      <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
         <div>
           <h2 class="text-sm font-semibold text-default">基本信息</h2>
           <p class="mt-0.5 text-xs text-muted">
@@ -309,7 +309,7 @@ async function handleDeleteWorkspace() {
       </section>
 
       <!-- 危险区域：Owner 删除非默认工作区 -->
-      <section v-if="canDelete" class="rounded-xl border border-default bg-elevated/20 p-5 space-y-3">
+      <section v-if="canDelete" class="rounded-lg border border-default bg-elevated/20 p-5 space-y-3">
         <div>
           <h2 class="text-sm font-semibold text-default">危险操作</h2>
           <p class="mt-0.5 text-xs text-muted">

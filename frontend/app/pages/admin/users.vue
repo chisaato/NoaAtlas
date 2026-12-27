@@ -92,7 +92,7 @@ async function toggleDisabled(u: AdminUserItem) {
 
 <template>
   <AdminSettingsShell title="用户管理">
-    <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+    <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
       <div>
         <h2 class="text-sm font-semibold text-default">创建用户</h2>
         <p class="mt-0.5 text-xs text-muted">新建本地用户时会自动分配默认个人速记本。</p>
@@ -118,7 +118,7 @@ async function toggleDisabled(u: AdminUserItem) {
       </form>
     </section>
 
-    <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+    <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
       <div class="flex items-center gap-2">
         <h2 class="text-sm font-semibold text-default">用户列表</h2>
         <UBadge color="neutral" variant="subtle" size="xs" class="tabular-nums">{{ users.length }}</UBadge>

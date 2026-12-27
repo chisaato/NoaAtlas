@@ -60,7 +60,7 @@ async function handleRevokeToken(id: string) {
 
 <template>
   <AccountSettingsShell title="访问令牌">
-    <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+    <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
       <div>
         <h2 class="text-sm font-semibold text-default">个人访问令牌 (PAT / MCP)</h2>
         <p class="mt-0.5 text-xs text-muted">用于 CLI、脚本与 MCP 客户端访问，令牌明文仅在创建时显示一次。</p>

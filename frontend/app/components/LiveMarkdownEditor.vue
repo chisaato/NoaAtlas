@@ -18,9 +18,18 @@ const props = withDefaults(defineProps<{
   startEditing?: boolean
   minRows?: number
   borderless?: boolean
-  variant?: 'default' | 'document'
+  variant?: 'default' | 'document' | 'compact'
+  disabled?: boolean
+  uploadDisabled?: boolean
+  submitOnModEnter?: boolean
+  autoGrow?: boolean
+  previewPlaceholder?: string
 }>(), {
-  variant: 'default'
+  variant: 'default',
+  disabled: false,
+  uploadDisabled: false,
+  submitOnModEnter: false,
+  autoGrow: false
 })
 
 const emit = defineEmits<{
@@ -30,24 +39,19 @@ const emit = defineEmits<{
   submitShortcut: []
 }>()
 
+const slots = useSlots()
 const api = useAtlasApi()
 const isDocument = computed(() => props.variant === 'document')
+const isCompact = computed(() => props.variant === 'compact')
 const isBorderless = computed(() => props.borderless || isDocument.value)
+const effectiveReadonly = computed(() => props.readonly || props.disabled)
+const hasDefaultFooterSlots = computed(() => Boolean(slots['actions-left'] || slots['actions-right']))
 
-const mode = ref<'live' | 'split' | 'source'>(isDocument.value ? 'live' : (props.defaultMode ?? 'live'))
-onMounted(() => {
-  if (props.readonly || isDocument.value) return
-  const savedMode = readMarkdownEditorMode()
-  if (savedMode) {
-    mode.value = savedMode
-  }
-})
-watch(mode, (val) => {
-  if (props.readonly || isDocument.value) return
-  writeMarkdownEditorMode(val)
-})
-
-const editingInline = ref(Boolean(props.startEditing && !props.readonly))
+const mode = ref<'live' | 'split' | 'source'>(
+  isDocument.value || isCompact.value ? 'live' : (props.defaultMode ?? 'live')
+)
+const compactPreview = ref(false)
+const editingInline = ref(Boolean(props.startEditing && !effectiveReadonly.value))
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const contentRef = ref<{ ensureProtectedImageLoaded: (url: string) => void } | null>(null)
@@ -55,13 +59,59 @@ const uploading = ref(false)
 const pickingFile = ref(false)
 const uploadError = ref<string | null>(null)
 
+const isUploadBlocked = computed(() =>
+  effectiveReadonly.value || props.uploadDisabled
+)
+
 const draft = computed({
   get: () => props.modelValue,
   set: (v: string) => emit('update:modelValue', v)
 })
 
+const supportsFieldSizing = computed(() =>
+  typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('field-sizing', 'content')
+)
+
+function autoResizeTextarea() {
+  if (!props.autoGrow && !isCompact.value) return
+  if (isCompact.value && supportsFieldSizing.value) return
+  const el = textareaRef.value
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${el.scrollHeight}px`
+}
+
+onMounted(() => {
+  if (effectiveReadonly.value || isDocument.value || isCompact.value) {
+    void nextTick(() => autoResizeTextarea())
+    return
+  }
+  const savedMode = readMarkdownEditorMode()
+  if (savedMode) {
+    mode.value = savedMode
+  }
+  void nextTick(() => autoResizeTextarea())
+})
+
+watch(mode, (val) => {
+  if (!effectiveReadonly.value && !isDocument.value && !isCompact.value) {
+    writeMarkdownEditorMode(val)
+  }
+  void nextTick(() => autoResizeTextarea())
+})
+
+watch(compactPreview, (preview) => {
+  if (!preview) {
+    void nextTick(() => autoResizeTextarea())
+  }
+})
+
+watch(() => props.modelValue, () => {
+  void nextTick(() => autoResizeTextarea())
+})
+
 function toggleChecklistLine(lineIndex: number) {
-  if (props.readonly) return
+  if (effectiveReadonly.value) return
   const lines = (props.modelValue || '').split('\n')
   const line = lines[lineIndex]
   if (!line) return
@@ -76,29 +126,34 @@ function toggleChecklistLine(lineIndex: number) {
 }
 
 function enterEdit() {
-  if (props.readonly) return
+  if (effectiveReadonly.value || isCompact.value) return
   editingInline.value = true
-  nextTick(() => {
+  void nextTick(() => {
+    autoResizeTextarea()
     textareaRef.value?.focus()
   })
 }
 
 function handleBlur() {
-  if (pickingFile.value) return
+  if (isCompact.value || pickingFile.value) return
   editingInline.value = false
   emit('save', props.modelValue)
 }
 
 function handleSubmitShortcut() {
-  if (isDocument.value && mode.value === 'live') {
-    handleBlur()
+  if (isDocument.value && !props.submitOnModEnter) {
+    if (mode.value === 'live') {
+      handleBlur()
+    } else {
+      emit('save', props.modelValue)
+    }
     return
   }
   emit('submitShortcut')
 }
 
 function triggerFilePicker() {
-  if (props.readonly || uploading.value) return
+  if (isUploadBlocked.value || uploading.value) return
   pickingFile.value = true
   const resetPicking = () => {
     pickingFile.value = false
@@ -109,13 +164,17 @@ function triggerFilePicker() {
 }
 
 async function uploadAndInsert(file: File) {
-  if (props.readonly || uploading.value) return
+  if (effectiveReadonly.value || uploading.value) return
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     uploadError.value = '需联网操作：离线状态下不支持上传附件图片。'
     return
   }
   if (props.taskId && isLocalTaskId(props.taskId)) {
     uploadError.value = '任务尚未同步到云端，暂不支持上传附件。'
+    return
+  }
+  if (props.uploadDisabled) {
+    uploadError.value = '当前状态暂不支持上传附件。'
     return
   }
   uploading.value = true
@@ -135,12 +194,15 @@ async function uploadAndInsert(file: File) {
       el?.selectionEnd ?? null
     )
     emit('update:modelValue', value)
-    emit('save', value)
+    if (!isCompact.value) {
+      emit('save', value)
+    }
     if (uploaded.isImage) {
       contentRef.value?.ensureProtectedImageLoaded(fullUrl)
     }
     await nextTick()
-    if (textareaRef.value) {
+    autoResizeTextarea()
+    if (textareaRef.value && !(isCompact.value && compactPreview.value)) {
       textareaRef.value.focus()
       textareaRef.value.setSelectionRange(cursor, cursor)
     }
@@ -168,7 +230,7 @@ async function handleFileSelected(event: Event) {
 }
 
 async function handlePaste(event: ClipboardEvent) {
-  if (props.readonly) return
+  if (effectiveReadonly.value) return
   const items = event.clipboardData?.items
   if (!items) return
 
@@ -184,19 +246,27 @@ async function handlePaste(event: ClipboardEvent) {
   }
 }
 
+function resetAfterSubmit() {
+  compactPreview.value = false
+  uploadError.value = null
+  void nextTick(() => autoResizeTextarea())
+}
+
 defineExpose({
   triggerFilePicker,
-  enterEdit
+  enterEdit,
+  resetAfterSubmit
 })
 </script>
 
 <template>
+  <!-- Compact 模式：用于评论区等常驻一体式输入场景，统一实线微圆角边框，杜绝父级 overflow-hidden 裁切渗色 -->
   <div
-    class="overflow-hidden"
-    :class="isBorderless ? 'bg-transparent rounded-none border-0' : 'bg-default rounded-lg border border-default/70'"
+    v-if="isCompact"
+    class="rounded-lg border border-default bg-white dark:bg-elevated/75 transition-colors focus-within:border-primary/60"
   >
     <input
-      v-if="!readonly"
+      v-if="!effectiveReadonly"
       ref="fileInputRef"
       type="file"
       class="hidden"
@@ -204,11 +274,245 @@ defineExpose({
       @change="handleFileSelected"
     >
 
-    <!-- 标准模式展示顶部工具栏；document 无边框文档模式彻底隐藏顶部常驻栏 -->
     <div
-      v-if="!isDocument"
+      v-if="uploadError"
+      class="flex items-center justify-between gap-2 rounded-t-lg border-b border-error/25 bg-error/10 px-3 py-1.5 text-xs text-error"
+    >
+      <span>{{ uploadError }}</span>
+      <button type="button" class="hover:underline" @click="uploadError = null">
+        关闭
+      </button>
+    </div>
+
+    <div class="px-3.5 pt-3 pb-2">
+      <textarea
+        v-if="!compactPreview"
+        ref="textareaRef"
+        v-model="draft"
+        :rows="minRows ?? 2"
+        :readonly="effectiveReadonly"
+        :disabled="disabled"
+        :placeholder="placeholder || '发表评论… 支持 Markdown、#42 任务引用与粘贴图片'"
+        class="w-full resize-none overflow-hidden bg-transparent text-base sm:text-sm leading-relaxed text-default placeholder:text-muted focus:outline-none [field-sizing:content]"
+        @input="autoResizeTextarea"
+        @paste="handlePaste"
+        @keydown.meta.enter.prevent="handleSubmitShortcut"
+        @keydown.ctrl.enter.prevent="handleSubmitShortcut"
+      />
+      <div v-else class="min-h-12">
+        <MarkdownContent
+          ref="contentRef"
+          :content="modelValue || ''"
+          :placeholder="previewPlaceholder || '暂无可预览内容'"
+          @navigate-task="emit('navigateTask', $event)"
+        />
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 pb-2 pt-0.5">
+      <div class="flex flex-wrap items-center gap-1">
+        <UButton
+          v-if="!effectiveReadonly"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          :label="compactPreview ? '返回编辑' : '预览'"
+          @click="compactPreview = !compactPreview"
+        />
+        <UButton
+          v-if="!effectiveReadonly"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-paperclip"
+          :loading="uploading"
+          :disabled="isUploadBlocked"
+          :title="isUploadBlocked ? '需联网操作' : '上传附件'"
+          aria-label="上传附件"
+          @click="triggerFilePicker"
+        />
+        <slot name="actions-left" :preview="compactPreview" :uploading="uploading" :trigger-upload="triggerFilePicker" />
+      </div>
+
+      <div class="flex items-center gap-1">
+        <slot name="actions-right" :preview="compactPreview" :uploading="uploading" :submit="() => emit('submitShortcut')" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Document 无边框文档模式：正文预览无框，编辑态单层实线微圆角边框（绝无 ring 被裁切渗色） -->
+  <div v-else-if="isDocument" class="space-y-1.5">
+    <input
+      v-if="!effectiveReadonly"
+      ref="fileInputRef"
+      type="file"
+      class="hidden"
+      :accept="ATTACHMENT_ACCEPT"
+      @change="handleFileSelected"
+    >
+
+    <div
+      v-if="uploadError"
+      class="flex items-center justify-between gap-2 rounded-lg border border-error/30 bg-error/10 px-3 py-1.5 text-xs text-error"
+    >
+      <span>{{ uploadError }}</span>
+      <button type="button" class="hover:underline" @click="uploadError = null">
+        关闭
+      </button>
+    </div>
+
+    <div
+      v-if="!effectiveReadonly && (mode === 'source' || mode === 'split' || (mode === 'live' && editingInline))"
+      class="rounded-lg border border-primary/50 bg-white dark:bg-elevated/75 p-3 space-y-2.5"
+    >
+      <div
+        class="grid gap-3"
+        :class="mode === 'split' ? 'grid-cols-1 md:grid-cols-2 md:divide-x md:divide-default/60' : 'grid-cols-1'"
+      >
+        <textarea
+          ref="textareaRef"
+          v-model="draft"
+          :rows="minRows ?? 6"
+          :readonly="effectiveReadonly"
+          :disabled="disabled"
+          :placeholder="placeholder || '输入任务描述（支持 Markdown、粘贴图片、- [ ] 待办项、#42 任务引用）...'"
+          class="w-full resize-y bg-transparent font-mono text-base sm:text-sm leading-relaxed text-default placeholder:text-muted focus:outline-none"
+          @blur="mode === 'live' ? handleBlur() : emit('save', draft)"
+          @paste="handlePaste"
+          @keydown.meta.s.prevent="emit('save', draft)"
+          @keydown.ctrl.s.prevent="emit('save', draft)"
+          @keydown.meta.enter.prevent="handleSubmitShortcut"
+          @keydown.ctrl.enter.prevent="handleSubmitShortcut"
+          @keydown.esc.prevent="mode === 'live' ? handleBlur() : undefined"
+        />
+
+        <div v-if="mode === 'split'" class="min-h-24 md:pl-3">
+          <MarkdownContent
+            ref="contentRef"
+            :content="modelValue || ''"
+            :placeholder="previewPlaceholder || '暂无内容可预览'"
+            interactive-checklist
+            @navigate-task="emit('navigateTask', $event)"
+            @toggle-checklist="toggleChecklistLine"
+          />
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
+        <div class="flex flex-wrap items-center gap-1">
+          <UButton
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-paperclip"
+            :loading="uploading"
+            :disabled="isUploadBlocked"
+            :title="isUploadBlocked ? '需联网操作' : '上传附件'"
+            :label="uploading ? '上传中' : '插入图片'"
+            @mousedown.prevent
+            @click="triggerFilePicker"
+          />
+          <UButton
+            size="xs"
+            :color="mode === 'live' ? 'primary' : 'neutral'"
+            :variant="mode === 'live' ? 'soft' : 'ghost'"
+            label="即时"
+            @mousedown.prevent
+            @click="mode = 'live'"
+          />
+          <UButton
+            size="xs"
+            class="hidden sm:inline-flex"
+            :color="mode === 'split' ? 'primary' : 'neutral'"
+            :variant="mode === 'split' ? 'soft' : 'ghost'"
+            label="分栏"
+            @mousedown.prevent
+            @click="mode = 'split'"
+          />
+          <UButton
+            size="xs"
+            :color="mode === 'source' ? 'primary' : 'neutral'"
+            :variant="mode === 'source' ? 'soft' : 'ghost'"
+            label="源码"
+            @mousedown.prevent
+            @click="mode = 'source'"
+          />
+          <slot name="actions-left" :preview="false" :uploading="uploading" :trigger-upload="triggerFilePicker" />
+        </div>
+
+        <div class="flex items-center gap-1">
+          <slot name="actions-right" :preview="false" :uploading="uploading" :submit="handleBlur">
+            <UButton
+              size="xs"
+              color="primary"
+              variant="soft"
+              label="完成"
+              @mousedown.prevent
+              @click="mode = 'live'; handleBlur()"
+            />
+          </slot>
+        </div>
+      </div>
+    </div>
+
+    <div
+      v-else
+      class="min-h-14 rounded-lg -mx-2.5 px-2.5 py-2 cursor-text hover:bg-muted/60 dark:hover:bg-elevated/50 transition-colors"
+      @click="!effectiveReadonly && mode === 'live' ? enterEdit() : undefined"
+    >
+      <MarkdownContent
+        ref="contentRef"
+        :content="modelValue || ''"
+        :placeholder="placeholder || '添加任务描述…（支持 Markdown、粘贴图片与 #42 引用）'"
+        :interactive-checklist="!effectiveReadonly"
+        @navigate-task="emit('navigateTask', $event)"
+        @toggle-checklist="toggleChecklistLine"
+      />
+    </div>
+
+    <!-- 预览态下方轻量 Slot 动作行（附件上传 + 正文定制动作如子任务/关联） -->
+    <div
+      v-if="!effectiveReadonly && mode === 'live' && !editingInline"
+      class="flex flex-wrap items-center justify-between gap-2 pt-0.5"
+    >
+      <div class="flex flex-wrap items-center gap-1">
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-paperclip"
+          label="附件"
+          :loading="uploading"
+          :disabled="isUploadBlocked"
+          :title="isUploadBlocked ? '需联网操作' : '上传附件'"
+          @click="triggerFilePicker"
+        />
+        <slot name="actions-left" :preview="true" :uploading="uploading" :trigger-upload="triggerFilePicker" />
+      </div>
+      <div class="flex items-center gap-1">
+        <slot name="actions-right" :preview="true" :uploading="uploading" :submit="handleBlur" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Default 标准模式：带顶部工具栏，支持具名插槽，兼容新建任务弹窗等既有场景 -->
+  <div
+    v-else
+    class="overflow-hidden"
+    :class="isBorderless ? 'bg-transparent rounded-none border-0' : 'bg-white dark:bg-elevated/60 rounded-lg border border-default'"
+  >
+    <input
+      v-if="!effectiveReadonly"
+      ref="fileInputRef"
+      type="file"
+      class="hidden"
+      :accept="ATTACHMENT_ACCEPT"
+      @change="handleFileSelected"
+    >
+
+    <div
       class="flex items-center justify-between gap-2 py-1.5"
-      :class="isBorderless ? 'border-b border-default/50 bg-transparent px-1' : 'border-b border-default/70 bg-elevated/30 px-3'"
+      :class="isBorderless ? 'border-b border-default/50 bg-transparent px-1' : 'border-b border-default/70 bg-muted/50 dark:bg-elevated/50 px-3'"
     >
       <div class="flex items-center gap-1.5 text-xs text-muted min-w-0">
         <UIcon name="i-lucide-file-text" class="size-3.5 shrink-0" />
@@ -216,13 +520,16 @@ defineExpose({
       </div>
       <div class="flex items-center gap-1 shrink-0">
         <UButton
-          v-if="!readonly"
+          v-if="!effectiveReadonly"
           size="xs"
           color="neutral"
           variant="ghost"
           icon="i-lucide-paperclip"
           :loading="uploading"
+          :disabled="isUploadBlocked"
+          :title="isUploadBlocked ? '需联网操作' : '上传附件'"
           :label="uploading ? '上传中' : '上传'"
+          @mousedown.prevent
           @click="triggerFilePicker"
         />
         <UButton
@@ -230,6 +537,7 @@ defineExpose({
           :color="mode === 'live' ? 'primary' : 'neutral'"
           :variant="mode === 'live' ? 'soft' : 'ghost'"
           label="即时渲染"
+          @mousedown.prevent
           @click="mode = 'live'; editingInline = false"
         />
         <UButton
@@ -238,6 +546,7 @@ defineExpose({
           :color="mode === 'split' ? 'primary' : 'neutral'"
           :variant="mode === 'split' ? 'soft' : 'ghost'"
           label="分栏"
+          @mousedown.prevent
           @click="mode = 'split'"
         />
         <UButton
@@ -245,6 +554,7 @@ defineExpose({
           :color="mode === 'source' ? 'primary' : 'neutral'"
           :variant="mode === 'source' ? 'soft' : 'ghost'"
           label="源码"
+          @mousedown.prevent
           @click="mode = 'source'"
         />
       </div>
@@ -252,7 +562,7 @@ defineExpose({
 
     <div
       v-if="uploadError"
-      class="flex items-center justify-between gap-2 rounded-lg bg-error/10 px-3 py-1.5 text-xs text-error mb-2"
+      class="flex items-center justify-between gap-2 border-b border-error/25 bg-error/10 px-3 py-1.5 text-xs text-error"
     >
       <span>{{ uploadError }}</span>
       <button type="button" class="hover:underline" @click="uploadError = null">
@@ -262,17 +572,18 @@ defineExpose({
 
     <div
       class="grid"
-      :class="!readonly && mode === 'split' ? 'grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-default/60' : 'grid-cols-1'"
+      :class="!effectiveReadonly && mode === 'split' ? 'grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-default/60' : 'grid-cols-1'"
     >
       <div
-        v-if="!readonly && (mode === 'source' || mode === 'split' || (mode === 'live' && editingInline))"
-        :class="isDocument ? 'rounded-xl bg-elevated/35 p-3 ring-1 ring-primary/35 space-y-2' : 'p-4'"
+        v-if="!effectiveReadonly && (mode === 'source' || mode === 'split' || (mode === 'live' && editingInline))"
+        class="p-4"
       >
         <textarea
           ref="textareaRef"
           v-model="draft"
-          :rows="minRows ?? (isDocument ? 6 : 7)"
-          :readonly="readonly"
+          :rows="minRows ?? 7"
+          :readonly="effectiveReadonly"
+          :disabled="disabled"
           :placeholder="placeholder || '输入任务描述（支持 Markdown、粘贴图片、- [ ] 待办项、#42 任务引用）...'"
           class="w-full resize-y bg-transparent font-mono text-base sm:text-sm leading-relaxed text-default placeholder:text-muted focus:outline-none"
           @blur="mode === 'live' ? handleBlur() : emit('save', draft)"
@@ -281,78 +592,34 @@ defineExpose({
           @keydown.ctrl.s.prevent="emit('save', draft)"
           @keydown.meta.enter.prevent="handleSubmitShortcut"
           @keydown.ctrl.enter.prevent="handleSubmitShortcut"
-          @keydown.esc.prevent="isDocument && mode === 'live' ? handleBlur() : undefined"
         />
-
-        <!-- document 无边框文档模式编辑态极简底栏 -->
-        <div v-if="isDocument" class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-          <div class="flex items-center gap-1">
-            <UButton
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              icon="i-lucide-paperclip"
-              :loading="uploading"
-              :label="uploading ? '上传中' : '插入图片'"
-              @mousedown.prevent
-              @click="triggerFilePicker"
-            />
-            <UButton
-              size="xs"
-              :color="mode === 'live' ? 'primary' : 'neutral'"
-              :variant="mode === 'live' ? 'soft' : 'ghost'"
-              label="即时"
-              @mousedown.prevent
-              @click="mode = 'live'"
-            />
-            <UButton
-              size="xs"
-              class="hidden sm:inline-flex"
-              :color="mode === 'split' ? 'primary' : 'neutral'"
-              :variant="mode === 'split' ? 'soft' : 'ghost'"
-              label="分栏"
-              @mousedown.prevent
-              @click="mode = 'split'"
-            />
-            <UButton
-              size="xs"
-              :color="mode === 'source' ? 'primary' : 'neutral'"
-              :variant="mode === 'source' ? 'soft' : 'ghost'"
-              label="源码"
-              @mousedown.prevent
-              @click="mode = 'source'"
-            />
-          </div>
-          <UButton
-            size="xs"
-            color="primary"
-            variant="soft"
-            label="完成"
-            @mousedown.prevent
-            @click="mode = 'live'; handleBlur()"
-          />
-        </div>
       </div>
 
       <div
-        v-if="readonly || mode === 'split' || (mode === 'live' && !editingInline)"
-        :class="[
-          readonly && isBorderless
-            ? 'p-0 min-h-0'
-            : isDocument
-              ? 'min-h-14 rounded-xl -mx-2.5 px-2.5 py-2 cursor-text hover:bg-elevated/35 transition-colors'
-              : 'min-h-32 p-4 cursor-text'
-        ]"
-        @click="!readonly && mode === 'live' ? enterEdit() : undefined"
+        v-if="effectiveReadonly || mode === 'split' || (mode === 'live' && !editingInline)"
+        :class="effectiveReadonly && isBorderless ? 'p-0 min-h-0' : 'min-h-32 p-4 cursor-text'"
+        @click="!effectiveReadonly && mode === 'live' ? enterEdit() : undefined"
       >
         <MarkdownContent
           ref="contentRef"
           :content="modelValue || ''"
           :placeholder="placeholder || '添加任务描述…（支持 Markdown、粘贴图片与 #42 引用）'"
-          :interactive-checklist="!readonly"
+          :interactive-checklist="!effectiveReadonly"
           @navigate-task="emit('navigateTask', $event)"
           @toggle-checklist="toggleChecklistLine"
         />
+      </div>
+    </div>
+
+    <div
+      v-if="hasDefaultFooterSlots"
+      class="flex flex-wrap items-center justify-between gap-2 border-t border-default/60 px-3 py-2"
+    >
+      <div class="flex flex-wrap items-center gap-1">
+        <slot name="actions-left" :preview="mode === 'live' && !editingInline" :uploading="uploading" :trigger-upload="triggerFilePicker" />
+      </div>
+      <div class="flex items-center gap-1">
+        <slot name="actions-right" :preview="mode === 'live' && !editingInline" :uploading="uploading" :submit="() => emit('submitShortcut')" />
       </div>
     </div>
   </div>

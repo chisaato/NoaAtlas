@@ -103,97 +103,36 @@ defineExpose({
 
         <pre
           v-else-if="block.type === 'code'"
-          class="rounded-lg bg-elevated/80 px-3 py-2 font-mono text-xs text-default overflow-x-auto"
+          class="rounded-md bg-elevated px-3 py-2 font-mono text-xs text-default overflow-x-auto"
         ><code>{{ block.text }}</code></pre>
 
         <h1 v-else-if="block.type === 'h1'" class="text-base font-semibold text-default pt-1">
-          <template v-for="(seg, sIdx) in block.segments" :key="sIdx">
-            <strong v-if="seg.kind === 'bold'">{{ seg.text }}</strong>
-            <code v-else-if="seg.kind === 'code'" class="rounded bg-elevated px-1 py-0.5 font-mono text-xs">{{ seg.text }}</code>
-            <button
-              v-else-if="seg.kind === 'taskRef'"
-              type="button"
-              class="rounded bg-primary/10 px-1 py-0.5 font-mono text-xs text-primary hover:underline"
-              @click.stop="emit('navigateTask', seg.refKey!)"
-            >
-              {{ seg.text }}
-            </button>
-            <a
-              v-else-if="seg.kind === 'link'"
-              :href="seg.url"
-              class="text-primary hover:underline"
-              @click.stop.prevent="openProtectedLink(seg.url!)"
-            >{{ seg.text }}</a>
-            <img
-              v-else-if="seg.kind === 'image' && resolveImageSrc(seg.url!)"
-              :src="resolveImageSrc(seg.url!)"
-              :alt="seg.text"
-              class="my-2 max-h-80 rounded border border-default/60 object-contain"
-              @click.stop
-            >
-            <span v-else-if="seg.kind === 'image'" class="text-xs text-muted">[图片: {{ seg.text || 'image' }}]</span>
-            <span v-else>{{ seg.text }}</span>
-          </template>
+          <MarkdownInlineSegments
+            :segments="block.segments"
+            :resolve-image-src="resolveImageSrc"
+            @navigate-task="emit('navigateTask', $event)"
+            @open-link="openProtectedLink"
+          />
         </h1>
 
         <h2 v-else-if="block.type === 'h2'" class="text-sm font-semibold text-default pt-1">
-          <template v-for="(seg, sIdx) in block.segments" :key="sIdx">
-            <strong v-if="seg.kind === 'bold'">{{ seg.text }}</strong>
-            <code v-else-if="seg.kind === 'code'" class="rounded bg-elevated px-1 py-0.5 font-mono text-xs">{{ seg.text }}</code>
-            <button
-              v-else-if="seg.kind === 'taskRef'"
-              type="button"
-              class="rounded bg-primary/10 px-1 py-0.5 font-mono text-xs text-primary hover:underline"
-              @click.stop="emit('navigateTask', seg.refKey!)"
-            >
-              {{ seg.text }}
-            </button>
-            <a
-              v-else-if="seg.kind === 'link'"
-              :href="seg.url"
-              class="text-primary hover:underline"
-              @click.stop.prevent="openProtectedLink(seg.url!)"
-            >{{ seg.text }}</a>
-            <img
-              v-else-if="seg.kind === 'image' && resolveImageSrc(seg.url!)"
-              :src="resolveImageSrc(seg.url!)"
-              :alt="seg.text"
-              class="my-2 max-h-80 rounded border border-default/60 object-contain"
-              @click.stop
-            >
-            <span v-else-if="seg.kind === 'image'" class="text-xs text-muted">[图片: {{ seg.text || 'image' }}]</span>
-            <span v-else>{{ seg.text }}</span>
-          </template>
+          <MarkdownInlineSegments
+            :segments="block.segments"
+            :resolve-image-src="resolveImageSrc"
+            @navigate-task="emit('navigateTask', $event)"
+            @open-link="openProtectedLink"
+          />
         </h2>
 
         <h3 v-else-if="block.type === 'h3'" class="text-xs font-semibold uppercase tracking-wide text-muted pt-1">
-          <template v-for="(seg, sIdx) in block.segments" :key="sIdx">
-            <strong v-if="seg.kind === 'bold'" class="text-default">{{ seg.text }}</strong>
-            <code v-else-if="seg.kind === 'code'" class="rounded bg-elevated px-1 py-0.5 font-mono text-xs normal-case tracking-normal">{{ seg.text }}</code>
-            <button
-              v-else-if="seg.kind === 'taskRef'"
-              type="button"
-              class="rounded bg-primary/10 px-1 py-0.5 font-mono text-xs normal-case tracking-normal text-primary hover:underline"
-              @click.stop="emit('navigateTask', seg.refKey!)"
-            >
-              {{ seg.text }}
-            </button>
-            <a
-              v-else-if="seg.kind === 'link'"
-              :href="seg.url"
-              class="normal-case tracking-normal text-primary hover:underline"
-              @click.stop.prevent="openProtectedLink(seg.url!)"
-            >{{ seg.text }}</a>
-            <img
-              v-else-if="seg.kind === 'image' && resolveImageSrc(seg.url!)"
-              :src="resolveImageSrc(seg.url!)"
-              :alt="seg.text"
-              class="my-2 max-h-80 rounded border border-default/60 object-contain"
-              @click.stop
-            >
-            <span v-else-if="seg.kind === 'image'" class="normal-case tracking-normal text-xs text-muted">[图片: {{ seg.text || 'image' }}]</span>
-            <span v-else>{{ seg.text }}</span>
-          </template>
+          <MarkdownInlineSegments
+            :segments="block.segments"
+            :resolve-image-src="resolveImageSrc"
+            reset-heading-styles
+            bold-class="text-default"
+            @navigate-task="emit('navigateTask', $event)"
+            @open-link="openProtectedLink"
+          />
         </h3>
 
         <div v-else-if="block.type === 'task'" class="flex items-start gap-1.5">
@@ -221,66 +160,24 @@ defineExpose({
             <UIcon v-if="block.checked" name="i-lucide-check" class="size-3" />
           </span>
           <span class="pt-0.5" :class="{ 'line-through text-muted': block.checked }">
-            <template v-for="(seg, sIdx) in block.segments" :key="sIdx">
-              <strong v-if="seg.kind === 'bold'">{{ seg.text }}</strong>
-              <code v-else-if="seg.kind === 'code'" class="rounded bg-elevated px-1 py-0.5 font-mono text-xs">{{ seg.text }}</code>
-              <button
-                v-else-if="seg.kind === 'taskRef'"
-                type="button"
-                class="rounded bg-primary/10 px-1 py-0.5 font-mono text-xs text-primary hover:underline"
-                @click.stop="emit('navigateTask', seg.refKey!)"
-              >
-                {{ seg.text }}
-              </button>
-              <a
-                v-else-if="seg.kind === 'link'"
-                :href="seg.url"
-                class="text-primary hover:underline"
-                @click.stop.prevent="openProtectedLink(seg.url!)"
-              >{{ seg.text }}</a>
-              <img
-                v-else-if="seg.kind === 'image' && resolveImageSrc(seg.url!)"
-                :src="resolveImageSrc(seg.url!)"
-                :alt="seg.text"
-                class="my-2 max-h-80 rounded border border-default/60 object-contain"
-                @click.stop
-              >
-              <span v-else-if="seg.kind === 'image'" class="text-xs text-muted">[图片: {{ seg.text || 'image' }}]</span>
-              <span v-else>{{ seg.text }}</span>
-            </template>
+            <MarkdownInlineSegments
+              :segments="block.segments"
+              :resolve-image-src="resolveImageSrc"
+              @navigate-task="emit('navigateTask', $event)"
+              @open-link="openProtectedLink"
+            />
           </span>
         </div>
 
         <div v-else-if="block.type === 'bullet'" class="flex items-start gap-2 pl-1">
           <span class="mt-2 size-1.5 shrink-0 rounded-full bg-muted" />
           <span>
-            <template v-for="(seg, sIdx) in block.segments" :key="sIdx">
-              <strong v-if="seg.kind === 'bold'">{{ seg.text }}</strong>
-              <code v-else-if="seg.kind === 'code'" class="rounded bg-elevated px-1 py-0.5 font-mono text-xs">{{ seg.text }}</code>
-              <button
-                v-else-if="seg.kind === 'taskRef'"
-                type="button"
-                class="rounded bg-primary/10 px-1 py-0.5 font-mono text-xs text-primary hover:underline"
-                @click.stop="emit('navigateTask', seg.refKey!)"
-              >
-                {{ seg.text }}
-              </button>
-              <a
-                v-else-if="seg.kind === 'link'"
-                :href="seg.url"
-                class="text-primary hover:underline"
-                @click.stop.prevent="openProtectedLink(seg.url!)"
-              >{{ seg.text }}</a>
-              <img
-                v-else-if="seg.kind === 'image' && resolveImageSrc(seg.url!)"
-                :src="resolveImageSrc(seg.url!)"
-                :alt="seg.text"
-                class="my-2 max-h-80 rounded border border-default/60 object-contain"
-                @click.stop
-              >
-              <span v-else-if="seg.kind === 'image'" class="text-xs text-muted">[图片: {{ seg.text || 'image' }}]</span>
-              <span v-else>{{ seg.text }}</span>
-            </template>
+            <MarkdownInlineSegments
+              :segments="block.segments"
+              :resolve-image-src="resolveImageSrc"
+              @navigate-task="emit('navigateTask', $event)"
+              @open-link="openProtectedLink"
+            />
           </span>
         </div>
 
@@ -289,33 +186,12 @@ defineExpose({
         </blockquote>
 
         <p v-else-if="block.text" class="text-default">
-          <template v-for="(seg, sIdx) in block.segments" :key="sIdx">
-            <strong v-if="seg.kind === 'bold'">{{ seg.text }}</strong>
-            <code v-else-if="seg.kind === 'code'" class="rounded bg-elevated px-1 py-0.5 font-mono text-xs">{{ seg.text }}</code>
-            <button
-              v-else-if="seg.kind === 'taskRef'"
-              type="button"
-              class="rounded bg-primary/10 px-1 py-0.5 font-mono text-xs text-primary hover:underline"
-              @click.stop="emit('navigateTask', seg.refKey!)"
-            >
-              {{ seg.text }}
-            </button>
-            <a
-              v-else-if="seg.kind === 'link'"
-              :href="seg.url"
-              class="text-primary hover:underline"
-              @click.stop.prevent="openProtectedLink(seg.url!)"
-            >{{ seg.text }}</a>
-            <img
-              v-else-if="seg.kind === 'image' && resolveImageSrc(seg.url!)"
-              :src="resolveImageSrc(seg.url!)"
-              :alt="seg.text"
-              class="my-2 max-h-80 rounded border border-default/60 object-contain"
-              @click.stop
-            >
-            <span v-else-if="seg.kind === 'image'" class="text-xs text-muted">[图片: {{ seg.text || 'image' }}]</span>
-            <span v-else>{{ seg.text }}</span>
-          </template>
+          <MarkdownInlineSegments
+            :segments="block.segments"
+            :resolve-image-src="resolveImageSrc"
+            @navigate-task="emit('navigateTask', $event)"
+            @open-link="openProtectedLink"
+          />
         </p>
 
         <div v-else class="h-1.5" />

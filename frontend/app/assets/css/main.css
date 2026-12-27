@@ -26,20 +26,20 @@
 }
 
 .dark {
-  --ui-bg: #121622;
-  --ui-bg-muted: #171c2b;
-  --ui-bg-elevated: #1c2436;
-  --ui-bg-accented: #24304a;
+  --ui-bg: #111520;
+  --ui-bg-muted: #171d2c;
+  --ui-bg-elevated: #1e263a;
+  --ui-bg-accented: #28334d;
   --ui-bg-inverted: #f8fafc;
-  --ui-border: rgba(203, 213, 225, 0.12);
-  --ui-border-muted: rgba(203, 213, 225, 0.08);
-  --ui-border-accented: rgba(203, 213, 225, 0.22);
+  --ui-border: rgba(203, 213, 225, 0.16);
+  --ui-border-muted: rgba(203, 213, 225, 0.10);
+  --ui-border-accented: rgba(203, 213, 225, 0.28);
   --ui-text-highlighted: #f8fafc;
   --ui-text: #e6ebf5;
   --ui-text-toned: #cbd5e1;
   --ui-text-muted: #98a6bf;
   --ui-text-dimmed: #7c8ca8;
-  --ui-text-inverted: #121622;
+  --ui-text-inverted: #111520;
 }
 
 /* 移动端与 PWA 全局适配基线 */

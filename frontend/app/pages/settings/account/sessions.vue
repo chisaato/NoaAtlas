@@ -57,7 +57,7 @@ async function handleLogoutAll() {
 
 <template>
   <AccountSettingsShell title="活跃会话">
-    <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+    <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-sm font-semibold text-default">活跃设备会话</h2>

@@ -99,7 +99,7 @@ async function handleSubmit() {
 <template>
   <div class="flex min-h-dvh flex-col bg-default pt-safe pb-safe-4">
     <div class="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
-      <div class="w-full max-w-lg rounded-xl border border-default bg-elevated/40 p-5 sm:p-7 shadow-sm">
+      <div class="w-full max-w-lg rounded-lg border border-default bg-elevated/40 p-5 sm:p-7 shadow-sm">
         <div class="flex items-center gap-3 pb-5 border-b border-default">
           <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-bold text-inverted">
             NA

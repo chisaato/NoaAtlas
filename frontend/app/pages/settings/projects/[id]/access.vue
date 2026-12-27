@@ -173,7 +173,7 @@ async function handleDeleteAcl(entry: ProjectAclItem) {
   <ProjectSettingsShell :project="project" title="共享与授权">
     <template v-if="project">
       <!-- 当前可见范围摘要 -->
-      <section class="flex flex-col gap-3 rounded-xl border border-default bg-elevated/30 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <section class="flex flex-col gap-3 rounded-lg border border-default bg-elevated/30 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0 space-y-1">
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-sm font-semibold text-default">可见范围</span>
@@ -196,7 +196,7 @@ async function handleDeleteAcl(entry: ProjectAclItem) {
       </section>
 
       <!-- 子树 ACL 授权管理 -->
-      <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
         <div>
           <h2 class="text-sm font-semibold text-default">项目及子项目共享授权 (ACL)</h2>
           <p class="mt-0.5 text-xs text-muted">

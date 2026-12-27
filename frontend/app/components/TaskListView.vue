@@ -157,16 +157,7 @@ const emit = defineEmits<{
           </span>
 
           <span class="flex w-5 items-center justify-center shrink-0" :title="`优先级：${PRIORITY_META[task.priority].label}`">
-            <UIcon
-              :name="PRIORITY_META[task.priority].icon"
-              class="size-4"
-              :class="{
-                'text-error': task.priority === 'Urgent',
-                'text-warning': task.priority === 'High',
-                'text-info': task.priority === 'Medium',
-                'text-muted': task.priority === 'Low' || task.priority === 'None'
-              }"
-            />
+            <TaskPriorityIcon :priority="task.priority" size-class="size-4" />
           </span>
 
           <div class="hidden lg:flex w-24 justify-end shrink-0">

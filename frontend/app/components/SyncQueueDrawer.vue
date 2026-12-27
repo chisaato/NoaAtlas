@@ -60,7 +60,7 @@ function statusBadge(status: OutboxItem['status']): { label: string; color: 'war
           <div
             v-for="item in sync.items.value"
             :key="item.id"
-            class="rounded-xl border border-default bg-default p-3.5 space-y-2.5"
+            class="rounded-lg border border-default bg-default p-3.5 space-y-2.5"
           >
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0 space-y-0.5">

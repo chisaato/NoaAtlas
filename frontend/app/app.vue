@@ -11,7 +11,7 @@
       <!-- 动态分包离线加载失败降级提示 -->
       <div
         v-if="chunkLoadFailed"
-        class="pointer-events-auto flex w-auto max-w-full sm:max-w-lg items-center justify-between gap-3 rounded-xl border border-error/45 bg-default/95 px-3.5 py-2.5 text-xs text-default shadow-lg backdrop-blur-md"
+        class="pointer-events-auto flex w-auto max-w-full sm:max-w-lg items-center justify-between gap-3 rounded-lg border border-error/45 bg-default/95 px-3.5 py-2.5 text-xs text-default shadow-lg backdrop-blur-md"
         role="alert"
       >
         <div class="flex min-w-0 items-center gap-2">
@@ -28,7 +28,7 @@
       <button
         v-if="!pwa.isOnline.value || sync.totalAttentionCount.value > 0"
         type="button"
-        class="pointer-events-auto flex w-auto max-w-full sm:max-w-lg items-center justify-between gap-3 rounded-xl border bg-default/95 px-3.5 py-2.5 text-left text-xs text-default shadow-lg backdrop-blur-md transition-colors hover:bg-elevated"
+        class="pointer-events-auto flex w-auto max-w-full sm:max-w-lg items-center justify-between gap-3 rounded-lg border bg-default/95 px-3.5 py-2.5 text-left text-xs text-default shadow-lg backdrop-blur-md transition-colors hover:bg-elevated"
         :class="sync.conflictCount.value > 0 || sync.failedCount.value > 0
           ? 'border-error/45'
           : 'border-warning/45'"
@@ -53,7 +53,7 @@
       <!-- 认证/后端连接暂态异常悬浮提示 -->
       <div
         v-else-if="api.authTransientMessage.value"
-        class="pointer-events-auto flex w-auto max-w-full sm:max-w-lg items-center justify-between gap-3 rounded-xl border border-warning/45 bg-default/95 px-3.5 py-2.5 text-xs text-default shadow-lg backdrop-blur-md"
+        class="pointer-events-auto flex w-auto max-w-full sm:max-w-lg items-center justify-between gap-3 rounded-lg border border-warning/45 bg-default/95 px-3.5 py-2.5 text-xs text-default shadow-lg backdrop-blur-md"
         role="status"
       >
         <div class="flex min-w-0 items-center gap-2">
@@ -73,7 +73,7 @@
       <!-- PWA 新版本更新悬浮 Toast -->
       <div
         v-if="pwa.needRefresh.value"
-        class="pointer-events-auto flex w-auto max-w-full sm:max-w-lg items-center justify-between gap-3 rounded-xl border border-primary/40 bg-default/95 px-3.5 py-2.5 text-xs text-default shadow-lg backdrop-blur-md"
+        class="pointer-events-auto flex w-auto max-w-full sm:max-w-lg items-center justify-between gap-3 rounded-lg border border-primary/40 bg-default/95 px-3.5 py-2.5 text-xs text-default shadow-lg backdrop-blur-md"
         role="status"
         aria-live="polite"
       >

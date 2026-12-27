@@ -210,7 +210,7 @@ async function handleSave() {
   <ProjectSettingsShell :project="project" title="常规与工作流">
     <form v-if="project" class="space-y-6" @submit.prevent="handleSave">
       <!-- 基本信息 -->
-      <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
         <div class="flex flex-wrap items-center gap-2">
           <UBadge color="neutral" variant="soft" size="xs" class="font-mono">
             {{ project.effectivePrefix || '#数字' }}
@@ -276,7 +276,7 @@ async function handleSave() {
       </section>
 
       <!-- 工作流方案与继承/覆写语义 -->
-      <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 class="text-sm font-semibold text-default">工作流与状态流转</h2>

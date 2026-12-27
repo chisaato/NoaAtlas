@@ -28,7 +28,7 @@ export default defineNuxtConfig({
         { name: 'color-scheme', content: 'light dark' },
         { name: 'description', content: '个人与小团队项目任务管理与速记工作台' },
         { name: 'theme-color', content: '#f8fafc', media: '(prefers-color-scheme: light)' },
-        { name: 'theme-color', content: '#121622', media: '(prefers-color-scheme: dark)' },
+        { name: 'theme-color', content: '#111520', media: '(prefers-color-scheme: dark)' },
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
         { name: 'apple-mobile-web-app-title', content: 'Noa.Atlas' },

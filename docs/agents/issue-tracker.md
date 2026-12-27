@@ -10,6 +10,7 @@ NoaAtlas 采用**双写模式**推进 Dogfooding：
 > - 当前仓库无远端 Git Forge（无 PR / `git remote`），**PRs are NOT a request surface**；所有需求、分诊与实施追踪均通过本地 `.scratch/` 与 `atlas` CLI 完成。
 > - 涉及 DAG / 关联类型 / 星图命令前，可运行 `atlas compat` 确认目标服务端能力版本。
 > - 完整 Dogfooding 执行手册（Keyring 隔离、输出裁剪等）见 [atlas-dogfooding](../../.agents/skills/atlas-dogfooding/SKILL.md)。
+> - **Markdown 排版与换行规范**：通过 `atlas create --body`、`atlas comment`、`atlas patch` 写入内容时必须输出真实换行符与空行分段（列表逐行 `- `、代码块用三反引号围栏），禁止将多条要点粘成一整行；bash 中请使用 heredoc 或 `$'...\n\n...'`，不要传字面 `\n`。
 
 ## 目录布局（本地详版）
 

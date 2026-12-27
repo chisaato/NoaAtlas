@@ -78,7 +78,7 @@ function handlePickerChange(e: Event) {
 <template>
   <AccountSettingsShell title="外观与主题">
     <!-- 明暗模式 -->
-    <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+    <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
       <div>
         <h2 class="text-sm font-semibold text-default">明暗外观</h2>
         <p class="mt-0.5 text-xs text-muted">选择界面配色方案，支持跟随操作系统自动切换。</p>
@@ -99,7 +99,7 @@ function handlePickerChange(e: Event) {
     </section>
 
     <!-- 主题主色调 -->
-    <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-5">
+    <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-5">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 class="text-sm font-semibold text-default">主色调</h2>
@@ -186,7 +186,7 @@ function handlePickerChange(e: Event) {
     </section>
 
     <!-- OKLCH 派生色阶与 WCAG 对比度预览 -->
-    <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+    <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
       <div>
         <h2 class="text-sm font-semibold text-default">色阶与对比度预览</h2>
         <p class="mt-0.5 text-xs text-muted">

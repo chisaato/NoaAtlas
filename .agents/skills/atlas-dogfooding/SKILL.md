@@ -79,7 +79,25 @@ atlas query 'parent = "<PARENT_KEY>" OR key = "<PARENT_KEY>"' -p ATLAS --limit 2
 
 - **完成标准**：本地文档、线上任务树状态、收口评论与仓库验证结果完全一致。
 
-### 5. CLI 与 Keyring 卫生约束
+### 5. Markdown 排版与换行规范
+
+通过 `atlas create --body`、`atlas comment`、`atlas patch` 写入正文或评论时，**严禁把多段总结或多条验收要点用分号/空格粘成一整行**（否则在前端 Markdown 卡片中会糊成一段）：
+
+- 段落之间保留一个空行（`\n\n`），列表项逐行以 `- ` 开头，代码块使用三反引号围栏（```` ``` ````）。
+- 在 bash 中优先使用 heredoc 或 `$'...\n\n...'` 传入**真实换行符**，不要传入字面量 `\n`：
+
+```bash
+atlas comment <KEY> --agent-summary "$(cat <<'EOF'
+已完成本阶段改动并通过全仓验证。
+
+验收结果：
+- 后端：`dotnet test` 全绿
+- 前端：`vitest` / `typecheck` / `build` 全绿
+EOF
+)"
+```
+
+### 6. CLI 与 Keyring 卫生约束
 
 - 日常 dogfooding 直接复用开发者在 OS keyring 中的活跃会话，不设置 `ATLAS_NO_KEYRING=1`。
 - 自动化 CLI 端到端测试（如 `tests/Noa.Atlas.IntegrationTests/CliBinaryEndToEndTests.cs`）必须设置 `ATLAS_NO_KEYRING=1`，防止覆盖宿主机真实 `default` profile。
