@@ -160,8 +160,8 @@ function handleJumpSubmit() {
               {{ task.shortKey || task.displayKey }}
             </span>
 
-            <span class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs/4 bg-elevated text-default">
-              <span class="size-1.5 rounded-full shrink-0" :style="{ backgroundColor: task.stateColor }" />
+            <span class="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs/4 bg-elevated text-default">
+              <TaskStateIcon :category="task.stateCategory" :color="task.stateColor" size="xs" />
               <span class="truncate">{{ task.stateName }}</span>
             </span>
 
@@ -252,9 +252,9 @@ function handleJumpSubmit() {
           </UBadge>
 
           <span
-            class="inline-flex items-center justify-center gap-1.5 rounded px-2 py-0.5 text-xs/4 bg-elevated text-default min-w-[4.75rem]"
+            class="inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-0.5 text-xs/4 bg-elevated text-default min-w-[4.75rem]"
           >
-            <span class="size-1.5 rounded-full shrink-0" :style="{ backgroundColor: task.stateColor }" />
+            <TaskStateIcon :category="task.stateCategory" :color="task.stateColor" size="xs" />
             <span class="truncate">{{ task.stateName }}</span>
           </span>
 

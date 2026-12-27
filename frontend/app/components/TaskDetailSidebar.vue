@@ -1,21 +1,35 @@
 <script setup lang="ts">
 import type {
   CycleItem,
+  StateCategory,
   TaskDetail,
   TaskLabelItem,
   TaskPriority,
   TaskResolution
 } from '~/types/atlas'
+import {
+  buildStatePillStyle,
+  PROPERTY_SELECT_UI,
+  type AssigneeSelectOption
+} from '~/utils/propertySelectors'
+import { getProjectWorkflowSettingsPath } from '~/utils/settingsNav'
+
+export interface StateSelectOption {
+  label: string
+  value: string
+  category: StateCategory
+  color: string
+}
 
 const props = defineProps<{
   task: TaskDetail
   cycles: CycleItem[]
-  stateItems: Array<{ label: string; value: string }>
+  stateItems: StateSelectOption[]
   currentStateColor: string
-  priorityItems: Array<{ label: string; value: TaskPriority; icon: string }>
+  priorityItems: Array<{ label: string; value: TaskPriority }>
   resolutionItems: Array<{ label: string; value: TaskResolution }>
   projectItems: Array<{ label: string; value: string }>
-  assigneeItems: Array<{ label: string; value: string }>
+  assigneeItems: AssigneeSelectOption[]
   pickerLabels: TaskLabelItem[]
   selectedLabelIds: string[]
   shortKeyDraft: string
@@ -35,6 +49,14 @@ const emit = defineEmits<{
   copyTaskId: []
   toggleCycle: [cycleId: string, taskId: string, attached: boolean]
 }>()
+
+const selectedAssigneeOption = computed(() =>
+  props.assigneeItems.find(a => a.value === (props.task.assigneePrincipalId ?? '__NONE__')) ?? props.assigneeItems[0]
+)
+
+const workflowSettingsPath = computed(() =>
+  props.task.projectId ? getProjectWorkflowSettingsPath(props.task.projectId) : null
+)
 </script>
 
 <template>
@@ -48,16 +70,47 @@ const emit = defineEmits<{
       <div class="flex items-center gap-2">
         <span class="w-14 shrink-0 text-xs text-muted px-1">状态</span>
         <div class="flex-1 min-w-0 flex items-center gap-1.5">
-          <span class="size-2 rounded-full shrink-0 ml-1" :style="{ backgroundColor: currentStateColor }" />
+          <TaskStateIcon
+            :category="task.stateCategory"
+            :color="currentStateColor"
+            size="sm"
+            class="ml-0.5"
+          />
           <USelect
             v-if="stateItems.length > 0"
             :model-value="task.stateId"
             :items="stateItems"
             size="sm"
             variant="ghost"
+            :ui="PROPERTY_SELECT_UI"
             class="flex-1 min-w-0"
             @update:model-value="(v: string) => emit('patchState', v)"
-          />
+          >
+            <template #item-label="{ item }">
+              <span
+                class="inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 text-xs font-medium text-default"
+                :style="buildStatePillStyle(item.color, item.category)"
+              >
+                <TaskStateIcon :category="item.category" :color="item.color" size="xs" />
+                <span>{{ item.label }}</span>
+              </span>
+            </template>
+
+            <template v-if="workflowSettingsPath" #content-bottom>
+              <div class="mt-1 border-t border-default/70 pt-1">
+                <NuxtLink
+                  :to="workflowSettingsPath"
+                  class="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs text-muted transition-colors hover:bg-elevated/70 hover:text-default"
+                >
+                  <span class="inline-flex items-center gap-1.5">
+                    <UIcon name="i-lucide-git-branch" class="size-3.5 text-primary" />
+                    <span>查看工作流</span>
+                  </span>
+                  <UIcon name="i-lucide-arrow-up-right" class="size-3.5" />
+                </NuxtLink>
+              </div>
+            </template>
+          </USelect>
           <span v-else class="text-xs text-muted px-2">{{ task.stateName || '未配置' }}</span>
         </div>
       </div>
@@ -72,9 +125,14 @@ const emit = defineEmits<{
             :items="priorityItems"
             size="sm"
             variant="ghost"
+            :ui="PROPERTY_SELECT_UI"
             class="flex-1 min-w-0"
             @update:model-value="(v: TaskPriority) => emit('patchPriority', v)"
-          />
+          >
+            <template #item-leading="{ item }">
+              <TaskPriorityIcon :priority="item.value" size-class="size-4" />
+            </template>
+          </USelect>
         </div>
       </div>
 
@@ -82,15 +140,32 @@ const emit = defineEmits<{
       <div class="flex items-center gap-2">
         <span class="w-14 shrink-0 text-xs text-muted px-1">负责人</span>
         <div class="flex-1 min-w-0 flex items-center gap-1.5">
-          <UIcon name="i-lucide-user" class="size-3.5 shrink-0 ml-0.5 text-muted" />
+          <PrincipalAvatarBadge
+            :name="selectedAssigneeOption?.rawName"
+            :principal-id="selectedAssigneeOption?.principalId"
+            :kind="selectedAssigneeOption?.kind"
+            :unassigned="selectedAssigneeOption?.isUnassigned ?? true"
+            size="xs"
+          />
           <USelect
             :model-value="task.assigneePrincipalId ?? '__NONE__'"
             :items="assigneeItems"
             size="sm"
             variant="ghost"
+            :ui="PROPERTY_SELECT_UI"
             class="flex-1 min-w-0"
             @update:model-value="(v: string) => emit('patchAssignee', v)"
-          />
+          >
+            <template #item-leading="{ item }">
+              <PrincipalAvatarBadge
+                :name="item.rawName"
+                :principal-id="item.principalId"
+                :kind="item.kind"
+                :unassigned="item.isUnassigned"
+                size="xs"
+              />
+            </template>
+          </USelect>
         </div>
       </div>
 
@@ -98,15 +173,24 @@ const emit = defineEmits<{
       <div class="flex items-center gap-2">
         <span class="w-14 shrink-0 text-xs text-muted px-1">项目</span>
         <div class="flex-1 min-w-0 flex items-center gap-1.5">
-          <UIcon name="i-lucide-box" class="size-3.5 shrink-0 ml-0.5 text-muted" />
+          <span class="flex size-5 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
+            <UIcon name="i-lucide-box" class="size-3.5" />
+          </span>
           <USelect
             :model-value="task.projectId"
             :items="projectItems"
             size="sm"
             variant="ghost"
+            :ui="PROPERTY_SELECT_UI"
             class="flex-1 min-w-0"
             @update:model-value="(v: string) => emit('patchProject', v)"
-          />
+          >
+            <template #item-leading>
+              <span class="flex size-5 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
+                <UIcon name="i-lucide-box" class="size-3.5" />
+              </span>
+            </template>
+          </USelect>
         </div>
       </div>
 
@@ -128,15 +212,20 @@ const emit = defineEmits<{
       <div v-if="task.stateCategory === 'Closed'" class="flex items-center gap-2">
         <span class="w-14 shrink-0 text-xs text-muted px-1">完结</span>
         <div class="flex-1 min-w-0 flex items-center gap-1.5">
-          <UIcon name="i-lucide-check-circle-2" class="size-3.5 shrink-0 ml-0.5 text-success" />
+          <TaskResolutionIcon :resolution="task.resolution" size-class="size-4" class="ml-0.5" />
           <USelect
             :model-value="task.resolution"
             :items="resolutionItems"
             size="sm"
             variant="ghost"
+            :ui="PROPERTY_SELECT_UI"
             class="flex-1 min-w-0"
             @update:model-value="(v: TaskResolution) => emit('patchResolution', v)"
-          />
+          >
+            <template #item-leading="{ item }">
+              <TaskResolutionIcon :resolution="item.value" size-class="size-4" />
+            </template>
+          </USelect>
         </div>
       </div>
 

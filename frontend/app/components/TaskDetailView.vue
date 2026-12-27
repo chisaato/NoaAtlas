@@ -25,6 +25,7 @@ import {
   getAllowedTargetStates,
   resolveFullWorkflowForProject
 } from '~/utils/workflowTransitions'
+import { buildAssigneeSelectItems } from '~/utils/propertySelectors'
 
 const props = withDefaults(defineProps<{
   task: TaskDetail
@@ -253,7 +254,12 @@ const allowedWorkflowStates = computed(() => {
 })
 
 const stateItems = computed(() =>
-  allowedWorkflowStates.value.map(s => ({ label: s.name, value: s.id }))
+  allowedWorkflowStates.value.map(s => ({
+    label: s.name,
+    value: s.id,
+    category: s.category,
+    color: s.color
+  }))
 )
 
 const currentStateColor = computed(() =>
@@ -264,8 +270,7 @@ const currentStateColor = computed(() =>
 
 const priorityItems = (['Urgent', 'High', 'Medium', 'Low', 'None'] as TaskPriority[]).map(p => ({
   label: PRIORITY_META[p].label,
-  value: p,
-  icon: PRIORITY_META[p].icon
+  value: p
 }))
 
 const resolutionItems = (['None', 'Completed', 'Canceled', 'NotPlanned', 'Duplicate'] as TaskResolution[]).map(r => ({
@@ -280,13 +285,9 @@ const projectItems = computed(() =>
   }))
 )
 
-const assigneeItems = computed(() => [
-  { label: '未指派', value: '__NONE__' },
-  ...props.principals.map(p => ({
-    label: p.kind === 'Agent' ? `${p.displayName} (Agent)` : p.displayName,
-    value: p.id
-  }))
-])
+const assigneeItems = computed(() =>
+  buildAssigneeSelectItems(props.principals, ws.meta.value.me?.principalId)
+)
 
 const linkableTaskItems = computed(() =>
   props.linkCandidates
@@ -578,53 +579,18 @@ function confirmDeleteTask() {
               />
 
               <!-- 窄屏 / 移动端高频属性药丸行（宽屏自然隐藏，归位右侧固定属性列） -->
-              <div class="flex flex-wrap items-center gap-1.5 lg:hidden">
-                <div class="inline-flex items-center gap-1 rounded-full bg-muted/60 dark:bg-elevated/70 pl-2.5 pr-1 py-0.5">
-                  <span class="size-2 rounded-full shrink-0" :style="{ backgroundColor: currentStateColor }" />
-                  <USelect
-                    v-if="workflowStates.length > 0"
-                    :model-value="task.stateId"
-                    :items="stateItems"
-                    size="xs"
-                    variant="none"
-                    @update:model-value="patchState"
-                  />
-                  <span v-else class="text-xs text-muted px-1">{{ task.stateName || '未配置' }}</span>
-                </div>
-
-                <div class="inline-flex items-center gap-1 rounded-full bg-muted/60 dark:bg-elevated/70 pl-2.5 pr-1 py-0.5">
-                  <TaskPriorityIcon :priority="task.priority" />
-                  <USelect
-                    :model-value="task.priority"
-                    :items="priorityItems"
-                    size="xs"
-                    variant="none"
-                    @update:model-value="patchPriority"
-                  />
-                </div>
-
-                <div class="inline-flex items-center gap-1 rounded-full bg-muted/60 dark:bg-elevated/70 pl-2.5 pr-1 py-0.5">
-                  <UIcon name="i-lucide-user" class="size-3.5 shrink-0 text-muted" />
-                  <USelect
-                    :model-value="task.assigneePrincipalId ?? '__NONE__'"
-                    :items="assigneeItems"
-                    size="xs"
-                    variant="none"
-                    @update:model-value="patchAssignee"
-                  />
-                </div>
-
-                <div class="inline-flex items-center gap-1 rounded-full bg-muted/60 dark:bg-elevated/70 pl-2.5 pr-1 py-0.5">
-                  <UIcon name="i-lucide-box" class="size-3.5 shrink-0 text-muted" />
-                  <USelect
-                    :model-value="task.projectId"
-                    :items="projectItems"
-                    size="xs"
-                    variant="none"
-                    @update:model-value="patchProject"
-                  />
-                </div>
-              </div>
+              <TaskDetailMobilePills
+                :task="task"
+                :state-items="stateItems"
+                :current-state-color="currentStateColor"
+                :priority-items="priorityItems"
+                :assignee-items="assigneeItems"
+                :project-items="projectItems"
+                @patch-state="patchState"
+                @patch-priority="patchPriority"
+                @patch-assignee="patchAssignee"
+                @patch-project="patchProject"
+              />
 
               <LiveMarkdownEditor
                 ref="descEditorRef"

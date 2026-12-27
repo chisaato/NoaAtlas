@@ -210,10 +210,11 @@ function onDrop(col: ColumnDef) {
         >
           <div class="flex items-center justify-between border-b border-default/70 px-3 py-2 bg-default/60">
             <div class="flex items-center gap-1.5 text-xs font-medium text-default">
-              <span
-                v-if="col.color"
-                class="size-2 rounded-full"
-                :style="{ backgroundColor: col.color }"
+              <TaskStateIcon
+                v-if="col.category"
+                :category="col.category"
+                :color="col.color"
+                size="xs"
               />
               <span>{{ col.label }}</span>
             </div>
@@ -262,8 +263,8 @@ function onDrop(col: ColumnDef) {
               </div>
 
               <div class="flex flex-wrap items-center gap-1.5 pt-1">
-                <span class="inline-flex items-center gap-1 rounded bg-elevated px-2 py-0.5 text-xs/4 text-muted">
-                  <span class="size-1.5 rounded-full" :style="{ backgroundColor: task.stateColor }" />
+                <span class="inline-flex items-center gap-1 rounded-lg bg-elevated px-2 py-0.5 text-xs/4 text-muted">
+                  <TaskStateIcon :category="task.stateCategory" :color="task.stateColor" size="xs" />
                   {{ task.stateName }}
                 </span>
 

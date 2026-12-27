@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { PRIORITY_META, type CycleItem, type ProjectItem, type TaskLabelItem, type TaskPriority } from '~/types/atlas'
+import { PROPERTY_SELECT_UI } from '~/utils/propertySelectors'
 import { COMPOSER_NONE_VALUE, isComposerSubmitShortcut } from '~/utils/taskComposer'
 import type { CreateTaskPayload } from '~/composables/useTaskComposer'
 
@@ -85,8 +86,7 @@ const cycleItems = computed(() => [
 
 const priorityItems = (['Urgent', 'High', 'Medium', 'Low', 'None'] as TaskPriority[]).map(p => ({
   label: PRIORITY_META[p].label,
-  value: p,
-  icon: PRIORITY_META[p].icon
+  value: p
 }))
 
 const emojiOptions = [
@@ -234,22 +234,41 @@ function onTitleKeydown(e: KeyboardEvent) {
             :items="projectItems"
             size="sm"
             variant="soft"
+            :ui="PROPERTY_SELECT_UI"
             class="min-w-36"
             aria-label="所属项目"
-          />
+          >
+            <template #leading>
+              <UIcon name="i-lucide-box" class="size-3.5 text-primary" />
+            </template>
+            <template #item-leading>
+              <span class="flex size-5 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
+                <UIcon name="i-lucide-box" class="size-3.5" />
+              </span>
+            </template>
+          </USelect>
           <USelect
             v-model="draft.priority"
             :items="priorityItems"
             size="sm"
             variant="soft"
+            :ui="PROPERTY_SELECT_UI"
             class="w-28"
             aria-label="优先级"
-          />
+          >
+            <template #leading>
+              <TaskPriorityIcon :priority="draft.priority" size-class="size-3.5" />
+            </template>
+            <template #item-leading="{ item }">
+              <TaskPriorityIcon :priority="item.value" size-class="size-4" />
+            </template>
+          </USelect>
           <USelect
             v-model="draft.cycleId"
             :items="cycleItems"
             size="sm"
             variant="soft"
+            :ui="PROPERTY_SELECT_UI"
             class="min-w-36"
             aria-label="所属 Cycle"
           />

@@ -84,13 +84,15 @@ describe('Slot Markdown editor, dark layering, unified micro-radius & reusable c
   it('TaskPriorityIcon and TaskDetailRelations reuse metadata mappings cleanly', () => {
     const listSrc = readSource('app/components/TaskListView.vue')
     const detailSrc = readSource('app/components/TaskDetailView.vue')
+    const mobilePillsSrc = readSource('app/components/TaskDetailMobilePills.vue')
     const sidebarSrc = readSource('app/components/TaskDetailSidebar.vue')
     const prioritySrc = readSource('app/components/TaskPriorityIcon.vue')
     const relationsSrc = readSource('app/components/TaskDetailRelations.vue')
 
     expect(listSrc).toContain('<TaskPriorityIcon')
-    expect((detailSrc.match(/<TaskPriorityIcon/g) || []).length).toBe(1)
-    expect((sidebarSrc.match(/<TaskPriorityIcon/g) || []).length).toBe(1)
+    expect((mobilePillsSrc.match(/<TaskPriorityIcon/g) || []).length).toBeGreaterThanOrEqual(2)
+    expect((sidebarSrc.match(/<TaskPriorityIcon/g) || []).length).toBeGreaterThanOrEqual(2)
+    expect(detailSrc).toContain('<TaskDetailMobilePills')
     expect(detailSrc).toContain('<TaskDetailSidebar')
     expect(prioritySrc).toContain('PRIORITY_META[props.priority].color')
     expect(relationsSrc).toContain('const displayLinks = computed')
