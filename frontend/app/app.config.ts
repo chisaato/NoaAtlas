@@ -1,8 +1,8 @@
 export default defineAppConfig({
   ui: {
     colors: {
-      primary: 'indigo',
-      neutral: 'zinc'
+      primary: 'blue',
+      neutral: 'slate'
     },
     // Nuxt UI v4 默认 badge xs/sm 仅 8px/10px、select label 仅 10px，中文界面难以辨认；统一抬升至 >= 12px (text-xs)
     badge: {

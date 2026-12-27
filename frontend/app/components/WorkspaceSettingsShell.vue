@@ -19,10 +19,7 @@ const switchingWorkspace = ref(false)
 const activeWorkspace = computed(() => ws.activeWorkspace.value)
 const workspaceName = computed(() => activeWorkspace.value?.name?.trim() || 'Noa.Atlas')
 
-const workspaceInitial = computed(() => {
-  const raw = activeWorkspace.value?.name?.trim()
-  return raw ? Array.from(raw)[0]!.toUpperCase() : 'NA'
-})
+const workspaceInitial = computed(() => getDisplayInitial(activeWorkspace.value?.name, 'NA'))
 
 type WorkspaceSwitchMenuItem = Omit<DropdownMenuItem, 'slot'> & {
   slot: 'workspace'
@@ -103,7 +100,7 @@ const navGroups = computed<ScopedNavGroup[]>(() => [
           class="mx-auto flex size-10 items-center justify-center rounded-lg p-0"
           :aria-label="`切换工作区：${workspaceName}`"
         >
-          <span class="flex size-7 items-center justify-center rounded-md bg-primary text-xs font-semibold text-white">
+          <span class="flex size-7 items-center justify-center rounded-md bg-primary text-xs font-semibold text-inverted">
             {{ workspaceInitial }}
           </span>
         </UButton>
@@ -116,7 +113,7 @@ const navGroups = computed<ScopedNavGroup[]>(() => [
           :loading="switchingWorkspace"
           :aria-label="`切换工作区：${workspaceName}`"
         >
-          <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-white">
+          <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-inverted">
             {{ workspaceInitial }}
           </span>
           <span class="min-w-0 flex-1">
@@ -142,7 +139,7 @@ const navGroups = computed<ScopedNavGroup[]>(() => [
       </UDropdownMenu>
 
       <div v-else class="flex items-center gap-2 rounded-lg px-2 py-1.5" :class="collapsed ? 'justify-center px-0' : ''">
-        <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-white">
+        <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-inverted">
           {{ workspaceInitial }}
         </span>
         <div v-if="!collapsed" class="min-w-0">

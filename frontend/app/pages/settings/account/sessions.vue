@@ -1,26 +1,26 @@
 <script setup lang="ts">
+import { handleAuthPageError } from '~/utils/authError'
 import type { ActiveSessionItem } from '~/types/atlas'
 
 useHead({
   title: '活跃会话 · 个人账号 · Noa.Atlas'
 })
 
+const route = useRoute()
 const router = useRouter()
 const api = useAtlasApi()
 const toast = useToast()
 
 const loading = ref(true)
 const sessions = ref<ActiveSessionItem[]>([])
+const loggingOutAll = ref(false)
 
 async function loadSessions() {
   loading.value = true
   try {
     sessions.value = await api.listSessions()
   } catch (err) {
-    if (err instanceof Error && 'status' in err && (err as { status: number }).status === 401) {
-      await router.replace('/login?redirect=/settings/account/sessions')
-      return
-    }
+    if (await handleAuthPageError(err, router, route)) return
     toast.add({ title: '加载活跃会话失败', description: err instanceof Error ? err.message : '未知错误', color: 'error' })
   } finally {
     loading.value = false
@@ -42,8 +42,16 @@ async function handleRevokeSession(familyId: string) {
 }
 
 async function handleLogoutAll() {
-  await api.logoutAll()
-  await router.replace('/login')
+  if (loggingOutAll.value) return
+  loggingOutAll.value = true
+  try {
+    await api.logoutAll()
+  } catch {
+    // 本地会话已在 logoutAll 的 finally 中清理，远端失败仍跳回登录页
+  } finally {
+    loggingOutAll.value = false
+    await router.replace('/login')
+  }
 }
 </script>
 
@@ -55,7 +63,15 @@ async function handleLogoutAll() {
           <h2 class="text-sm font-semibold text-default">活跃设备会话</h2>
           <p class="mt-0.5 text-xs text-muted">下线异常设备或一键登出全部会话。</p>
         </div>
-        <UButton size="xs" color="error" variant="soft" label="退出全部设备" class="shrink-0" @click="handleLogoutAll" />
+        <UButton
+          size="xs"
+          color="error"
+          variant="soft"
+          label="退出全部设备"
+          :loading="loggingOutAll"
+          class="shrink-0"
+          @click="handleLogoutAll"
+        />
       </div>
 
       <div v-if="loading" class="space-y-2">

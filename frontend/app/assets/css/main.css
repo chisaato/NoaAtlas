@@ -1,6 +1,47 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
+/* 语义对比度与现代色彩系统：生盐诺亚清澈蓝主色 + 清晰可辨的暗/亮表面层次 */
+:root {
+  color-scheme: light dark;
+  accent-color: var(--ui-primary);
+}
+
+:root,
+.light {
+  --ui-bg: #f8fafc;
+  --ui-bg-muted: #f1f5f9;
+  --ui-bg-elevated: #e8eef5;
+  --ui-bg-accented: #dce5f0;
+  --ui-bg-inverted: #0f172a;
+  --ui-border: #cbd5e1;
+  --ui-border-muted: #d8e1ec;
+  --ui-border-accented: #94a3b8;
+  --ui-text-highlighted: #0b1220;
+  --ui-text: #1e293b;
+  --ui-text-toned: #334155;
+  --ui-text-muted: #475569;
+  --ui-text-dimmed: #64748b;
+  --ui-text-inverted: #ffffff;
+}
+
+.dark {
+  --ui-bg: #0b1120;
+  --ui-bg-muted: #11192b;
+  --ui-bg-elevated: #162036;
+  --ui-bg-accented: #1f2d47;
+  --ui-bg-inverted: #f8fafc;
+  --ui-border: #2a3a58;
+  --ui-border-muted: #21304a;
+  --ui-border-accented: #3b4f73;
+  --ui-text-highlighted: #f8fafc;
+  --ui-text: #e2e8f0;
+  --ui-text-toned: #cbd5e1;
+  --ui-text-muted: #a6b4c8;
+  --ui-text-dimmed: #8898b0;
+  --ui-text-inverted: #0b1120;
+}
+
 /* 移动端与 PWA 全局适配基线 */
 html {
   -webkit-tap-highlight-color: transparent;
@@ -55,5 +96,11 @@ h3 {
 @media (pointer: coarse) {
   :where(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) {
     font-size: max(16px, 1em);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse {
+    animation: none !important;
   }
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PublicAuthConfig } from '~/types/atlas'
-import { deriveWorkspaceSlug, validateSetupInput } from '~/utils/oobe'
+import { validateSetupInput } from '~/utils/oobe'
 
 useHead({
   title: '初始化实例 · Noa.Atlas'
@@ -15,7 +15,6 @@ const loadingConfig = ref(true)
 const loadError = ref<string | null>(null)
 const submitting = ref(false)
 const errorMsg = ref<string | null>(null)
-const slugManuallyEdited = ref(false)
 
 const form = reactive({
   setupToken: '',
@@ -25,23 +24,9 @@ const form = reactive({
   password: '',
   confirmPassword: '',
   workspaceName: 'Default Workspace',
-  workspaceSlug: 'default',
   allowLocalRegistration: false,
   allowOidcCreateUser: false
 })
-
-watch(
-  () => form.workspaceName,
-  (nextName) => {
-    if (!slugManuallyEdited.value) {
-      form.workspaceSlug = deriveWorkspaceSlug(nextName)
-    }
-  }
-)
-
-function onSlugInput() {
-  slugManuallyEdited.value = true
-}
 
 function hasExistingSession(): boolean {
   const snap = api.authClient.snapshot()
@@ -80,7 +65,6 @@ async function handleSubmit() {
     password: form.password,
     confirmPassword: form.confirmPassword,
     workspaceName: form.workspaceName,
-    workspaceSlug: form.workspaceSlug,
     setupTokenRequired: Boolean(authConfig.value?.setupTokenRequired),
     setupToken: form.setupToken
   })
@@ -98,7 +82,6 @@ async function handleSubmit() {
       email: form.email.trim() || null,
       password: form.password,
       workspaceName: form.workspaceName.trim(),
-      workspaceSlug: form.workspaceSlug.trim().toLowerCase(),
       allowLocalRegistration: form.allowLocalRegistration,
       allowOidcCreateUser: form.allowOidcCreateUser,
       setupToken: authConfig.value?.setupTokenRequired ? form.setupToken.trim() : undefined
@@ -118,7 +101,7 @@ async function handleSubmit() {
     <div class="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
       <div class="w-full max-w-lg rounded-xl border border-default bg-elevated/40 p-5 sm:p-7 shadow-sm">
         <div class="flex items-center gap-3 pb-5 border-b border-default">
-          <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-bold text-white">
+          <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-bold text-inverted">
             NA
           </div>
           <div class="min-w-0">
@@ -234,24 +217,13 @@ async function handleSubmit() {
           <section class="space-y-3.5 py-5">
             <h2 class="text-sm font-medium text-default">初始工作空间</h2>
 
-            <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <UFormField label="工作空间名称" required>
-                <UInput
-                  v-model="form.workspaceName"
-                  placeholder="Default Workspace"
-                  class="w-full"
-                />
-              </UFormField>
-
-              <UFormField label="工作空间标识（Slug）" required>
-                <UInput
-                  v-model="form.workspaceSlug"
-                  placeholder="default"
-                  class="w-full"
-                  @update:model-value="onSlugInput"
-                />
-              </UFormField>
-            </div>
+            <UFormField label="工作空间名称" required help="名称仅作展示用途，允许重名。">
+              <UInput
+                v-model="form.workspaceName"
+                placeholder="Default Workspace"
+                class="w-full"
+              />
+            </UFormField>
           </section>
 
           <section class="space-y-3.5 py-5">

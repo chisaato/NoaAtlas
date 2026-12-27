@@ -1,24 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveWorkspaceSlug, validateSetupInput } from '../app/utils/oobe'
-
-describe('deriveWorkspaceSlug', () => {
-  it('converts ASCII names into normalized lowercase slugs', () => {
-    expect(deriveWorkspaceSlug('Default Workspace')).toBe('default-workspace')
-    expect(deriveWorkspaceSlug('  Acme_Team #1!  ')).toBe('acme-team-1')
-  })
-
-  it('falls back to default when input contains no ASCII alphanumeric characters', () => {
-    expect(deriveWorkspaceSlug('默认工作空间')).toBe('default')
-    expect(deriveWorkspaceSlug('   ')).toBe('default')
-  })
-
-  it('truncates slugs to 64 characters without trailing hyphens', () => {
-    const longName = `${'a'.repeat(63)} bbb`
-    const slug = deriveWorkspaceSlug(longName)
-    expect(slug.length).toBeLessThanOrEqual(64)
-    expect(slug.endsWith('-')).toBe(false)
-  })
-})
+import { validateSetupInput } from '../app/utils/oobe'
 
 describe('validateSetupInput', () => {
   const baseInput = {
@@ -27,7 +8,6 @@ describe('validateSetupInput', () => {
     password: 'StrongPassword!1',
     confirmPassword: 'StrongPassword!1',
     workspaceName: 'Default Workspace',
-    workspaceSlug: 'default',
     setupTokenRequired: false,
     setupToken: ''
   }
@@ -62,13 +42,8 @@ describe('validateSetupInput', () => {
     ).toBe('两次输入的密码不一致。')
   })
 
-  it('rejects invalid workspace names and slugs', () => {
+  it('rejects invalid workspace names', () => {
     expect(validateSetupInput({ ...baseInput, workspaceName: ' ' })).toBe('请输入工作空间名称。')
-    expect(validateSetupInput({ ...baseInput, workspaceSlug: '-bad-' })).toBe(
-      '工作空间 Slug 仅支持小写字母、数字和连字符，且长度不超过 64。'
-    )
-    expect(validateSetupInput({ ...baseInput, workspaceSlug: '中文' })).toBe(
-      '工作空间 Slug 仅支持小写字母、数字和连字符，且长度不超过 64。'
-    )
+    expect(validateSetupInput({ ...baseInput, workspaceName: 'a'.repeat(121) })).toBe('工作空间名称长度不能超过 120。')
   })
 })

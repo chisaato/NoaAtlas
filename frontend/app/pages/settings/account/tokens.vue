@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { handleAuthPageError } from '~/utils/authError'
 import type { ApiTokenItem } from '~/types/atlas'
 
 useHead({
   title: '访问令牌 · 个人账号 · Noa.Atlas'
 })
 
+const route = useRoute()
 const router = useRouter()
 const api = useAtlasApi()
 const toast = useToast()
@@ -20,10 +22,7 @@ async function loadTokens() {
   try {
     tokens.value = await api.listTokens()
   } catch (err) {
-    if (err instanceof Error && 'status' in err && (err as { status: number }).status === 401) {
-      await router.replace('/login?redirect=/settings/account/tokens')
-      return
-    }
+    if (await handleAuthPageError(err, router, route)) return
     toast.add({ title: '加载访问令牌失败', description: err instanceof Error ? err.message : '未知错误', color: 'error' })
   } finally {
     loading.value = false

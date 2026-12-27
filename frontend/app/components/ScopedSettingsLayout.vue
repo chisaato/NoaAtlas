@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { handleAuthPageError } from '~/utils/authError'
 import type { ScopedNavGroup, ScopedNavItem } from '~/utils/settingsNav'
 
 const props = withDefaults(defineProps<{
@@ -36,10 +37,7 @@ async function ensureMetadata() {
   try {
     await ws.refreshMetadata()
   } catch (err) {
-    if (err instanceof Error && 'status' in err && (err as { status: number }).status === 401) {
-      await router.replace(`/login?redirect=${encodeURIComponent(route.fullPath)}`)
-      return
-    }
+    if (await handleAuthPageError(err, router, route)) return
     toast.add({
       title: '加载上下文失败',
       description: err instanceof Error ? err.message : '未知错误',

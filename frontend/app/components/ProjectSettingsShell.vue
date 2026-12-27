@@ -97,17 +97,18 @@ function openProjectTasks() {
       <USkeleton class="h-40 w-full rounded-xl" />
     </div>
 
-    <div
-      v-else-if="!project"
-      class="rounded-xl border border-default bg-elevated/30 p-8 text-center space-y-3"
-    >
-      <UIcon name="i-lucide-folder-x" class="mx-auto size-8 text-muted" />
-      <h2 class="text-sm font-medium text-default">未找到该项目</h2>
-      <p class="text-xs text-muted">项目可能已被移动至其他工作区，或当前账号无访问权限。</p>
-      <div class="flex items-center justify-center pt-1">
-        <UButton size="sm" color="primary" variant="soft" label="返回工作台" to="/" />
-      </div>
-    </div>
+    <template v-else-if="!project">
+      <slot name="empty">
+        <div class="rounded-xl border border-default bg-elevated/30 p-8 text-center space-y-3">
+          <UIcon name="i-lucide-folder-x" class="mx-auto size-8 text-muted" />
+          <h2 class="text-sm font-medium text-default">未找到该项目</h2>
+          <p class="text-xs text-muted">项目可能已被移动至其他工作区，或当前账号无访问权限。</p>
+          <div class="flex items-center justify-center pt-1">
+            <UButton size="sm" color="primary" variant="soft" label="返回工作台" to="/" />
+          </div>
+        </div>
+      </slot>
+    </template>
 
     <slot v-else />
   </ScopedSettingsLayout>

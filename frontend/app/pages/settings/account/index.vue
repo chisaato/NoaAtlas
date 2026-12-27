@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { handleAuthPageError } from '~/utils/authError'
 import type { ExternalIdentityItem, PublicAuthConfig } from '~/types/atlas'
 
 useHead({
   title: '登录与安全 · 个人账号 · Noa.Atlas'
 })
 
+const route = useRoute()
 const router = useRouter()
 const api = useAtlasApi()
 const toast = useToast()
@@ -31,10 +33,7 @@ async function loadSecurity() {
     hasPassword.value = idRes.hasPassword
     identities.value = idRes.identities
   } catch (err) {
-    if (err instanceof Error && 'status' in err && (err as { status: number }).status === 401) {
-      await router.replace('/login?redirect=/settings/account')
-      return
-    }
+    if (await handleAuthPageError(err, router, route)) return
     toast.add({ title: '加载安全设置失败', description: err instanceof Error ? err.message : '未知错误', color: 'error' })
   } finally {
     loading.value = false

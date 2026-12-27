@@ -1,30 +1,11 @@
-const WORKSPACE_SLUG_REGEX = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
-
 export interface SetupValidationInput {
   username: string
   email?: string
   password: string
   confirmPassword: string
   workspaceName: string
-  workspaceSlug: string
   setupTokenRequired: boolean
   setupToken: string
-}
-
-/**
- * 将工作空间名称推导为合法的 ASCII slug；无可用字符时回退为 'default'。
- */
-export function deriveWorkspaceSlug(name: string): string {
-  const lowered = name.trim().toLowerCase()
-  const cleaned = lowered
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-
-  if (!cleaned) {
-    return 'default'
-  }
-
-  return cleaned.length > 64 ? cleaned.slice(0, 64).replace(/-+$/g, '') || 'default' : cleaned
 }
 
 /**
@@ -64,14 +45,6 @@ export function validateSetupInput(input: SetupValidationInput): string | null {
   }
   if (workspaceName.length > 120) {
     return '工作空间名称长度不能超过 120。'
-  }
-
-  const workspaceSlug = input.workspaceSlug.trim().toLowerCase()
-  if (!workspaceSlug) {
-    return '请输入工作空间标识（Slug）。'
-  }
-  if (workspaceSlug.length > 64 || !WORKSPACE_SLUG_REGEX.test(workspaceSlug)) {
-    return '工作空间 Slug 仅支持小写字母、数字和连字符，且长度不超过 64。'
   }
 
   return null

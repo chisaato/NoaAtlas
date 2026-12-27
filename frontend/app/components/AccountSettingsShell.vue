@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  SETTINGS_ACCOUNT_APPEARANCE_PATH,
   SETTINGS_ACCOUNT_PATH,
   SETTINGS_ACCOUNT_SESSIONS_PATH,
   SETTINGS_ACCOUNT_TOKENS_PATH,
@@ -28,6 +29,7 @@ const navGroups: ScopedNavGroup[] = [
     label: '个人账号',
     items: [
       { label: '登录与安全', to: SETTINGS_ACCOUNT_PATH, icon: 'i-lucide-key-round', exact: true },
+      { label: '外观与主题', to: SETTINGS_ACCOUNT_APPEARANCE_PATH, icon: 'i-lucide-palette' },
       { label: '活跃会话', to: SETTINGS_ACCOUNT_SESSIONS_PATH, icon: 'i-lucide-laptop' },
       { label: '访问令牌', to: SETTINGS_ACCOUNT_TOKENS_PATH, icon: 'i-lucide-terminal' }
     ]
