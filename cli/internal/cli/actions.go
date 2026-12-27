@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/spf13/cobra"
 
 	"noa-atlas/cli/internal/api"
@@ -21,6 +22,7 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 		assignee  string
 		cycle     string
 		parent    string
+		labels    []string
 		blocks    []string
 		blockedBy []string
 		body      string
@@ -140,6 +142,21 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 				}
 				payload.InitialCategory = &cat
 			}
+			if len(labels) > 0 {
+				var targetProjectID *openapi_types.UUID
+				if doc.Project != "" {
+					pid, err := resolveProjectID(cmd, client, doc.Project)
+					if err != nil {
+						return err
+					}
+					targetProjectID = &pid
+				}
+				labelIDs, err := resolveLabelIDs(cmd.Context(), client, targetProjectID, labels)
+				if err != nil {
+					return err
+				}
+				payload.LabelIDs = labelIDs
+			}
 
 			created, err := client.CreateTask(cmd.Context(), payload)
 			if err != nil {
@@ -185,6 +202,7 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 	cmd.Flags().StringVar(&assignee, "assignee", "", "Initial assignee username or ID")
 	cmd.Flags().StringVar(&cycle, "cycle", "", "Initial cycle name or ID")
 	cmd.Flags().StringVar(&parent, "parent", "", "Parent task key or ID")
+	cmd.Flags().StringSliceVar(&labels, "label", nil, "Label name or ID to attach (repeatable)")
 	cmd.Flags().StringSliceVar(&blocks, "blocks", nil, "Task key(s) that this new task blocks (repeatable)")
 	cmd.Flags().StringSliceVar(&blockedBy, "blocked-by", nil, "Task key(s) that block this new task (repeatable)")
 	cmd.Flags().StringVar(&body, "body", "", "Markdown description body")
@@ -338,10 +356,38 @@ func newPatchCmd(profileFlag *string) *cobra.Command {
 	var fromFile string
 
 	cmd := &cobra.Command{
-		Use:   "patch <KEY> [field=value ...]",
-		Short: "Patch task fields using key=value pairs or a YAML/Markdown document",
-		Args:  cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		Use:                "patch <KEY> [field=value ...]",
+		Short:              "Patch task fields using key=value pairs or a YAML/Markdown document",
+		DisableFlagParsing: true,
+		RunE: func(cmd *cobra.Command, rawArgs []string) error {
+			var (
+				parseArgs    []string
+				removeLabels []string
+			)
+			for _, a := range rawArgs {
+				if strings.HasPrefix(strings.ToLower(a), "-label=") {
+					val := strings.TrimSpace(a[len("-label="):])
+					if val == "" {
+						return fmt.Errorf("-label 不能为空")
+					}
+					removeLabels = append(removeLabels, val)
+					continue
+				}
+				parseArgs = append(parseArgs, a)
+			}
+
+			cmd.DisableFlagParsing = false
+			if err := cmd.ParseFlags(parseArgs); err != nil {
+				return err
+			}
+			if helpFlag, _ := cmd.Flags().GetBool("help"); helpFlag {
+				return cmd.Help()
+			}
+			args := cmd.Flags().Args()
+			if len(args) < 1 {
+				return fmt.Errorf("accepts at least 1 arg(s), received 0")
+			}
+
 			eff, err := config.ResolveEffective(*profileFlag)
 			if err != nil {
 				return err
@@ -371,6 +417,7 @@ func newPatchCmd(profileFlag *string) *cobra.Command {
 				diff = taskdoc.Diff(before, after)
 			}
 
+			var addLabels []string
 			for _, kv := range args[1:] {
 				field, val, ok := strings.Cut(kv, "=")
 				if !ok {
@@ -378,24 +425,81 @@ func newPatchCmd(profileFlag *string) *cobra.Command {
 				}
 				field = strings.ToLower(strings.TrimSpace(field))
 				val = strings.TrimSpace(val)
-				if err := applyKVToDiff(&diff, field, val); err != nil {
-					return err
+				switch field {
+				case "+label":
+					if val == "" {
+						return fmt.Errorf("+label 不能为空")
+					}
+					addLabels = append(addLabels, val)
+				case "-label":
+					if val == "" {
+						return fmt.Errorf("-label 不能为空")
+					}
+					removeLabels = append(removeLabels, val)
+				default:
+					if err := applyKVToDiff(&diff, field, val); err != nil {
+						return err
+					}
 				}
 			}
 
-			if diff.Empty() {
+			if diff.Empty() && len(addLabels) == 0 && len(removeLabels) == 0 {
 				_, err := fmt.Fprintf(cmd.OutOrStdout(), "No changes for %s.\n", task.DisplayKey)
 				return err
 			}
 
-			updated, changed, err := applyTaskDiff(cmd.Context(), client, eff.ProfileName, task, diff)
-			if err != nil {
-				return err
+			var (
+				patch       map[string]any
+				cycleChange *string
+			)
+			if !diff.Empty() {
+				patch, cycleChange, err = buildPatchFromDiff(cmd.Context(), client, task, diff)
+				if err != nil {
+					return err
+				}
+			} else {
+				patch = make(map[string]any)
 			}
-			if !changed {
-				_, err := fmt.Fprintf(cmd.OutOrStdout(), "No changes for %s.\n", task.DisplayKey)
-				return err
+
+			if len(addLabels) > 0 {
+				ids, err := resolveLabelIDs(cmd.Context(), client, &task.ProjectId, addLabels)
+				if err != nil {
+					return err
+				}
+				idStrs := make([]string, 0, len(ids))
+				for _, id := range ids {
+					idStrs = append(idStrs, id.String())
+				}
+				patch["addLabelIds"] = idStrs
 			}
+			if len(removeLabels) > 0 {
+				ids, err := resolveLabelIDs(cmd.Context(), client, &task.ProjectId, removeLabels)
+				if err != nil {
+					return err
+				}
+				idStrs := make([]string, 0, len(ids))
+				for _, id := range ids {
+					idStrs = append(idStrs, id.String())
+				}
+				patch["removeLabelIds"] = idStrs
+			}
+
+			updated := task
+			if len(patch) > 0 {
+				updated, err = client.PatchTask(cmd.Context(), task.DisplayKey, patch)
+				if err != nil {
+					return err
+				}
+			}
+			if cycleChange != nil {
+				if err := applyCycleChange(cmd.Context(), client, task, *cycleChange); err != nil {
+					return err
+				}
+				if refreshed, err := client.GetTask(cmd.Context(), task.DisplayKey); err == nil {
+					updated = refreshed
+				}
+			}
+			notifyWrite(eff.ProfileName, "tasks")
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Patched %s: %s\n", updated.DisplayKey, updated.Title)
 			return err
 		},

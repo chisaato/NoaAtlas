@@ -26,6 +26,10 @@ output-options:
     - addTaskLink
     - removeTaskLink
     - listLinkTypes
+    - listLabels
+    - createLabel
+    - updateLabel
+    - deleteLabel
     - getStarMapConstellation
     - mountTaskProject
     - unmountTaskProject

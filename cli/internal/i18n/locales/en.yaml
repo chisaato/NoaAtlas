@@ -18,6 +18,9 @@ cmd.get.workflows.short: List workflows
 cmd.graph.short: Inspect the task dependency DAG (StarMap constellation)
 cmd.help.short: Help about any command
 cmd.jql.short: Inspect JQL schema or validate a JQL query
+cmd.label.create.short: Create a workspace or project label
+cmd.label.list.short: List workspace and optional project labels
+cmd.label.short: Manage workspace and project labels
 cmd.link.short: Link two tasks with a typed relationship
 cmd.mv.short: Transition a task to another workflow state
 cmd.patch.short: Patch task fields via key=value pairs or Markdown file
@@ -36,6 +39,7 @@ flag.create.blocked-by: Task key(s) that block this new task (repeatable)
 flag.create.blocks: Task key(s) that this new task blocks (repeatable)
 flag.create.body: Markdown description body
 flag.create.cycle: Initial cycle name or ID
+flag.create.label: Label name or ID to attach (repeatable)
 flag.create.parent: Parent task key or ID
 flag.create.priority: "Initial priority: None|Low|Medium|High|Urgent"
 flag.create.project: Target project key prefix
@@ -52,6 +56,14 @@ flag.global.workspace: Workspace UUID (overrides ATLAS_WORKSPACE and default_wor
 flag.graph.cycle: Filter by cycle name or ID
 flag.graph.output: "Output format: table|json|yaml|dot"
 flag.graph.root: Expand constellation from root task key or ID
+flag.label.create.color: "Hex or semantic color (e.g. #ef4444)"
+flag.label.create.description: Optional label description
+flag.label.create.group: "Mutually exclusive group key (e.g. type)"
+flag.label.create.group-name: Display name for the mutually exclusive group
+flag.label.create.output: "Output format: table|json|yaml"
+flag.label.create.project: Create as a project-scoped label (project key prefix or ID)
+flag.label.list.output: "Output format: table|wide|json|yaml"
+flag.label.list.project: Include project-scoped labels for the given project key prefix or ID
 flag.version.output: "Output format: text|json|yaml"
 flag.version.server: Also probe the configured server via /api/meta
 usage.footer.more_info: Use "{{.CommandPath}} [command] --help" for more information about a command.

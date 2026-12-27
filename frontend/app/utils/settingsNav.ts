@@ -15,6 +15,7 @@ export interface ScopedNavGroup {
 
 export const SETTINGS_WORKSPACE_PATH = '/settings/workspace'
 export const SETTINGS_WORKSPACE_MEMBERS_PATH = '/settings/workspace/members'
+export const SETTINGS_WORKSPACE_LABELS_PATH = '/settings/workspace/labels'
 export const SETTINGS_PROJECTS_PATH = '/settings/projects'
 export const SETTINGS_ACCOUNT_PATH = '/settings/account'
 export const SETTINGS_ACCOUNT_APPEARANCE_PATH = '/settings/account/appearance'
@@ -32,6 +33,10 @@ export function getProjectSettingsPath(projectId: string): string {
 
 export function getProjectAccessSettingsPath(projectId: string): string {
   return `${getProjectSettingsPath(projectId)}/access`
+}
+
+export function getProjectLabelsSettingsPath(projectId: string): string {
+  return `${getProjectSettingsPath(projectId)}/labels`
 }
 
 export function isProjectWorkflowOverridden(project?: Pick<ProjectItem, 'workflowId'> | null): boolean {

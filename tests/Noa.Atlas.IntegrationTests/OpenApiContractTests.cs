@@ -86,6 +86,7 @@ public sealed class OpenApiContractTests
             ("/api/tasks/{idOrKey}", "get", "getTask"),
             ("/api/tasks/{idOrKey}", "patch", "updateTask"),
             ("/api/tasks/{idOrKey}", "delete", "deleteTask"),
+            ("/api/tasks/{idOrKey}/activities", "get", "listTaskActivities"),
             ("/api/tasks/{idOrKey}/activities", "post", "addTaskComment"),
             ("/api/tasks/{idOrKey}/links", "post", "addTaskLink"),
             ("/api/tasks/{idOrKey}/links", "delete", "removeTaskLink"),
@@ -95,7 +96,12 @@ public sealed class OpenApiContractTests
             ("/api/cycles", "post", "createCycle"),
             ("/api/cycles/{cycleId}/tasks", "post", "addTaskToCycle"),
             ("/api/cycles/{cycleId}/tasks/{idOrKey}", "delete", "removeTaskFromCycle"),
+            ("/api/jql/schema", "get", "getJqlSchema"),
             ("/api/jql/validate", "post", "validateJql"),
+            ("/api/labels", "get", "listLabels"),
+            ("/api/labels", "post", "createLabel"),
+            ("/api/labels/{id}", "patch", "updateLabel"),
+            ("/api/labels/{id}", "delete", "deleteLabel"),
             ("/api/views", "get", "listViews"),
             ("/api/views", "post", "createView"),
             ("/api/views/{id}", "delete", "deleteView"),
@@ -174,6 +180,8 @@ public sealed class OpenApiContractTests
         // 验证核心强类型响应 schema 存在且无空 object 退化
         var expectedSchemas = new[]
         {
+            "TaskListPageResponse",
+            "TaskActivityPageResponse",
             "TaskListItemResponse",
             "TaskDetailResponse",
             "TaskContentConflictResponse",
@@ -182,6 +190,10 @@ public sealed class OpenApiContractTests
             "TaskActivityResponse",
             "TaskCommentResponse",
             "TaskLinkResponse",
+            "TaskLabelResponse",
+            "TaskLabelBadgeDto",
+            "JqlSchemaResponse",
+            "JqlFieldSchemaDto",
             "JqlErrorResponse",
             "CycleResponse",
             "SavedViewResponse",
@@ -231,8 +243,10 @@ public sealed class OpenApiContractTests
         }
 
         // 验证关键 200/201 响应均引用强类型 schema 而非空/any
-        Assert.Equal("#/components/schemas/TaskListItemResponse",
-            paths["/api/tasks"]?["get"]?["responses"]?["200"]?["content"]?["application/json"]?["schema"]?["items"]?["$ref"]?.GetValue<string>());
+        Assert.Equal("#/components/schemas/TaskListPageResponse",
+            paths["/api/tasks"]?["get"]?["responses"]?["200"]?["content"]?["application/json"]?["schema"]?["$ref"]?.GetValue<string>());
+        Assert.Equal("#/components/schemas/TaskActivityPageResponse",
+            paths["/api/tasks/{idOrKey}/activities"]?["get"]?["responses"]?["200"]?["content"]?["application/json"]?["schema"]?["$ref"]?.GetValue<string>());
         Assert.Equal("#/components/schemas/TaskDetailResponse",
             paths["/api/tasks/{idOrKey}"]?["get"]?["responses"]?["200"]?["content"]?["application/json"]?["schema"]?["$ref"]?.GetValue<string>());
         Assert.Equal("#/components/schemas/CycleResponse",

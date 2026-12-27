@@ -2,6 +2,7 @@
 import type { ProjectItem } from '~/types/atlas'
 import {
   getProjectAccessSettingsPath,
+  getProjectLabelsSettingsPath,
   getProjectSettingsPath,
   type ScopedNavGroup
 } from '~/utils/settingsNav'
@@ -32,6 +33,11 @@ const navGroups = computed<ScopedNavGroup[]>(() => {
           label: '共享与授权',
           to: getProjectAccessSettingsPath(props.project.id),
           icon: 'i-lucide-users-round'
+        },
+        {
+          label: '标签管理',
+          to: getProjectLabelsSettingsPath(props.project.id),
+          icon: 'i-lucide-tags'
         }
       ]
     }

@@ -3,6 +3,7 @@ using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Abstractions.Extensibility;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
+using Noa.Atlas.Modules.Issues.Features.Labels;
 using Noa.Atlas.Modules.Issues.Features.Projects;
 using Noa.Atlas.Modules.Issues.Features.Workflows;
 
@@ -20,7 +21,8 @@ public sealed record CreateTaskInput(
     Guid? ParentTaskId = null,
     Guid? AssigneePrincipalId = null,
     Guid? CycleId = null,
-    Guid? WorkspaceId = null);
+    Guid? WorkspaceId = null,
+    IReadOnlyList<Guid>? LabelIds = null);
 
 public sealed record UpdateTaskInput(
     string? Title = null,
@@ -38,12 +40,16 @@ public sealed record UpdateTaskInput(
     Guid? MoveToProjectId = null,
     string? NewShortKey = null,
     string? SummaryComment = null,
-    bool IsAgentSummary = false);
+    bool IsAgentSummary = false,
+    IReadOnlyList<Guid>? LabelIds = null,
+    IReadOnlyList<Guid>? AddLabelIds = null,
+    IReadOnlyList<Guid>? RemoveLabelIds = null);
 
 public sealed class TaskService(
     IssuesDbContext db,
     ProjectsService projectsService,
     WorkflowService workflowService,
+    TaskLabelsService taskLabelsService,
     IEnumerable<ITransitionGuard> transitionGuards,
     IEnumerable<ITaskLifecycleHook> lifecycleHooks)
 {
@@ -131,6 +137,16 @@ public sealed class TaskService(
         };
 
         db.Tasks.Add(task);
+
+        var (labelsOk, labelsError) = await taskLabelsService.ApplyInitialLabelsAsync(
+            task,
+            targetProject.WorkspaceId,
+            input.LabelIds,
+            ct);
+        if (!labelsOk)
+        {
+            throw new InvalidOperationException(labelsError ?? "标签校验失败。");
+        }
 
         if (input.CycleId.HasValue)
         {
@@ -248,6 +264,9 @@ public sealed class TaskService(
                 task.StateId = mapped.Id;
                 currentState = mapped;
             }
+
+            // 跨项目移动时保留 Workspace 标签，清理原项目专属标签
+            await taskLabelsService.CleanupForeignProjectLabelsOnMoveAsync(task, targetProject.Id, actorPrincipalId, ct);
         }
 
         // 2. 单独修改短 ID（保留历史别名）
@@ -532,6 +551,28 @@ public sealed class TaskService(
                     NewValue = input.ParentTaskId.Value.ToString()
                 });
                 task.ParentTaskId = input.ParentTaskId.Value;
+            }
+        }
+
+        if (input.LabelIds is not null || input.AddLabelIds is not null || input.RemoveLabelIds is not null)
+        {
+            var taskWorkspaceId = await db.Projects
+                .AsNoTracking()
+                .Where(p => p.Id == task.ProjectId)
+                .Select(p => p.WorkspaceId)
+                .FirstAsync(ct);
+
+            var (labelsOk, labelsError) = await taskLabelsService.UpdateTaskLabelsAsync(
+                task,
+                taskWorkspaceId,
+                input.LabelIds,
+                input.AddLabelIds,
+                input.RemoveLabelIds,
+                actorPrincipalId,
+                ct);
+            if (!labelsOk)
+            {
+                return (false, labelsError ?? "更新任务标签失败。", null);
             }
         }
 

@@ -21,6 +21,7 @@ using Noa.Atlas.Modules.Issues.Features.Attachments;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Jql;
+using Noa.Atlas.Modules.Issues.Features.Labels;
 using Noa.Atlas.Modules.Issues.Features.Meta;
 using Noa.Atlas.Modules.Issues.Features.Projects;
 using Noa.Atlas.Modules.Issues.Features.StarMap;
@@ -89,6 +90,7 @@ public sealed class Startup : StartupBase
         services.AddScoped<ProjectsService>();
         services.AddScoped<TaskIdentifierResolver>();
         services.AddScoped<TaskService>();
+        services.AddScoped<TaskLabelsService>();
         services.AddScoped<TaskLinkTypesService>();
         services.AddScoped<StarMapService>();
         services.AddScoped<JqlCompiler>();

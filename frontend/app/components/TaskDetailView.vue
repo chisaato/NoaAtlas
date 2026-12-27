@@ -9,6 +9,7 @@ import {
   type ProjectItem,
   type TaskDetail,
   type TaskItem,
+  type TaskLabelItem,
   type TaskLinkDirection,
   type TaskLinkTypeItem,
   type TaskPriority,
@@ -37,14 +38,20 @@ const props = withDefaults(defineProps<{
   cycles: CycleItem[]
   linkCandidates: TaskItem[]
   linkTypes?: TaskLinkTypeItem[]
+  availableLabels?: TaskLabelItem[]
   saveState?: 'idle' | 'saving' | 'saved' | 'error'
   detailPending?: boolean
   serverResetSeq?: number
+  loadingMoreActivities?: boolean
+  loadMoreActivitiesError?: string | null
 }>(), {
   linkTypes: () => [],
+  availableLabels: () => [],
   saveState: 'idle',
   detailPending: false,
-  serverResetSeq: 0
+  serverResetSeq: 0,
+  loadingMoreActivities: false,
+  loadMoreActivitiesError: null
 })
 
 const emit = defineEmits<{
@@ -57,6 +64,7 @@ const emit = defineEmits<{
   removeLink: [sourceKey: string, targetKey: string, options: { linkTypeKey: string; direction: TaskLinkDirection }]
   toggleCycle: [cycleId: string, taskKey: string, attached: boolean]
   navigateTask: [idOrKey: string]
+  loadMoreActivities: []
 }>()
 
 const toast = useToast()
@@ -98,6 +106,32 @@ function patchProject(projectId: string) {
 
 function patchResolution(resolution: TaskResolution) {
   emit('patch', props.task.id, { resolution })
+}
+
+const selectedLabelIds = computed(() =>
+  (props.task.labels ?? []).map(l => l.id)
+)
+
+const pickerLabels = computed<TaskLabelItem[]>(() => {
+  if (props.availableLabels.length > 0) return props.availableLabels
+  return (props.task.labels ?? []).map(l => ({
+    id: l.id,
+    workspaceId: '',
+    projectId: l.scope === 'project' ? props.task.projectId : null,
+    name: l.name,
+    color: l.color,
+    description: null,
+    groupKey: l.groupKey,
+    groupName: l.groupName,
+    sortOrder: 50,
+    scope: l.scope,
+    createdAt: '',
+    updatedAt: ''
+  }))
+})
+
+function patchLabels(labelIds: string[]) {
+  emit('patch', props.task.id, { labelIds })
 }
 
 function openAddChildInline() {
@@ -667,6 +701,7 @@ function confirmDeleteTask() {
                 :project-id="task.projectId"
                 :task-id="task.id"
                 :upload-disabled="onlineRestricted"
+                :reset-seq="serverResetSeq"
                 @update:model-value="handleDescriptionUpdate"
                 @save="saveDescription"
                 @navigate-task="emit('navigateTask', $event)"
@@ -724,9 +759,13 @@ function confirmDeleteTask() {
               :task-id="task.id"
               :detail-pending="detailPending"
               :online-restricted="onlineRestricted"
+              :has-more="task.activitiesHasMore"
+              :loading-more="loadingMoreActivities"
+              :load-more-error="loadMoreActivitiesError"
               @update:comment-draft="handleCommentInput"
               @submit-comment="submitComment"
               @navigate-task="emit('navigateTask', $event)"
+              @load-more="emit('loadMoreActivities')"
             />
           </div>
 
@@ -799,6 +838,20 @@ function confirmDeleteTask() {
                     variant="ghost"
                     class="flex-1 min-w-0"
                     @update:model-value="patchProject"
+                  />
+                </div>
+              </div>
+
+              <!-- 标签（支持工作区共享 + 项目专属 + 互斥组单选） -->
+              <div class="flex items-start gap-2 pt-0.5">
+                <span class="w-14 shrink-0 text-xs text-muted px-1 pt-1">标签</span>
+                <div class="flex-1 min-w-0">
+                  <TaskLabelPicker
+                    :model-value="selectedLabelIds"
+                    :labels="pickerLabels"
+                    :disabled="onlineRestricted"
+                    placeholder="添加标签"
+                    @update:model-value="patchLabels"
                   />
                 </div>
               </div>

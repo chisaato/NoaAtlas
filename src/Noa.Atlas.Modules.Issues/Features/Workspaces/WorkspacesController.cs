@@ -8,6 +8,7 @@ using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
 using Noa.Atlas.Modules.Issues.Features.Common;
+using Noa.Atlas.Modules.Issues.Features.Labels;
 
 namespace Noa.Atlas.Modules.Issues.Features.Workspaces;
 
@@ -115,6 +116,7 @@ public sealed class WorkspacesController(
         });
 
         await userProvisioningService.EnsureDefaultScratchpadAsync(current.PrincipalId, workspace.Id, now, ct);
+        await TaskLabelsService.EnsureDefaultWorkspaceLabelsAsync(db, workspace.Id, now, ct);
         await db.SaveChangesAsync(ct);
 
         var response = await BuildWorkspaceResponseAsync(workspace.Id, current.PrincipalId, WorkspaceRole.Owner, ct);

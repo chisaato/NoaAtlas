@@ -315,44 +315,49 @@ func newMockContractServer(t *testing.T) *mockContractServer {
 			m.mu.Lock()
 			m.lastListQuery = r.URL.RawQuery
 			m.mu.Unlock()
-			writeJSON(w, http.StatusOK, []map[string]any{
-				{
-					"id":                     testTaskID,
-					"number":                 42,
-					"displayKey":             "NOA-42",
-					"projectId":              testProjectID,
-					"projectName":            "NoaAtlas Core",
-					"projectPrefix":          "NOA",
-					"isImplicitProject":      false,
-					"namespaceProjectId":     testProjectID,
-					"seqNum":                 42,
-					"shortKey":               nil,
-					"parentTaskId":           testTaskID,
-					"parentKey":              "NOA-1",
-					"stateId":                testStateTodoID,
-					"stateName":              "Todo",
-					"stateCategory":          "Open",
-					"stateColor":             "#64748b",
-					"resolution":             "None",
-					"title":                  "Implement Ticket 04",
-					"descriptionMd":          "Initial body",
-					"emoji":                  nil,
-					"priority":               "Medium",
-					"sortOrder":              1.0,
-					"assigneePrincipalId":    testAliceID,
-					"assigneeName":           "alice",
-					"assigneeKind":           "Human",
-					"creatorPrincipalId":     testCreatorID,
-					"childTotal":             0,
-					"childDone":              0,
-					"unresolvedBlockerCount": 0,
-					"isReady":                true,
-					"cycleIds":               []string{testCycleID},
-					"mountedProjectIds":      []string{},
-					"createdAt":              "2026-12-24T00:00:00Z",
-					"updatedAt":              "2026-12-24T01:00:00Z",
-					"closedAt":               nil,
+			writeJSON(w, http.StatusOK, map[string]any{
+				"items": []map[string]any{
+					{
+						"id":                     testTaskID,
+						"number":                 42,
+						"displayKey":             "NOA-42",
+						"projectId":              testProjectID,
+						"projectName":            "NoaAtlas Core",
+						"projectPrefix":          "NOA",
+						"isImplicitProject":      false,
+						"namespaceProjectId":     testProjectID,
+						"seqNum":                 42,
+						"shortKey":               nil,
+						"parentTaskId":           testTaskID,
+						"parentKey":              "NOA-1",
+						"stateId":                testStateTodoID,
+						"stateName":              "Todo",
+						"stateCategory":          "Open",
+						"stateColor":             "#64748b",
+						"resolution":             "None",
+						"title":                  "Implement Ticket 04",
+						"descriptionMd":          "Initial body",
+						"emoji":                  nil,
+						"priority":               "Medium",
+						"sortOrder":              1.0,
+						"assigneePrincipalId":    testAliceID,
+						"assigneeName":           "alice",
+						"assigneeKind":           "Human",
+						"creatorPrincipalId":     testCreatorID,
+						"childTotal":             0,
+						"childDone":              0,
+						"unresolvedBlockerCount": 0,
+						"isReady":                true,
+						"cycleIds":               []string{testCycleID},
+						"mountedProjectIds":      []string{},
+						"createdAt":              "2026-12-24T00:00:00Z",
+						"updatedAt":              "2026-12-24T01:00:00Z",
+						"closedAt":               nil,
+					},
 				},
+				"hasMore":    false,
+				"nextCursor": nil,
+				"totalCount": 1,
 			})
 		case http.MethodPost:
 			var body map[string]any
@@ -658,24 +663,27 @@ func TestGetResources_AllFormatsAndAliases(t *testing.T) {
 		if err != nil {
 			t.Fatalf("get tasks -o json failed: %v", err)
 		}
-		var list []api.TaskListItemResponse
-		if err := json.Unmarshal([]byte(outJSON), &list); err != nil {
+		var page api.TaskListPageResponse
+		if err := json.Unmarshal([]byte(outJSON), &page); err != nil {
 			t.Fatalf("invalid json: %v\n%s", err, outJSON)
 		}
-		if len(list) != 1 || list[0].DisplayKey != "NOA-42" {
-			t.Fatalf("unexpected tasks json: %+v", list)
+		if len(page.Items) != 1 || page.Items[0].DisplayKey != "NOA-42" || page.HasMore {
+			t.Fatalf("unexpected tasks json: %+v", page)
 		}
 
 		outYAML, err := runCLI(t, []string{"get", "tasks", "-o", "yaml"}, nil)
 		if err != nil {
 			t.Fatalf("get tasks -o yaml failed: %v", err)
 		}
-		var yamlList []map[string]any
-		if err := yaml.Unmarshal([]byte(outYAML), &yamlList); err != nil {
+		var yamlPage struct {
+			Items   []map[string]any `yaml:"items"`
+			HasMore bool             `yaml:"hasMore"`
+		}
+		if err := yaml.Unmarshal([]byte(outYAML), &yamlPage); err != nil {
 			t.Fatalf("invalid yaml: %v\n%s", err, outYAML)
 		}
-		if len(yamlList) != 1 || yamlList[0]["displayKey"] != "NOA-42" {
-			t.Fatalf("unexpected tasks yaml: %+v", yamlList)
+		if len(yamlPage.Items) != 1 || yamlPage.Items[0]["displayKey"] != "NOA-42" || yamlPage.HasMore {
+			t.Fatalf("unexpected tasks yaml: %+v", yamlPage)
 		}
 	})
 

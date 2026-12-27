@@ -46,6 +46,7 @@ public sealed class TaskItem
     public List<ProjectTask> ProjectLinks { get; set; } = [];
     public List<TaskKeyAlias> KeyAliases { get; set; } = [];
     public List<CycleTask> CycleLinks { get; set; } = [];
+    public List<TaskItemLabel> LabelLinks { get; set; } = [];
 }
 
 public sealed class ProjectTask

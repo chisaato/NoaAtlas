@@ -1,5 +1,5 @@
-import { createAtlasAuthClient, AtlasApiError, extractApiErrorMessage } from '~/utils/authClient'
-import { purgeAllAtlasOfflineCache, syncAtlasCacheOwner } from '~/composables/useAtlasCache'
+import { createAtlasAuthClient, AtlasApiError, extractApiErrorMessage } from '../utils/authClient'
+import { purgeAllAtlasOfflineCache, syncAtlasCacheOwner } from './useAtlasCache'
 import type {
   AclRole,
   ActiveSessionItem,
@@ -25,15 +25,20 @@ import type {
   SavedViewItem,
   StarMapGraph,
   StateCategory,
+  TaskActivityPage,
   TaskDetail,
   TaskItem,
+  TaskLabelItem,
   TaskLinkDirection,
   TaskLinkSemantics,
   TaskLinkType,
   TaskLinkTypeItem,
   TaskLinkTypeTemplate,
+  TaskListPage,
   TaskPriority,
   TaskResolution,
+  TaskServerSortBy,
+  TaskServerSortDir,
   ViewDisplayType,
   WorkflowItem,
   WorkspaceItem,
@@ -47,6 +52,69 @@ export interface JqlValidationResult {
   line?: number
   column?: number
   fields: string[]
+}
+
+export interface ListTasksParams {
+  jql?: string
+  projectId?: string
+  projectKey?: string
+  includeSubtree?: boolean
+  cycleId?: string
+  category?: StateCategory
+  readyOnly?: boolean
+  includeImplicit?: boolean
+  q?: string
+  limit?: number
+  cursor?: string
+  sortBy?: TaskServerSortBy
+  sortDir?: TaskServerSortDir
+  includeTotal?: boolean
+}
+
+export interface StarMapParams {
+  projectId?: string
+  cycleId?: string
+  rootTask?: string
+  includeClosed?: boolean
+  maxNodes?: number
+  maxDepth?: number
+}
+
+export function buildListTasksQuery(params?: ListTasksParams): string {
+  const qs = new URLSearchParams()
+  if (params?.jql) qs.set('jql', params.jql)
+  if (params?.projectId) qs.set('projectId', params.projectId)
+  if (params?.projectKey) qs.set('projectKey', params.projectKey)
+  if (params?.includeSubtree !== undefined) qs.set('includeSubtree', String(params.includeSubtree))
+  if (params?.cycleId) qs.set('cycleId', params.cycleId)
+  if (params?.category) qs.set('category', params.category)
+  if (params?.readyOnly) qs.set('readyOnly', 'true')
+  if (params?.includeImplicit !== undefined) qs.set('includeImplicit', String(params.includeImplicit))
+  if (params?.q) qs.set('q', params.q)
+  if (params?.limit !== undefined) qs.set('limit', String(params.limit))
+  if (params?.cursor) qs.set('cursor', params.cursor)
+  if (params?.sortBy) qs.set('sortBy', params.sortBy)
+  if (params?.sortDir) qs.set('sortDir', params.sortDir)
+  if (params?.includeTotal !== undefined) qs.set('includeTotal', String(params.includeTotal))
+  return qs.toString()
+}
+
+export function buildStarMapQuery(params?: StarMapParams): string {
+  const qs = new URLSearchParams()
+  if (params?.projectId) qs.set('projectId', params.projectId)
+  if (params?.cycleId) qs.set('cycleId', params.cycleId)
+  if (params?.rootTask) qs.set('rootTask', params.rootTask)
+  if (params?.includeClosed !== undefined) qs.set('includeClosed', String(params.includeClosed))
+  if (params?.maxNodes !== undefined) qs.set('maxNodes', String(params.maxNodes))
+  if (params?.maxDepth !== undefined) qs.set('maxDepth', String(params.maxDepth))
+  return qs.toString()
+}
+
+export function buildTaskActivitiesQuery(params?: { cursor?: string; limit?: number }): string {
+  const qs = new URLSearchParams()
+  if (params?.cursor) qs.set('cursor', params.cursor)
+  if (params?.limit !== undefined) qs.set('limit', String(params.limit))
+  return qs.toString()
 }
 
 const clientsByApp = new WeakMap<object, ReturnType<typeof createAtlasAuthClient>>()
@@ -368,32 +436,25 @@ export function useAtlasApi() {
         method: 'DELETE'
       }),
 
-    listTasks: (params?: {
-      jql?: string
-      projectId?: string
-      projectKey?: string
-      includeSubtree?: boolean
-      cycleId?: string
-      category?: StateCategory
-      readyOnly?: boolean
-      includeImplicit?: boolean
-      q?: string
-    }) => {
-      const qs = new URLSearchParams()
-      if (params?.jql) qs.set('jql', params.jql)
-      if (params?.projectId) qs.set('projectId', params.projectId)
-      if (params?.projectKey) qs.set('projectKey', params.projectKey)
-      if (params?.includeSubtree !== undefined) qs.set('includeSubtree', String(params.includeSubtree))
-      if (params?.cycleId) qs.set('cycleId', params.cycleId)
-      if (params?.category) qs.set('category', params.category)
-      if (params?.readyOnly) qs.set('readyOnly', 'true')
-      if (params?.includeImplicit !== undefined) qs.set('includeImplicit', String(params.includeImplicit))
-      if (params?.q) qs.set('q', params.q)
-      const query = qs.toString()
-      return request<TaskItem[]>(`/api/tasks${query ? `?${query}` : ''}`)
+    listTasksPage: (params?: ListTasksParams) => {
+      const query = buildListTasksQuery(params)
+      return request<TaskListPage>(`/api/tasks${query ? `?${query}` : ''}`)
+    },
+
+    listTasks: async (params?: ListTasksParams): Promise<TaskItem[]> => {
+      const query = buildListTasksQuery(params)
+      const page = await request<TaskListPage>(`/api/tasks${query ? `?${query}` : ''}`)
+      return page.items
     },
 
     getTask: (idOrKey: string) => request<TaskDetail>(`/api/tasks/${encodeURIComponent(idOrKey)}`),
+
+    listTaskActivities: (idOrKey: string, params?: { cursor?: string; limit?: number }) => {
+      const query = buildTaskActivitiesQuery(params)
+      return request<TaskActivityPage>(
+        `/api/tasks/${encodeURIComponent(idOrKey)}/activities${query ? `?${query}` : ''}`
+      )
+    },
 
     createTask: (
       payload: {
@@ -408,6 +469,7 @@ export function useAtlasApi() {
         parentTaskId?: string
         assigneePrincipalId?: string
         cycleId?: string
+        labelIds?: string[]
       },
       opts?: { idempotencyKey?: string }
     ) =>
@@ -436,11 +498,68 @@ export function useAtlasApi() {
         newShortKey?: string
         summaryComment?: string
         expectedUpdatedAt?: string
+        labelIds?: string[]
+        addLabelIds?: string[]
+        removeLabelIds?: string[]
       }
     ) =>
       request<TaskDetail>(`/api/tasks/${encodeURIComponent(idOrKey)}`, {
         method: 'PATCH',
         body: JSON.stringify(payload)
+      }),
+
+    // --- 标签与互斥标签组 ---
+    listLabels: (projectId?: string) => {
+      const qs = new URLSearchParams()
+      if (projectId) qs.set('projectId', projectId)
+      const query = qs.toString()
+      return request<TaskLabelItem[]>(`/api/labels${query ? `?${query}` : ''}`)
+    },
+    createLabel: (payload: {
+      projectId?: string | null
+      name: string
+      color?: string | null
+      description?: string | null
+      groupKey?: string | null
+      groupName?: string | null
+      sortOrder?: number
+    }) =>
+      request<TaskLabelItem>('/api/labels', {
+        method: 'POST',
+        body: JSON.stringify({
+          projectId: payload.projectId ?? null,
+          name: payload.name,
+          color: payload.color ?? '#64748b',
+          description: payload.description ?? null,
+          groupKey: payload.groupKey ?? null,
+          groupName: payload.groupName ?? null,
+          sortOrder: payload.sortOrder ?? 50
+        })
+      }),
+    updateLabel: (
+      id: string,
+      payload: {
+        name?: string | null
+        color?: string | null
+        description?: string | null
+        clearDescription?: boolean
+        groupKey?: string | null
+        groupName?: string | null
+        clearGroup?: boolean
+        sortOrder?: number
+      }
+    ) =>
+      request<TaskLabelItem>(`/api/labels/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          ...payload,
+          clearDescription: payload.clearDescription ?? false,
+          clearGroup: payload.clearGroup ?? false
+        })
+      }),
+    deleteLabel: (id: string) =>
+      request<void>(`/api/labels/${encodeURIComponent(id)}`, {
+        method: 'DELETE'
       }),
 
     deleteTask: (idOrKey: string) =>
@@ -548,12 +667,8 @@ export function useAtlasApi() {
       )
     },
 
-    getStarMap: (params?: { projectId?: string; cycleId?: string; rootTask?: string }) => {
-      const qs = new URLSearchParams()
-      if (params?.projectId) qs.set('projectId', params.projectId)
-      if (params?.cycleId) qs.set('cycleId', params.cycleId)
-      if (params?.rootTask) qs.set('rootTask', params.rootTask)
-      const q = qs.toString()
+    getStarMap: (params?: StarMapParams) => {
+      const q = buildStarMapQuery(params)
       return request<StarMapGraph>(`/api/starmap${q ? `?${q}` : ''}`)
     },
 

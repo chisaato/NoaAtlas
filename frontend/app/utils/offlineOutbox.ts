@@ -27,6 +27,7 @@ export interface OutboxCreateTaskPayload {
   parentTaskId?: string
   assigneePrincipalId?: string
   cycleId?: string
+  labelIds?: string[]
 }
 
 export interface OutboxUpdateTaskPayload {
@@ -47,6 +48,9 @@ export interface OutboxUpdateTaskPayload {
   newShortKey?: string
   summaryComment?: string
   expectedUpdatedAt?: string
+  labelIds?: string[]
+  addLabelIds?: string[]
+  removeLabelIds?: string[]
   baseTitle?: string
   baseDescriptionMd?: string | null
 }

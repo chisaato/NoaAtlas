@@ -42,7 +42,16 @@ type taskQueryOptions struct {
 	cycle        string
 	keyword      string
 	limit        int
+	cursor       string
+	all          bool
 	fields       string
+}
+
+type taskListPageOutput[T any] struct {
+	Items      []T     `json:"items" yaml:"items"`
+	NextCursor *string `json:"nextCursor" yaml:"nextCursor"`
+	HasMore    bool    `json:"hasMore" yaml:"hasMore"`
+	TotalCount *int32  `json:"totalCount,omitempty" yaml:"totalCount,omitempty"`
 }
 
 type taskFieldSpec struct {
@@ -234,6 +243,21 @@ var taskFieldSpecs = []taskFieldSpec{
 		},
 	},
 	{
+		name:        "labels",
+		header:      "LABELS",
+		description: "Attached task labels",
+		jsonValue: func(t api.TaskListItemResponse) any {
+			return formatTaskLabelNames(t.Labels)
+		},
+		tableValue: func(t api.TaskListItemResponse) string {
+			names := formatTaskLabelNames(t.Labels)
+			if len(names) == 0 {
+				return "-"
+			}
+			return strings.Join(names, ",")
+		},
+	},
+	{
 		name:        "body",
 		header:      "BODY",
 		description: "Markdown description body",
@@ -309,6 +333,10 @@ func executeTaskListQuery(cmd *cobra.Command, profileFlag string, opts taskQuery
 	if opts.limit < 0 {
 		return fmt.Errorf("--limit 不能为负数（当前: %d）", opts.limit)
 	}
+	cursor := strings.TrimSpace(opts.cursor)
+	if opts.all && cursor != "" {
+		return fmt.Errorf("--all 与 --cursor 不能同时使用")
+	}
 	selectedFields, err := parseTaskFields(opts.fields)
 	if err != nil {
 		return err
@@ -353,23 +381,80 @@ func executeTaskListQuery(cmd *cobra.Command, profileFlag string, opts taskQuery
 	if q := strings.TrimSpace(opts.keyword); q != "" {
 		params.Q = &q
 	}
-
-	tasks, err := client.ListTasks(cmd.Context(), params)
-	if err != nil {
-		return err
+	if cursor != "" {
+		params.Cursor = &cursor
 	}
-	if opts.limit > 0 && len(tasks) > opts.limit {
-		tasks = tasks[:opts.limit]
+
+	var page *api.TaskListPageResponse
+	if opts.all {
+		allTasks, err := client.ListAllTasks(cmd.Context(), params)
+		if err != nil {
+			return err
+		}
+		if opts.limit > 0 && len(allTasks) > opts.limit {
+			allTasks = allTasks[:opts.limit]
+		}
+		page = &api.TaskListPageResponse{
+			Items:      allTasks,
+			HasMore:    false,
+			NextCursor: nil,
+		}
+	} else {
+		if opts.limit > 0 {
+			l := int32(opts.limit)
+			params.Limit = &l
+		}
+		page, err = client.ListTasksPage(cmd.Context(), params)
+		if err != nil {
+			return err
+		}
+		if opts.limit > 0 && len(page.Items) > opts.limit {
+			page.Items = page.Items[:opts.limit]
+		}
 	}
 
 	if len(selectedFields) > 0 {
-		return renderProjectedTasks(cmd, format, tasks, selectedFields)
+		if err := renderProjectedTasks(cmd, format, page, selectedFields); err != nil {
+			return err
+		}
+	} else {
+		if err := renderTasks(cmd, format, page); err != nil {
+			return err
+		}
 	}
-	return renderTasks(cmd, format, tasks)
+
+	if format != output.FormatJSON && format != output.FormatYAML {
+		writeTaskPaginationNotice(cmd.ErrOrStderr(), page)
+	}
+	return nil
 }
 
-func renderProjectedTasks(cmd *cobra.Command, format output.Format, tasks []api.TaskListItemResponse, fields []taskFieldSpec) error {
+func writeTaskPaginationNotice(errOut io.Writer, page *api.TaskListPageResponse) {
+	if page == nil || !page.HasMore {
+		return
+	}
+	nextCursor := ""
+	if page.NextCursor != nil {
+		nextCursor = strings.TrimSpace(*page.NextCursor)
+	}
+	if page.TotalCount != nil && *page.TotalCount > 0 {
+		if nextCursor != "" {
+			_, _ = fmt.Fprintf(errOut, "Showing %d of %d tasks. More available: pass --cursor %s (or --all)\n", len(page.Items), *page.TotalCount, nextCursor)
+			return
+		}
+		_, _ = fmt.Fprintf(errOut, "Showing %d of %d tasks. More available (use --all to fetch all pages)\n", len(page.Items), *page.TotalCount)
+		return
+	}
+	if nextCursor != "" {
+		_, _ = fmt.Fprintf(errOut, "More tasks available. Next page: pass --cursor %s (or --all)\n", nextCursor)
+		return
+	}
+	_, _ = fmt.Fprintln(errOut, "More tasks available (use --all to fetch all pages)")
+}
+
+func renderProjectedTasks(cmd *cobra.Command, format output.Format, page *api.TaskListPageResponse, fields []taskFieldSpec) error {
 	out := cmd.OutOrStdout()
+	tasks := page.Items
 	switch format {
 	case output.FormatJSON, output.FormatYAML:
 		projected := make([]map[string]any, 0, len(tasks))
@@ -380,10 +465,16 @@ func renderProjectedTasks(cmd *cobra.Command, format output.Format, tasks []api.
 			}
 			projected = append(projected, item)
 		}
-		if format == output.FormatJSON {
-			return output.WriteJSON(out, projected)
+		envelope := taskListPageOutput[map[string]any]{
+			Items:      projected,
+			NextCursor: page.NextCursor,
+			HasMore:    page.HasMore,
+			TotalCount: page.TotalCount,
 		}
-		return output.WriteYAML(out, projected)
+		if format == output.FormatJSON {
+			return output.WriteJSON(out, envelope)
+		}
+		return output.WriteYAML(out, envelope)
 	case output.FormatMD:
 		var b strings.Builder
 		headers := make([]string, 0, len(fields))
@@ -456,7 +547,9 @@ func newGetTasksCmd(profileFlag *string) *cobra.Command {
 	cmd.Flags().BoolVar(&opts.readyOnly, "ready", false, "Show only tasks with no unresolved blockers")
 	cmd.Flags().StringVar(&opts.cycle, "cycle", "", "Filter by cycle name or ID")
 	cmd.Flags().StringVarP(&opts.keyword, "query", "q", "", "Filter by keyword")
-	cmd.Flags().IntVar(&opts.limit, "limit", 0, "Limit the number of returned tasks (0 = unlimited)")
+	cmd.Flags().IntVar(&opts.limit, "limit", 0, "Maximum number of tasks per page (or total cap with --all; 0 = server default)")
+	cmd.Flags().StringVar(&opts.cursor, "cursor", "", "Pagination cursor token from a previous page")
+	cmd.Flags().BoolVar(&opts.all, "all", false, "Automatically fetch all matching pages")
 	cmd.Flags().StringVar(&opts.fields, "fields", "", "Comma-separated whitelist of fields to include in output")
 	return cmd
 }
@@ -662,13 +755,24 @@ func newViewCmd(profileFlag *string) *cobra.Command {
 	return cmd
 }
 
-func renderTasks(cmd *cobra.Command, format output.Format, tasks []api.TaskListItemResponse) error {
+func renderTasks(cmd *cobra.Command, format output.Format, page *api.TaskListPageResponse) error {
 	out := cmd.OutOrStdout()
+	tasks := page.Items
 	switch format {
 	case output.FormatJSON:
-		return output.WriteJSON(out, tasks)
+		return output.WriteJSON(out, taskListPageOutput[api.TaskListItemResponse]{
+			Items:      tasks,
+			NextCursor: page.NextCursor,
+			HasMore:    page.HasMore,
+			TotalCount: page.TotalCount,
+		})
 	case output.FormatYAML:
-		return output.WriteYAML(out, tasks)
+		return output.WriteYAML(out, taskListPageOutput[api.TaskListItemResponse]{
+			Items:      tasks,
+			NextCursor: page.NextCursor,
+			HasMore:    page.HasMore,
+			TotalCount: page.TotalCount,
+		})
 	case output.FormatMD:
 		data, err := renderTaskListMarkdown(tasks)
 		if err != nil {
@@ -677,7 +781,7 @@ func renderTasks(cmd *cobra.Command, format output.Format, tasks []api.TaskListI
 		_, err = out.Write(data)
 		return err
 	case output.FormatWide:
-		headers := []string{"KEY", "STATE", "CATEGORY", "PRIORITY", "ASSIGNEE", "PROJECT", "READY", "TITLE"}
+		headers := []string{"KEY", "STATE", "CATEGORY", "PRIORITY", "ASSIGNEE", "PROJECT", "LABELS", "READY", "TITLE"}
 		rows := make([][]string, 0, len(tasks))
 		for _, t := range tasks {
 			assignee := derefOr(t.AssigneeName, "-")
@@ -689,6 +793,10 @@ func renderTasks(cmd *cobra.Command, format output.Format, tasks []api.TaskListI
 			if t.ProjectPrefix != nil && *t.ProjectPrefix != "" {
 				proj = *t.ProjectPrefix
 			}
+			labelStr := "-"
+			if names := formatTaskLabelNames(t.Labels); len(names) > 0 {
+				labelStr = strings.Join(names, ",")
+			}
 			rows = append(rows, []string{
 				t.DisplayKey,
 				t.StateName,
@@ -696,6 +804,7 @@ func renderTasks(cmd *cobra.Command, format output.Format, tasks []api.TaskListI
 				string(t.Priority),
 				assignee,
 				proj,
+				labelStr,
 				ready,
 				t.Title,
 			})
@@ -771,6 +880,9 @@ func renderTaskDetail(cmd *cobra.Command, client *api.AtlasClient, format output
 			}
 		}
 		fmt.Fprintf(&b, "Assignee: %s\n", assigneeLabel)
+		if names := formatTaskLabelNames(task.Labels); len(names) > 0 {
+			fmt.Fprintf(&b, "Labels:   %s\n", strings.Join(names, ", "))
+		}
 		if format == output.FormatWide {
 			fmt.Fprintf(&b, "ID:       %s\n", task.Id.String())
 			fmt.Fprintf(&b, "Ready:    %t (blockers: %d)\n", task.IsReady, task.UnresolvedBlockerCount)

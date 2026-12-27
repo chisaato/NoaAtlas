@@ -135,6 +135,12 @@ func buildJqlSchema() jqlSchemaDocument {
 				Description: "父任务 UUID、数字编号（#42）或短 Key",
 			},
 			{
+				Name:        "label",
+				Type:        "string",
+				Operators:   []string{"=", "!=", "IN", "NOT IN", "IS EMPTY", "IS NOT EMPTY"},
+				Description: "任务标签名称（大小写不敏感匹配）",
+			},
+			{
 				Name:        "isImplicit",
 				Type:        "boolean",
 				Operators:   []string{"=", "!="},
@@ -513,7 +519,9 @@ func newQueryCmd(profileFlag *string) *cobra.Command {
 	cmd.Flags().StringVar(&opts.category, "category", "", "Filter by state category: Open|Active|Closed")
 	cmd.Flags().BoolVar(&opts.readyOnly, "ready", false, "Show only tasks with no unresolved blockers")
 	cmd.Flags().StringVar(&opts.cycle, "cycle", "", "Filter by cycle name or ID")
-	cmd.Flags().IntVar(&opts.limit, "limit", 0, "Limit the number of returned tasks (0 = unlimited)")
+	cmd.Flags().IntVar(&opts.limit, "limit", 0, "Maximum number of tasks per page (or total cap with --all; 0 = server default)")
+	cmd.Flags().StringVar(&opts.cursor, "cursor", "", "Pagination cursor token from a previous page")
+	cmd.Flags().BoolVar(&opts.all, "all", false, "Automatically fetch all matching pages")
 	cmd.Flags().StringVar(&opts.fields, "fields", "", "Comma-separated whitelist of fields to include in output")
 	return cmd
 }

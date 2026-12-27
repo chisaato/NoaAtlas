@@ -12,6 +12,7 @@ using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.Common;
+using Noa.Atlas.Modules.Issues.Features.Labels;
 
 namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 
@@ -292,6 +293,7 @@ public sealed class AuthSessionController(
             }
 
             await userProvisioningService.EnsureDefaultScratchpadAsync(principal.Id, workspace.Id, now, ct);
+            await TaskLabelsService.EnsureDefaultWorkspaceLabelsAsync(db, workspace.Id, now, ct);
 
             settingsRow.AllowLocalRegistration = req.AllowLocalRegistration;
             settingsRow.AllowOidcCreateUser = req.AllowOidcCreateUser;

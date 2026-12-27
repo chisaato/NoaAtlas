@@ -140,7 +140,7 @@ public sealed class TaskLinkTypesAndBidirectionalTests
         var readyRes = await adminClient.GetAsync($"/api/tasks?projectId={projId}&jql={Uri.EscapeDataString("isReady()")}");
         Assert.Equal(HttpStatusCode.OK, readyRes.StatusCode);
         var readyKeys = (await readyRes.Content.ReadFromJsonAsync<JsonElement>())
-            .EnumerateArray().Select(t => t.GetProperty("displayKey").GetString()).ToList();
+            .GetProperty("items").EnumerateArray().Select(t => t.GetProperty("displayKey").GetString()).ToList();
         Assert.Contains(taskA.Key, readyKeys);
         Assert.Contains(taskC.Key, readyKeys);
         Assert.DoesNotContain(taskB.Key, readyKeys);
@@ -148,7 +148,7 @@ public sealed class TaskLinkTypesAndBidirectionalTests
         var linkedRes = await adminClient.GetAsync($"/api/tasks?projectId={projId}&jql={Uri.EscapeDataString($"linkedIssues(\"{taskC.Key}\", \"precedes\")")}");
         Assert.Equal(HttpStatusCode.OK, linkedRes.StatusCode);
         var linkedKeys = (await linkedRes.Content.ReadFromJsonAsync<JsonElement>())
-            .EnumerateArray().Select(t => t.GetProperty("displayKey").GetString()).ToList();
+            .GetProperty("items").EnumerateArray().Select(t => t.GetProperty("displayKey").GetString()).ToList();
         Assert.Equal([taskA.Key], linkedKeys);
 
         // 9. 从反向端 Inward 删除 A blocks B 成功
@@ -254,12 +254,12 @@ public sealed class TaskLinkTypesAndBidirectionalTests
 
         var relatesRes = await adminClient.GetAsync($"/api/tasks?projectId={publicProjId}&jql={Uri.EscapeDataString($"linkedIssues(\"{taskA.Key}\", \"relates_to\")")}");
         Assert.Equal(HttpStatusCode.OK, relatesRes.StatusCode);
-        Assert.Empty((await relatesRes.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray());
+        Assert.Empty((await relatesRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray());
 
         var byNameRes = await adminClient.GetAsync($"/api/tasks?projectId={publicProjId}&jql={Uri.EscapeDataString($"linkedIssues(\"{taskA.Key}\", \"先后顺序\")")}");
         Assert.Equal(HttpStatusCode.OK, byNameRes.StatusCode);
         var byNameKeys = (await byNameRes.Content.ReadFromJsonAsync<JsonElement>())
-            .EnumerateArray().Select(x => x.GetProperty("displayKey").GetString()).ToList();
+            .GetProperty("items").EnumerateArray().Select(x => x.GetProperty("displayKey").GetString()).ToList();
         Assert.Equal([taskB.Key], byNameKeys);
 
         // 3. RemoveLink 404 返回统一 ApiErrorResponse JSON
@@ -449,20 +449,20 @@ public sealed class TaskLinkTypesAndBidirectionalTests
 
         // 2. 方向化 JQL linkedIssues：blocked_by/depends_on 只返回 inward，blocks 只返回 outward，any 返回双向
         var blockedByB = await adminClient.GetFromJsonAsync<JsonElement>($"/api/tasks?jql={Uri.EscapeDataString($"linkedIssues(\"{taskB.Key}\", \"blocked_by\")")}");
-        Assert.Contains(blockedByB.EnumerateArray(), x => x.GetProperty("displayKey").GetString() == taskA.Key);
-        Assert.DoesNotContain(blockedByB.EnumerateArray(), x => x.GetProperty("displayKey").GetString() == taskC.Key);
+        Assert.Contains(blockedByB.GetProperty("items").EnumerateArray(), x => x.GetProperty("displayKey").GetString() == taskA.Key);
+        Assert.DoesNotContain(blockedByB.GetProperty("items").EnumerateArray(), x => x.GetProperty("displayKey").GetString() == taskC.Key);
 
         var blockedByA = await adminClient.GetFromJsonAsync<JsonElement>($"/api/tasks?jql={Uri.EscapeDataString($"linkedIssues(\"{taskA.Key}\", \"blocked_by\")")}");
-        Assert.Empty(blockedByA.EnumerateArray());
+        Assert.Empty(blockedByA.GetProperty("items").EnumerateArray());
 
         var blocksFromA = await adminClient.GetFromJsonAsync<JsonElement>($"/api/tasks?jql={Uri.EscapeDataString($"linkedIssues(\"{taskA.Key}\", \"blocks\")")}");
-        Assert.Contains(blocksFromA.EnumerateArray(), x => x.GetProperty("displayKey").GetString() == taskB.Key);
+        Assert.Contains(blocksFromA.GetProperty("items").EnumerateArray(), x => x.GetProperty("displayKey").GetString() == taskB.Key);
 
         var followsC = await adminClient.GetFromJsonAsync<JsonElement>($"/api/tasks?jql={Uri.EscapeDataString($"linkedIssues(\"{taskC.Key}\", \"follows\")")}");
-        Assert.Contains(followsC.EnumerateArray(), x => x.GetProperty("displayKey").GetString() == taskB.Key);
+        Assert.Contains(followsC.GetProperty("items").EnumerateArray(), x => x.GetProperty("displayKey").GetString() == taskB.Key);
 
         var anyFromB = await adminClient.GetFromJsonAsync<JsonElement>($"/api/tasks?jql={Uri.EscapeDataString($"linkedIssues(\"{taskB.Key}\", \"blocks\", \"any\")")}");
-        Assert.Contains(anyFromB.EnumerateArray(), x => x.GetProperty("displayKey").GetString() == taskA.Key);
+        Assert.Contains(anyFromB.GetProperty("items").EnumerateArray(), x => x.GetProperty("displayKey").GetString() == taskA.Key);
 
         // 3. 删除关联写入 UNLINKED 审计日志
         var unlinkRes = await adminClient.DeleteAsync($"/api/tasks/{taskC.Key}/links?targetIdOrKey={Uri.EscapeDataString(taskB.Key)}&linkTypeKey=follows");
@@ -484,7 +484,7 @@ public sealed class TaskLinkTypesAndBidirectionalTests
         Assert.Equal("Task B", detailCWithParent.GetProperty("parentTitle").GetString());
 
         var listWithParent = await adminClient.GetFromJsonAsync<JsonElement>("/api/tasks?projectKey=DAG");
-        var listItemC = listWithParent.EnumerateArray().Single(x => x.GetProperty("displayKey").GetString() == taskC.Key);
+        var listItemC = listWithParent.GetProperty("items").EnumerateArray().Single(x => x.GetProperty("displayKey").GetString() == taskC.Key);
         Assert.Equal(taskB.Key, listItemC.GetProperty("parentKey").GetString());
 
         var selfParentRes = await adminClient.PatchAsJsonAsync($"/api/tasks/{taskA.Key}", new { parentTaskId = taskA.Id });

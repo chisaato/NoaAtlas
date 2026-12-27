@@ -57,7 +57,7 @@ public sealed class IdempotencyAndConflictTests
         Assert.Equal(taskId, task2.GetProperty("id").GetGuid());
 
         var list = await (await client.GetAsync($"/api/tasks?projectId={projId}")).Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(1, list.GetArrayLength());
+        Assert.Equal(1, list.GetProperty("items").GetArrayLength());
 
         // 2. 同 Idempotency-Key + 不同请求体返回 409 idempotency_key_reused
         using var req3 = new HttpRequestMessage(HttpMethod.Post, "/api/tasks")

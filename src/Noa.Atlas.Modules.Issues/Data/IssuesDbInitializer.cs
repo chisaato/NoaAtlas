@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.Labels;
 using Noa.Atlas.Modules.Issues.Features.StarMap;
 
 namespace Noa.Atlas.Modules.Issues.Data;
@@ -71,6 +72,23 @@ public static class IssuesDbInitializer
         if (!db.TaskLinkTypes.Any())
         {
             db.TaskLinkTypes.AddRange(TaskLinkTypesService.CreateDefaultSeedDefinitions());
+            db.SaveChanges();
+        }
+
+        // 1.6 为所有已有工作空间幂等补齐默认标签
+        var now = DateTimeOffset.UtcNow;
+        var existingWorkspaceIds = db.Workspaces.AsNoTracking().Select(w => w.Id).ToList();
+        var seededExistingLabels = false;
+        foreach (var wsId in existingWorkspaceIds)
+        {
+            if (!db.TaskLabels.AsNoTracking().Any(l => l.WorkspaceId == wsId && l.ProjectId == null))
+            {
+                db.TaskLabels.AddRange(TaskLabelsService.CreateDefaultSeedLabels(wsId, now));
+                seededExistingLabels = true;
+            }
+        }
+        if (seededExistingLabels)
+        {
             db.SaveChanges();
         }
 
@@ -156,6 +174,8 @@ public static class IssuesDbInitializer
             };
             db.Workspaces.Add(defaultWorkspace);
         }
+
+        TaskLabelsService.EnsureDefaultWorkspaceLabelsSync(db, defaultWorkspace.Id, DateTimeOffset.UtcNow);
 
         if (settingsRow is not null && settingsRow.DefaultSharedWorkspaceId is null)
         {

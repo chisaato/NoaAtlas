@@ -49,11 +49,24 @@ public sealed class StarMapController(
         [FromQuery] Guid? projectId,
         [FromQuery] Guid? cycleId,
         [FromQuery] string? rootTask,
-        CancellationToken ct)
+        [FromQuery] bool includeClosed = false,
+        [FromQuery] int? maxNodes = null,
+        [FromQuery] int? maxDepth = null,
+        CancellationToken ct = default)
     {
         if (!projectId.HasValue && !cycleId.HasValue && string.IsNullOrWhiteSpace(rootTask))
         {
             return BadRequest(new ApiErrorResponse("invalid_starmap_scope", "星图查询必须指定范围（projectId、cycleId 或 rootTask）。"));
+        }
+
+        if (maxNodes.HasValue && (maxNodes.Value < 1 || maxNodes.Value > StarMapService.HardMaxNodes))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_max_nodes", $"maxNodes 必须在 1 到 {StarMapService.HardMaxNodes} 之间。"));
+        }
+
+        if (maxDepth.HasValue && (maxDepth.Value < 1 || maxDepth.Value > StarMapService.HardMaxDepth))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_max_depth", $"maxDepth 必须在 1 到 {StarMapService.HardMaxDepth} 之间。"));
         }
 
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -98,7 +111,15 @@ public sealed class StarMapController(
             rootId = resolved.Id;
         }
 
-        var graph = await starMapService.BuildConstellationAsync(accessible, projectId, cycleId, rootId, ct);
+        var graph = await starMapService.BuildConstellationAsync(
+            accessible,
+            projectId,
+            cycleId,
+            rootId,
+            ct,
+            includeClosed,
+            maxNodes ?? StarMapService.DefaultMaxNodes,
+            maxDepth ?? StarMapService.DefaultMaxDepth);
         return Ok(graph);
     }
 

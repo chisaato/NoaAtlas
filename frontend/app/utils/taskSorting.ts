@@ -1,7 +1,14 @@
-import { PRIORITY_META, type StateCategory, type TaskItem } from '../types/atlas'
+import { PRIORITY_META, type StateCategory, type TaskItem, type TaskServerSortBy } from '../types/atlas'
 
 export type TaskSortField = 'updatedAt' | 'createdAt' | 'priority' | 'number' | 'state'
 export type TaskSortDir = 'desc' | 'asc'
+
+// 后端 Keyset 分页仅支持 updatedAt / createdAt / number，其余字段以 updatedAt 拉取并在客户端辅助排序
+export function mapSortFieldToServer(field: TaskSortField): TaskServerSortBy {
+  if (field === 'createdAt') return 'createdAt'
+  if (field === 'number') return 'number'
+  return 'updatedAt'
+}
 
 export interface TaskSortPreference {
   field: TaskSortField

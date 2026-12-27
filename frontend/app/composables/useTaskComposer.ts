@@ -18,6 +18,7 @@ export interface CreateTaskPayload {
   cycleId?: string
   emoji?: string
   descriptionMd?: string
+  labelIds?: string[]
   continuousAdd: boolean
 }
 
@@ -32,6 +33,7 @@ export function useTaskComposer() {
     priority: 'Medium',
     cycleId: COMPOSER_NONE_VALUE,
     emoji: COMPOSER_NONE_VALUE,
+    labelIds: [],
     continuousAdd: false
   }))
 
@@ -72,6 +74,7 @@ export function useTaskComposer() {
       priority: stored.priority ?? 'Medium',
       cycleId: stored.cycleId ?? COMPOSER_NONE_VALUE,
       emoji: stored.emoji ?? COMPOSER_NONE_VALUE,
+      labelIds: Array.isArray(stored.labelIds) ? stored.labelIds : [],
       continuousAdd: Boolean(stored.continuousAdd)
     }
     draftRestored.value = true
@@ -105,6 +108,7 @@ export function useTaskComposer() {
       priority: 'Medium',
       cycleId: defaults?.cycleId ?? COMPOSER_NONE_VALUE,
       emoji: COMPOSER_NONE_VALUE,
+      labelIds: [],
       continuousAdd: false
     }
   }
@@ -122,6 +126,7 @@ export function useTaskComposer() {
       priority: 'Medium',
       cycleId: defaults?.cycleId ?? COMPOSER_NONE_VALUE,
       emoji: COMPOSER_NONE_VALUE,
+      labelIds: [],
       continuousAdd: false
     }
   }

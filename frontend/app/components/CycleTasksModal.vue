@@ -43,7 +43,8 @@ async function loadCandidates() {
     candidates.value = await api.listTasks({
       projectId: selectedProjectId.value,
       includeSubtree: true,
-      q: keyword.value.trim() || undefined
+      q: keyword.value.trim() || undefined,
+      limit: 100
     })
   } catch (err) {
     toast.add({

@@ -1246,8 +1246,8 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.HasIndex("ActorPrincipalId")
                         .HasDatabaseName("ix_task_activities_actor_principal_id");
 
-                    b.HasIndex("TaskId", "CreatedAt")
-                        .HasDatabaseName("ix_task_activities_task_id_created_at");
+                    b.HasIndex("TaskId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_task_activities_task_id_created_at_id");
 
                     b.ToTable("task_activities", "issues");
                 });
@@ -1370,10 +1370,39 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_tasks_namespace_project_id_seq_num");
 
+                    b.HasIndex("UpdatedAt", "Id")
+                        .HasDatabaseName("ix_tasks_updated_at_id");
+
                     b.HasIndex("ProjectId", "StateId", "SortOrder")
                         .HasDatabaseName("ix_tasks_project_id_state_id_sort_order");
 
+                    b.HasIndex("ProjectId", "UpdatedAt", "Id")
+                        .HasDatabaseName("ix_tasks_project_id_updated_at_id");
+
                     b.ToTable("tasks", "issues");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.TaskItemLabel", b =>
+                {
+                    b.Property<Guid>("TaskItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_item_id");
+
+                    b.Property<Guid>("LabelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("label_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("TaskItemId", "LabelId")
+                        .HasName("pk_task_item_labels");
+
+                    b.HasIndex("LabelId", "TaskItemId")
+                        .HasDatabaseName("ix_task_item_labels_label_id_task_item_id");
+
+                    b.ToTable("task_item_labels", "issues");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.TaskKeyAlias", b =>
@@ -1398,6 +1427,72 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasDatabaseName("ix_task_key_aliases_task_id");
 
                     b.ToTable("task_key_aliases", "issues");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.TaskLabel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("color");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("GroupKey")
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("group_key");
+
+                    b.Property<string>("GroupName")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("group_name");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_labels");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_task_labels_project_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_task_labels_workspace_id");
+
+                    b.ToTable("task_labels", "issues");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.TaskLink", b =>
@@ -2145,6 +2240,27 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.Navigation("State");
                 });
 
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.TaskItemLabel", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.TaskLabel", "Label")
+                        .WithMany("TaskLinks")
+                        .HasForeignKey("LabelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_item_labels_task_labels_label_id");
+
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.TaskItem", "TaskItem")
+                        .WithMany("LabelLinks")
+                        .HasForeignKey("TaskItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_item_labels_tasks_task_item_id");
+
+                    b.Navigation("Label");
+
+                    b.Navigation("TaskItem");
+                });
+
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.TaskKeyAlias", b =>
                 {
                     b.HasOne("Noa.Atlas.Modules.Issues.Domain.TaskItem", "Task")
@@ -2155,6 +2271,26 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasConstraintName("fk_task_key_aliases_tasks_task_id");
 
                     b.Navigation("Task");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.TaskLabel", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_task_labels_projects_project_id");
+
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Workspace", "Workspace")
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_labels_workspaces_workspace_id");
+
+                    b.Navigation("Project");
+
+                    b.Navigation("Workspace");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.TaskLink", b =>
@@ -2297,7 +2433,14 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
 
                     b.Navigation("KeyAliases");
 
+                    b.Navigation("LabelLinks");
+
                     b.Navigation("ProjectLinks");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.TaskLabel", b =>
+                {
+                    b.Navigation("TaskLinks");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.Workflow", b =>

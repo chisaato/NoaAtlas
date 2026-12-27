@@ -18,10 +18,12 @@ import (
 
 func newGraphCmd(profileFlag *string) *cobra.Command {
 	var (
-		project      string
-		cycle        string
-		rootTask     string
-		outputFormat string
+		project       string
+		cycle         string
+		rootTask      string
+		includeClosed bool
+		maxNodes      int
+		outputFormat  string
 	)
 
 	cmd := &cobra.Command{
@@ -37,6 +39,10 @@ func newGraphCmd(profileFlag *string) *cobra.Command {
 			case "table", "json", "yaml", "dot":
 			default:
 				return fmt.Errorf("不支持的输出格式 %q，可选值: table|json|yaml|dot", outputFormat)
+			}
+
+			if maxNodes < 0 {
+				return fmt.Errorf("--max-nodes 不能为负数（当前: %d）", maxNodes)
 			}
 
 			eff, err := config.ResolveEffective(*profileFlag)
@@ -85,21 +91,66 @@ func newGraphCmd(profileFlag *string) *cobra.Command {
 			if rootScope != "" {
 				params.RootTask = &rootScope
 			}
+			if includeClosed || cmd.Flags().Changed("include-closed") {
+				v := includeClosed
+				params.IncludeClosed = &v
+			}
+			if maxNodes > 0 {
+				v := int32(maxNodes)
+				params.MaxNodes = &v
+			}
 
 			graph, err := client.GetStarMap(cmd.Context(), params)
 			if err != nil {
 				return err
 			}
 
-			return renderStarMap(cmd.OutOrStdout(), format, graph)
+			if err := renderStarMap(cmd.OutOrStdout(), format, graph); err != nil {
+				return err
+			}
+			writeStarMapGuardNotice(cmd.ErrOrStderr(), graph)
+			return nil
 		},
 	}
 
 	cmd.Flags().StringVarP(&project, "project", "p", "", "Filter by project key prefix or ID")
 	cmd.Flags().StringVar(&cycle, "cycle", "", "Filter by cycle name or ID")
 	cmd.Flags().StringVar(&rootTask, "root", "", "Expand constellation from root task key or ID")
+	cmd.Flags().BoolVar(&includeClosed, "include-closed", false, "Include closed tasks in the constellation graph")
+	cmd.Flags().IntVar(&maxNodes, "max-nodes", 0, "Maximum number of nodes to return (0 = server default)")
 	cmd.Flags().StringVarP(&outputFormat, "output", "o", "table", "Output format: table|json|yaml|dot")
 	return cmd
+}
+
+func writeStarMapGuardNotice(errOut io.Writer, graph *api.StarMapConstellationResponse) {
+	if graph == nil {
+		return
+	}
+	truncated := graph.Truncated != nil && *graph.Truncated
+	omittedClosed := int32(0)
+	if graph.OmittedClosedCount != nil && *graph.OmittedClosedCount > 0 {
+		omittedClosed = *graph.OmittedClosedCount
+	}
+	if !truncated && omittedClosed == 0 {
+		return
+	}
+
+	var parts []string
+	if truncated {
+		if graph.TotalNodeCount != nil && *graph.TotalNodeCount > 0 {
+			if graph.AppliedMaxNodes != nil && *graph.AppliedMaxNodes > 0 {
+				parts = append(parts, fmt.Sprintf("图已截断：当前展示 %d/%d 个节点（上限 %d，可调整 --max-nodes 或缩小 --project/--cycle/--root 范围）", len(graph.Nodes), *graph.TotalNodeCount, *graph.AppliedMaxNodes))
+			} else {
+				parts = append(parts, fmt.Sprintf("图已截断：当前展示 %d/%d 个节点（可调整 --max-nodes 或缩小 --project/--cycle/--root 范围）", len(graph.Nodes), *graph.TotalNodeCount))
+			}
+		} else {
+			parts = append(parts, fmt.Sprintf("图已截断：当前展示 %d 个节点（可调整 --max-nodes 或缩小 --project/--cycle/--root 范围）", len(graph.Nodes)))
+		}
+	}
+	if omittedClosed > 0 {
+		parts = append(parts, fmt.Sprintf("已省略 %d 个已关闭任务（如需显示请加 --include-closed）", omittedClosed))
+	}
+	_, _ = fmt.Fprintf(errOut, "Note: %s\n", strings.Join(parts, "；"))
 }
 
 func resolveProjectID(cmd *cobra.Command, client *api.AtlasClient, raw string) (openapi_types.UUID, error) {

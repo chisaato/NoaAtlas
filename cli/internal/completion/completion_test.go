@@ -166,10 +166,15 @@ func TestProviderTaskPrefixFilterCachingAndTimeoutDegradation(t *testing.T) {
 		if r.URL.Path == "/api/tasks" {
 			lastQuery.Store(r.URL.Query().Get("q"))
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode([]map[string]any{
-				taskListItem("NOA-10", "Alpha task"),
-				taskListItem("NOA-11", "Beta task"),
-				taskListItem("OPS-1", "Unrelated prefix"),
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"items": []map[string]any{
+					taskListItem("NOA-10", "Alpha task"),
+					taskListItem("NOA-11", "Beta task"),
+					taskListItem("OPS-1", "Unrelated prefix"),
+				},
+				"hasMore":    false,
+				"nextCursor": nil,
+				"totalCount": 3,
 			})
 			return
 		}

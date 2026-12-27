@@ -2,6 +2,7 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { WORKSPACE_ROLE_META, type WorkspaceRole } from '~/types/atlas'
 import {
+  SETTINGS_WORKSPACE_LABELS_PATH,
   SETTINGS_WORKSPACE_MEMBERS_PATH,
   SETTINGS_WORKSPACE_PATH,
   type ScopedNavGroup
@@ -70,6 +71,11 @@ const navGroups = computed<ScopedNavGroup[]>(() => [
         to: SETTINGS_WORKSPACE_MEMBERS_PATH,
         icon: 'i-lucide-users',
         badge: activeWorkspace.value?.memberCount
+      },
+      {
+        label: '标签管理',
+        to: SETTINGS_WORKSPACE_LABELS_PATH,
+        icon: 'i-lucide-tags'
       }
     ]
   }

@@ -7,6 +7,7 @@ export interface ComposerDraft {
   priority: TaskPriority
   cycleId: string
   emoji: string
+  labelIds?: string[]
   continuousAdd: boolean
 }
 
@@ -23,7 +24,8 @@ export function resetComposerDraftAfterCreate(draft: ComposerDraft): ComposerDra
       ...draft,
       title: '',
       descriptionMd: '',
-      emoji: COMPOSER_NONE_VALUE
+      emoji: COMPOSER_NONE_VALUE,
+      labelIds: []
     }
   }
   return {
@@ -31,6 +33,7 @@ export function resetComposerDraftAfterCreate(draft: ComposerDraft): ComposerDra
     title: '',
     descriptionMd: '',
     emoji: COMPOSER_NONE_VALUE,
+    labelIds: [],
     continuousAdd: false
   }
 }

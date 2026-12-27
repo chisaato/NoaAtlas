@@ -1,13 +1,19 @@
 <script setup lang="ts">
 import { getTaskRouteKey, type StarMapEdge, type StarMapGraph, type StarMapNode } from '~/types/atlas'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   graph: StarMapGraph
   loading?: boolean
-}>()
+  includeClosed?: boolean
+}>(), {
+  loading: false,
+  includeClosed: false
+})
 
 const emit = defineEmits<{
   selectNode: [nodeId: string]
+  'update:includeClosed': [value: boolean]
+  openFilter: []
 }>()
 
 interface PositionedNode extends StarMapNode {
@@ -220,7 +226,51 @@ const arrowMarkerColors = computed(() => {
 </script>
 
 <template>
-  <div class="relative h-[calc(100dvh-13rem)] min-h-96 rounded-lg border border-default bg-elevated/30 overflow-hidden select-none">
+  <div class="space-y-2">
+    <!-- 顶部控制条与克制截断提示条 -->
+    <div
+      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+      :class="graph.truncated ? 'border-warning/40 bg-warning/5 text-default' : 'border-default bg-elevated/40 text-muted'"
+    >
+      <div class="flex flex-wrap items-center gap-2 min-w-0">
+        <UIcon
+          :name="graph.truncated ? 'i-lucide-shield-alert' : 'i-lucide-sparkles'"
+          class="size-3.5 shrink-0"
+          :class="graph.truncated ? 'text-warning' : 'text-muted'"
+        />
+
+        <span v-if="graph.truncated" class="tabular-nums">
+          已聚焦前 {{ graph.nodes.length }} / {{ graph.totalNodeCount }} 个节点（上限 {{ graph.appliedMaxNodes }}）<template v-if="!includeClosed && graph.omittedClosedCount > 0"> · 已省略 {{ graph.omittedClosedCount }} 个已关闭任务</template>
+        </span>
+        <span v-else-if="!includeClosed && graph.omittedClosedCount > 0" class="tabular-nums">
+          已聚焦 {{ graph.nodes.length }} 个活跃节点 · 已省略 {{ graph.omittedClosedCount }} 个已关闭任务
+        </span>
+        <span v-else class="tabular-nums">
+          共展示 {{ graph.nodes.length }} 个{{ includeClosed ? '' : '活跃' }}节点
+        </span>
+
+        <UButton
+          v-if="graph.truncated"
+          size="xs"
+          color="neutral"
+          variant="soft"
+          icon="i-lucide-filter"
+          label="按筛选收窄范围"
+          @click="emit('openFilter')"
+        />
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <USwitch
+          :model-value="includeClosed"
+          size="xs"
+          label="显示已关闭"
+          @update:model-value="(val: boolean) => emit('update:includeClosed', val)"
+        />
+      </div>
+    </div>
+
+    <div class="relative h-[calc(100dvh-16rem)] min-h-96 rounded-lg border border-default bg-elevated/30 overflow-hidden select-none">
     <div class="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-2.5 rounded-md border border-default bg-default/90 backdrop-blur px-2.5 py-1.5 text-xs text-muted">
       <span class="inline-flex items-center gap-1.5">
         <span class="h-0.5 w-4 bg-amber-500" />
@@ -401,5 +451,6 @@ const arrowMarkerColors = computed(() => {
         </g>
       </g>
     </svg>
+    </div>
   </div>
 </template>

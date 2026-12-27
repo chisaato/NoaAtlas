@@ -14,7 +14,7 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
     [
         "project", "key", "number", "title", "text", "status", "category",
         "resolution", "priority", "assignee", "creator", "cycle", "parent",
-        "isImplicit", "created", "updated", "closed"
+        "label", "isImplicit", "created", "updated", "closed"
     ];
 
     public Task<Expression<Func<TaskItem, bool>>> CompileAsync(
@@ -358,6 +358,7 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
             "description" or "text" => t => t.DescriptionMd == null || t.DescriptionMd == "",
             "key" => t => t.ShortKey == null,
             "cycle" => t => !t.CycleLinks.Any(),
+            "label" or "labels" => t => !t.LabelLinks.Any(),
             "closed" => t => t.ClosedAt == null,
             _ => throw new JqlParseException(
                 $"字段 '{expr.Field}' 不支持 IS EMPTY；可用字段：{string.Join(", ", SupportedFields)}",
@@ -533,6 +534,14 @@ public sealed partial class JqlCompiler(IssuesDbContext db)
             {
                 var cycleIds = await ResolveCycleIdsAsync(expr.Value, expr, workspaceId, ct);
                 Expression<Func<TaskItem, bool>> pred = t => t.CycleLinks.Any(cl => cycleIds.Contains(cl.CycleId));
+                return Rebind(pred, param);
+            }
+
+            case "label":
+            case "labels":
+            {
+                var raw = ExpectString(expr.Value, expr).Trim().ToLowerInvariant();
+                Expression<Func<TaskItem, bool>> pred = t => t.LabelLinks.Any(ll => ll.Label!.Name.ToLower() == raw);
                 return Rebind(pred, param);
             }
 

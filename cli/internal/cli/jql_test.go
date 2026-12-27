@@ -67,7 +67,7 @@ func TestJqlSchemaOfflineJSONAndMarkdown(t *testing.T) {
 
 	expectedFields := []string{
 		"project", "key", "number", "title", "text", "status", "category",
-		"resolution", "priority", "assignee", "creator", "cycle", "parent",
+		"resolution", "priority", "assignee", "creator", "cycle", "parent", "label",
 		"isImplicit", "created", "updated", "closed",
 	}
 	fieldSet := make(map[string]bool, len(doc.Fields))
@@ -361,7 +361,12 @@ func newJqlQueryTestServer(t *testing.T) (*httptest.Server, *string) {
 			mu.Lock()
 			lastListQuery = r.URL.RawQuery
 			mu.Unlock()
-			_ = json.NewEncoder(w).Encode(tasks)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"items":      tasks,
+				"hasMore":    false,
+				"nextCursor": nil,
+				"totalCount": len(tasks),
+			})
 			return
 		}
 		http.NotFound(w, r)
@@ -403,10 +408,16 @@ func TestQueryAndGetTasksLimitAndFieldsProjection(t *testing.T) {
 		t.Errorf("unexpected filter params: %v", q)
 	}
 
-	var items []map[string]any
-	if err := json.Unmarshal([]byte(jsonOut), &items); err != nil {
+	var page struct {
+		Items      []map[string]any `json:"items"`
+		HasMore    bool             `json:"hasMore"`
+		NextCursor *string          `json:"nextCursor"`
+		TotalCount *int32           `json:"totalCount"`
+	}
+	if err := json.Unmarshal([]byte(jsonOut), &page); err != nil {
 		t.Fatalf("invalid json: %v\n%s", err, jsonOut)
 	}
+	items := page.Items
 	if len(items) != 2 {
 		t.Fatalf("expected --limit 2 to return 2 items, got %d", len(items))
 	}
@@ -451,10 +462,13 @@ func TestQueryAndGetTasksLimitAndFieldsProjection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("yaml projection failed: %v", err)
 	}
-	var yamlItems []map[string]any
-	if err := yaml.Unmarshal([]byte(yamlOut), &yamlItems); err != nil {
+	var yamlPage struct {
+		Items []map[string]any `yaml:"items"`
+	}
+	if err := yaml.Unmarshal([]byte(yamlOut), &yamlPage); err != nil {
 		t.Fatalf("invalid yaml output: %v\n%s", err, yamlOut)
 	}
+	yamlItems := yamlPage.Items
 	if len(yamlItems) != 1 || len(yamlItems[0]) != 2 || yamlItems[0]["key"] != "NOA-1" || yamlItems[0]["resolution"] != "None" {
 		t.Errorf("unexpected yaml projection: %v", yamlItems)
 	}

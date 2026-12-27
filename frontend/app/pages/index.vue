@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import type { ColumnAxis, SwimlaneAxis } from '~/components/TaskBoardView.vue'
+import type { BoardColumnPaginationState, ColumnAxis, SwimlaneAxis } from '~/components/TaskBoardView.vue'
 import {
   CATEGORY_META,
   PRIORITY_META,
+  createEmptyStarMapGraph,
   getTaskRouteKey,
+  normalizeStarMapGraph,
   normalizeTaskRouteParam,
   type ProjectVisibility,
   type SavedViewItem,
@@ -13,9 +15,11 @@ import {
   type TaskPriority,
   type WorkspaceItem
 } from '~/types/atlas'
+import type { ListTasksParams } from '~/composables/useAtlasApi'
 import type { ScopeKind } from '~/composables/useAtlasWorkspace'
 import {
   DEFAULT_TASK_SORT,
+  mapSortFieldToServer,
   sortTasks,
   type TaskSortField
 } from '~/utils/taskSorting'
@@ -31,7 +35,38 @@ import {
   writeScrollPosition
 } from '~/utils/pagePersistence'
 
-const STARMAP_SAFE_NODE_LIMIT = 80
+const LIST_PAGE_SIZE = 50
+const BOARD_ACTIVE_COLUMN_PAGE_SIZE = 50
+const BOARD_CLOSED_COLUMN_PAGE_SIZE = 30
+const STARMAP_SAFE_NODE_LIMIT = 150
+const BOARD_CATEGORIES: StateCategory[] = ['Open', 'Active', 'Closed']
+
+interface BoardColumnCursorState extends BoardColumnPaginationState {
+  nextCursor: string | null
+}
+
+function createEmptyBoardColumnState(): BoardColumnCursorState {
+  return {
+    nextCursor: null,
+    hasMore: false,
+    loadingMore: false,
+    totalCount: null,
+    error: null
+  }
+}
+
+function mergeUniqueTasks(existing: TaskItem[], incoming: TaskItem[]): TaskItem[] {
+  if (incoming.length === 0) return existing
+  const seen = new Set(existing.map(t => t.id))
+  const merged = existing.slice()
+  for (const item of incoming) {
+    if (!seen.has(item.id)) {
+      seen.add(item.id)
+      merged.push(item)
+    }
+  }
+  return merged
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -52,8 +87,19 @@ function openCreateTask() {
 
 // --- 任务与星图数据 ---
 const tasks = ref<TaskItem[]>([])
-const starMap = ref<StarMapGraph>({ nodes: [], edges: [] })
+const starMap = ref<StarMapGraph>(createEmptyStarMapGraph())
+const starMapIncludeClosed = ref(false)
 const loading = ref(false)
+const listNextCursor = ref<string | null>(null)
+const listHasMore = ref(false)
+const listTotalCount = ref<number | null>(null)
+const loadingMore = ref(false)
+const loadMoreError = ref<string | null>(null)
+const boardColumns = reactive<Record<StateCategory, BoardColumnCursorState>>({
+  Open: createEmptyBoardColumnState(),
+  Active: createEmptyBoardColumnState(),
+  Closed: createEmptyBoardColumnState()
+})
 const searchText = ref('')
 const mobileSidebarOpen = ref(false)
 const mobileSearchOpen = ref(false)
@@ -165,6 +211,7 @@ const scopedStarMap = computed<StarMapGraph>(() => {
   }
   const allowedIds = new Set(tasks.value.map(t => t.id))
   return {
+    ...starMap.value,
     nodes: starMap.value.nodes.filter(n => allowedIds.has(n.id)),
     edges: starMap.value.edges.filter(e => allowedIds.has(e.source) && allowedIds.has(e.target))
   }
@@ -174,40 +221,151 @@ const starMapExceedsLimit = computed(() =>
   scopedStarMap.value.nodes.length > STARMAP_SAFE_NODE_LIMIT && !forceRenderLargeGraph.value
 )
 
+const boardColumnPagination = computed<Partial<Record<StateCategory, BoardColumnPaginationState>>>(() => ({
+  Open: {
+    hasMore: boardColumns.Open.hasMore,
+    loadingMore: boardColumns.Open.loadingMore,
+    totalCount: boardColumns.Open.totalCount,
+    error: boardColumns.Open.error
+  },
+  Active: {
+    hasMore: boardColumns.Active.hasMore,
+    loadingMore: boardColumns.Active.loadingMore,
+    totalCount: boardColumns.Active.totalCount,
+    error: boardColumns.Active.error
+  },
+  Closed: {
+    hasMore: boardColumns.Closed.hasMore,
+    loadingMore: boardColumns.Closed.loadingMore,
+    totalCount: boardColumns.Closed.totalCount,
+    error: boardColumns.Closed.error
+  }
+}))
+
+const headerCountText = computed(() => {
+  if (ws.displayMode.value === 'starmap') {
+    const shown = scopedStarMap.value.nodes.length
+    const total = starMap.value.totalNodeCount
+    if (!hasActiveFilter.value && total > shown) {
+      return `${shown}/${total} 节点`
+    }
+    return `${shown} 节点`
+  }
+  if (ws.displayMode.value === 'board') {
+    const hasAnyTotal = BOARD_CATEGORIES.some(c => boardColumns[c].totalCount !== null)
+    if (hasAnyTotal) {
+      const total = BOARD_CATEGORIES.reduce((sum, c) => sum + (boardColumns[c].totalCount ?? 0), 0)
+      const hasMoreAny = BOARD_CATEGORIES.some(c => boardColumns[c].hasMore)
+      if (hasMoreAny || total > tasks.value.length) {
+        return `${tasks.value.length}/${total} 条`
+      }
+      return `${total} 条`
+    }
+    return `${tasks.value.length} 条`
+  }
+  if (listTotalCount.value !== null && (listHasMore.value || listTotalCount.value > tasks.value.length)) {
+    return `${tasks.value.length}/${listTotalCount.value} 条`
+  }
+  return `${listTotalCount.value ?? tasks.value.length} 条`
+})
+
 // --- 数据加载（范围 × 过滤正交查询，绝不发无范围星图全表请求） ---
 let requestSeq = 0
+
+function resetListPagination() {
+  listNextCursor.value = null
+  listHasMore.value = false
+  listTotalCount.value = null
+  loadingMore.value = false
+  loadMoreError.value = null
+}
+
+function resetBoardPagination() {
+  for (const cat of BOARD_CATEGORIES) {
+    Object.assign(boardColumns[cat], createEmptyBoardColumnState())
+  }
+}
+
+function buildBaseTaskQueryParams(): ListTasksParams {
+  const params: ListTasksParams = {
+    q: searchText.value.trim() || undefined,
+    sortBy: mapSortFieldToServer(ws.sortField.value),
+    sortDir: ws.sortDir.value
+  }
+
+  if (ws.scopeKind.value === 'project') {
+    params.projectId = ws.scopeId.value
+    params.includeSubtree = true
+  } else {
+    params.cycleId = ws.scopeId.value
+  }
+
+  if (ws.appliedJql.value.trim()) {
+    params.jql = ws.appliedJql.value.trim()
+  }
+  if (ws.readyOnly.value) {
+    params.readyOnly = true
+  }
+  return params
+}
+
+function resolveQuickFilterCategory(): StateCategory | undefined {
+  if (ws.appliedJql.value.trim()) return undefined
+  if (ws.quickFilter.value === 'active') return 'Active'
+  if (ws.quickFilter.value === 'open') return 'Open'
+  return undefined
+}
+
+function resolveBoardCategoriesToFetch(): StateCategory[] {
+  const quickCat = resolveQuickFilterCategory()
+  if (quickCat) return [quickCat]
+  return BOARD_CATEGORIES
+}
+
+function currentQueryCacheKey(): string {
+  return buildTaskQueryCacheKey({
+    scopeKind: ws.scopeKind.value,
+    scopeId: ws.scopeId.value ?? '',
+    quickFilter: ws.quickFilter.value,
+    readyOnly: ws.readyOnly.value,
+    appliedJql: ws.appliedJql.value,
+    searchText: searchText.value,
+    displayMode: ws.displayMode.value === 'board' ? 'board' : 'list',
+    sortField: ws.sortField.value,
+    sortDir: ws.sortDir.value
+  })
+}
 
 async function loadWorkspaceData(opts?: { force?: boolean }) {
   if (!ws.scopeId.value) {
     tasks.value = []
-    starMap.value = { nodes: [], edges: [] }
+    starMap.value = createEmptyStarMapGraph()
+    resetListPagination()
+    resetBoardPagination()
     return
   }
 
   const seq = ++requestSeq
-  const wantStarMap = ws.displayMode.value === 'starmap'
-  const queryKey = buildTaskQueryCacheKey({
-    scopeKind: ws.scopeKind.value,
-    scopeId: ws.scopeId.value,
-    quickFilter: ws.quickFilter.value,
-    readyOnly: ws.readyOnly.value,
-    appliedJql: ws.appliedJql.value,
-    searchText: searchText.value
-  })
-  const starMapKey = buildStarMapCacheKey(ws.scopeKind.value, ws.scopeId.value)
+  const mode = ws.displayMode.value
+  const wantStarMap = mode === 'starmap'
+  const wantBoard = mode === 'board'
+  const queryKey = currentQueryCacheKey()
+  const starMapKey = buildStarMapCacheKey(ws.scopeKind.value, ws.scopeId.value, starMapIncludeClosed.value)
 
   // 先水合内存热缓存或 IndexedDB，实现切页 0ms 秒开
   let hasCached = false
-  const syncTasks = cache.getCachedTaskListSync(queryKey)
-  if (syncTasks) {
-    tasks.value = syncTasks
-    hasCached = true
-  } else {
-    const storedTasks = await cache.readCachedTaskList(queryKey)
-    if (seq !== requestSeq) return
-    if (storedTasks) {
-      tasks.value = storedTasks
+  if (!wantStarMap || hasActiveFilter.value) {
+    const syncTasks = cache.getCachedTaskListSync(queryKey)
+    if (syncTasks) {
+      tasks.value = syncTasks
       hasCached = true
+    } else {
+      const storedTasks = await cache.readCachedTaskList(queryKey)
+      if (seq !== requestSeq) return
+      if (storedTasks) {
+        tasks.value = storedTasks
+        hasCached = true
+      }
     }
   }
 
@@ -215,66 +373,114 @@ async function loadWorkspaceData(opts?: { force?: boolean }) {
     const syncGraph = cache.getCachedStarMapSync(starMapKey)
     if (syncGraph) {
       starMap.value = syncGraph
+      hasCached = true
     } else {
       const storedGraph = await cache.readCachedStarMap(starMapKey)
       if (seq !== requestSeq) return
       if (storedGraph) {
         starMap.value = storedGraph
+        hasCached = true
       }
     }
   }
 
   loading.value = !hasCached
   jqlError.value = null
+  loadMoreError.value = null
 
-  const revalidateKey = `query:${queryKey}:${wantStarMap ? 'map' : 'list'}`
+  const revalidateKey = `query:${queryKey}:${wantStarMap ? `map:${starMapIncludeClosed.value}` : mode}`
   if (!opts?.force && hasCached && !cache.shouldRevalidate(revalidateKey)) {
+    loading.value = false
     return
   }
 
   try {
-    const params: Parameters<typeof api.listTasks>[0] = {
-      q: searchText.value.trim() || undefined
+    const baseParams = buildBaseTaskQueryParams()
+    const quickCat = resolveQuickFilterCategory()
+
+    if (wantStarMap) {
+      const [graphData, filteredPage] = await Promise.all([
+        api.getStarMap({
+          ...(ws.scopeKind.value === 'project'
+            ? { projectId: ws.scopeId.value }
+            : { cycleId: ws.scopeId.value }),
+          includeClosed: starMapIncludeClosed.value
+        }),
+        hasActiveFilter.value
+          ? api.listTasksPage({
+              ...baseParams,
+              category: quickCat,
+              limit: 100,
+              includeTotal: true
+            })
+          : Promise.resolve(null)
+      ])
+
+      if (seq !== requestSeq) return
+
+      const normalizedGraph = normalizeStarMapGraph(graphData)
+      starMap.value = normalizedGraph
+      void cache.writeCachedStarMap(starMapKey, normalizedGraph)
+      if (filteredPage) {
+        tasks.value = filteredPage.items
+        listNextCursor.value = filteredPage.nextCursor ?? null
+        listHasMore.value = filteredPage.hasMore
+        listTotalCount.value = filteredPage.totalCount ?? filteredPage.items.length
+        void cache.writeCachedTaskList(queryKey, filteredPage.items)
+      }
+      cache.markRevalidated(revalidateKey)
+      return
     }
 
-    if (ws.scopeKind.value === 'project') {
-      params.projectId = ws.scopeId.value
-      params.includeSubtree = true
-    } else {
-      params.cycleId = ws.scopeId.value
+    if (wantBoard) {
+      const categories = resolveBoardCategoriesToFetch()
+      const pages = await Promise.all(
+        categories.map(cat =>
+          api.listTasksPage({
+            ...baseParams,
+            category: cat,
+            limit: cat === 'Closed' ? BOARD_CLOSED_COLUMN_PAGE_SIZE : BOARD_ACTIVE_COLUMN_PAGE_SIZE,
+            includeTotal: true
+          }).then(page => ({ cat, page }))
+        )
+      )
+
+      if (seq !== requestSeq) return
+
+      resetListPagination()
+      resetBoardPagination()
+      let merged: TaskItem[] = []
+      for (const { cat, page } of pages) {
+        boardColumns[cat].nextCursor = page.nextCursor ?? null
+        boardColumns[cat].hasMore = page.hasMore
+        boardColumns[cat].totalCount = page.totalCount ?? page.items.length
+        boardColumns[cat].error = null
+        merged = mergeUniqueTasks(merged, page.items)
+      }
+      tasks.value = merged
+      cache.markRevalidated(revalidateKey)
+      void cache.writeCachedTaskList(queryKey, merged)
+      return
     }
 
-    if (ws.appliedJql.value.trim()) {
-      params.jql = ws.appliedJql.value.trim()
-    } else if (ws.quickFilter.value === 'active') {
-      params.category = 'Active'
-    } else if (ws.quickFilter.value === 'open') {
-      params.category = 'Open'
-    }
-    if (ws.readyOnly.value) {
-      params.readyOnly = true
-    }
-
-    const [taskList, graphData] = await Promise.all([
-      api.listTasks(params),
-      wantStarMap
-        ? api.getStarMap(
-            ws.scopeKind.value === 'project'
-              ? { projectId: ws.scopeId.value }
-              : { cycleId: ws.scopeId.value }
-          )
-        : Promise.resolve(starMap.value)
-    ])
+    // 列表模式：Keyset 游标分页首屏
+    const page = await api.listTasksPage({
+      ...baseParams,
+      category: quickCat,
+      limit: LIST_PAGE_SIZE,
+      includeTotal: true
+    })
 
     if (seq !== requestSeq) return
 
-    tasks.value = taskList
+    resetBoardPagination()
+    tasks.value = page.items
+    listNextCursor.value = page.nextCursor ?? null
+    listHasMore.value = page.hasMore
+    listTotalCount.value = page.totalCount ?? page.items.length
+    loadMoreError.value = null
     cache.markRevalidated(revalidateKey)
-    void cache.writeCachedTaskList(queryKey, taskList)
-    if (wantStarMap) {
-      starMap.value = graphData
-      void cache.writeCachedStarMap(starMapKey, graphData)
-    }
+    void cache.writeCachedTaskList(queryKey, page.items)
   } catch (err) {
     if (seq !== requestSeq) return
     // 网络暂态异常或离线时保留已水合的本地缓存，不弹打扰错误
@@ -290,6 +496,81 @@ async function loadWorkspaceData(opts?: { force?: boolean }) {
   } finally {
     if (seq === requestSeq) {
       loading.value = false
+    }
+  }
+}
+
+async function loadMoreListTasks() {
+  if (loadingMore.value || loading.value || !listHasMore.value || !listNextCursor.value) return
+  if (isOfflineNow()) {
+    loadMoreError.value = '离线状态下无法加载更多任务'
+    return
+  }
+
+  const seq = requestSeq
+  const queryKey = currentQueryCacheKey()
+  loadingMore.value = true
+  loadMoreError.value = null
+
+  try {
+    const page = await api.listTasksPage({
+      ...buildBaseTaskQueryParams(),
+      category: resolveQuickFilterCategory(),
+      limit: LIST_PAGE_SIZE,
+      cursor: listNextCursor.value,
+      includeTotal: false
+    })
+    if (seq !== requestSeq) return
+
+    const nextTasks = mergeUniqueTasks(tasks.value, page.items)
+    tasks.value = nextTasks
+    listNextCursor.value = page.nextCursor ?? null
+    listHasMore.value = page.hasMore
+    void cache.writeCachedTaskList(queryKey, nextTasks)
+  } catch (err) {
+    if (seq !== requestSeq) return
+    loadMoreError.value = err instanceof Error ? err.message : '加载更多失败，请重试'
+  } finally {
+    if (seq === requestSeq) {
+      loadingMore.value = false
+    }
+  }
+}
+
+async function loadMoreBoardColumn(category: StateCategory) {
+  const col = boardColumns[category]
+  if (col.loadingMore || loading.value || !col.hasMore || !col.nextCursor) return
+  if (isOfflineNow()) {
+    col.error = '需联网加载更多'
+    return
+  }
+
+  const seq = requestSeq
+  const queryKey = currentQueryCacheKey()
+  col.loadingMore = true
+  col.error = null
+
+  try {
+    const page = await api.listTasksPage({
+      ...buildBaseTaskQueryParams(),
+      category,
+      limit: category === 'Closed' ? BOARD_CLOSED_COLUMN_PAGE_SIZE : BOARD_ACTIVE_COLUMN_PAGE_SIZE,
+      cursor: col.nextCursor,
+      includeTotal: false
+    })
+    if (seq !== requestSeq) return
+
+    const nextTasks = mergeUniqueTasks(tasks.value, page.items)
+    tasks.value = nextTasks
+    col.nextCursor = page.nextCursor ?? null
+    col.hasMore = page.hasMore
+    void cache.writeCachedTaskList(queryKey, nextTasks)
+  } catch (err) {
+    if (seq !== requestSeq) return
+    col.error = err instanceof Error ? err.message : '加载失败，请重试'
+  } finally {
+    if (seq === requestSeq) {
+      col.loadingMore = false
     }
   }
 }
@@ -472,14 +753,21 @@ onMounted(() => {
   void refreshAll()
 })
 
-// 任意范围/过滤/展示切换时刷新数据，并重置大图放行标记
+// 任意范围/过滤/展示/排序切换时刷新数据，并重置大图放行标记
 watch(
-  [ws.scopeKind, ws.scopeId, ws.quickFilter, ws.readyOnly, ws.appliedJql, ws.displayMode],
+  [ws.scopeKind, ws.scopeId, ws.quickFilter, ws.readyOnly, ws.appliedJql, ws.displayMode, ws.sortField, ws.sortDir],
   () => {
     forceRenderLargeGraph.value = false
     void loadWorkspaceData()
   }
 )
+
+watch(starMapIncludeClosed, () => {
+  if (ws.displayMode.value === 'starmap') {
+    forceRenderLargeGraph.value = false
+    void loadWorkspaceData({ force: true })
+  }
+})
 
 watch(
   () => ws.appliedJql.value,
@@ -578,6 +866,7 @@ async function handleCreateTask(
     cycleId?: string
     emoji?: string
     descriptionMd?: string
+    labelIds?: string[]
     continuousAdd: boolean
   },
   done: (ok: boolean) => void
@@ -591,7 +880,8 @@ async function handleCreateTask(
       priority: payload.priority,
       cycleId: payload.cycleId,
       emoji: payload.emoji,
-      descriptionMd: payload.descriptionMd
+      descriptionMd: payload.descriptionMd,
+      labelIds: payload.labelIds
     }, targetProject)
     done(true)
     tasks.value = [localTask as unknown as TaskItem, ...tasks.value.filter(t => t.id !== localTask.id)]
@@ -623,7 +913,8 @@ async function handleCreateTask(
       priority: payload.priority,
       cycleId: payload.cycleId,
       emoji: payload.emoji,
-      descriptionMd: payload.descriptionMd
+      descriptionMd: payload.descriptionMd,
+      labelIds: payload.labelIds
     })
     done(true)
     const targetKey = getTaskRouteKey(created)
@@ -1188,7 +1479,7 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
               @click="openCreateViewModal"
             />
             <span class="font-mono text-xs text-muted tabular-nums">
-              {{ ws.displayMode.value === 'starmap' ? `${scopedStarMap.nodes.length} 节点` : `${tasks.length} 条` }}
+              {{ headerCountText }}
             </span>
           </div>
         </div>
@@ -1280,8 +1571,15 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
               :loading="loading"
               :show-project-badge="ws.scopeKind.value === 'cycle'"
               :compact="ws.compactDensity.value"
+              :has-more="listHasMore"
+              :loading-more="loadingMore"
+              :total-count="listTotalCount"
+              :loaded-count="tasks.length"
+              :load-more-error="loadMoreError"
+              :show-pagination-footer="tasks.length > 0"
               @select="openTaskPage"
               @toggle-complete="handleToggleComplete"
+              @load-more="loadMoreListTasks"
             />
           </div>
 
@@ -1334,7 +1632,7 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
                 </div>
 
                 <div class="space-y-4">
-                  <div v-for="group in groupedList" :key="group.key" class="space-y-1.5">
+                  <div v-for="(group, groupIdx) in groupedList" :key="group.key" class="space-y-1.5">
                     <div v-if="group.label" class="flex items-center gap-2 px-1 text-xs font-medium text-muted">
                       <span>{{ group.label }}</span>
                       <span class="font-mono text-xs">{{ group.tasks.length }}</span>
@@ -1344,8 +1642,15 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
                       :loading="loading"
                       :show-project-badge="ws.scopeKind.value === 'cycle'"
                       :compact="ws.compactDensity.value"
+                      :has-more="groupIdx === groupedList.length - 1 ? listHasMore : false"
+                      :loading-more="groupIdx === groupedList.length - 1 ? loadingMore : false"
+                      :total-count="groupIdx === groupedList.length - 1 ? listTotalCount : null"
+                      :loaded-count="tasks.length"
+                      :load-more-error="groupIdx === groupedList.length - 1 ? loadMoreError : null"
+                      :show-pagination-footer="groupIdx === groupedList.length - 1 && tasks.length > 0"
                       @select="openTaskPage"
                       @toggle-complete="handleToggleComplete"
+                      @load-more="loadMoreListTasks"
                     />
                   </div>
                 </div>
@@ -1409,9 +1714,11 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
                 :active-project="ws.activeProject.value"
                 :column-axis="effectiveColumnAxis"
                 :swimlane-axis="ws.groupBy.value"
+                :column-pagination="boardColumnPagination"
                 @select="openTaskPage"
                 @move-task="handleMoveTask"
                 @toggle-complete="handleToggleComplete"
+                @load-more-column="loadMoreBoardColumn"
               />
             </div>
 
@@ -1449,9 +1756,11 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
 
               <StarMapCanvas
                 v-else
+                v-model:include-closed="starMapIncludeClosed"
                 :graph="scopedStarMap"
                 :loading="loading"
                 @select-node="openTaskPage"
+                @open-filter="showJqlEditor = true"
               />
             </template>
           </div>
@@ -1459,8 +1768,9 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
       </template>
     </UDashboardPanel>
 
-    <!-- 居中弹窗：新建任务 / 新建 View / 新建 Cycle / 管理 Cycle 任务 / 项目设置 -->
-    <CreateTaskModal
+    <!-- 居中弹窗：新建任务（按需懒加载，避免工作台列表首屏加载编辑器包体） / 新建 View / 新建 Cycle / 管理 Cycle 任务 / 项目设置 -->
+    <LazyCreateTaskModal
+      v-if="createTaskOpen"
       v-model:open="createTaskOpen"
       :projects="ws.meta.value.projects"
       :cycles="ws.meta.value.cycles"

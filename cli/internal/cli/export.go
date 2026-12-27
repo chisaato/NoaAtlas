@@ -145,7 +145,7 @@ func exportSingleTask(cmd *cobra.Command, client *api.AtlasClient, task *api.Tas
 
 func exportProject(cmd *cobra.Command, client *api.AtlasClient, proj *api.ProjectResponse, toDir string) error {
 	id := proj.Id
-	tasks, err := client.ListTasks(cmd.Context(), &api.ListTasksParams{ProjectId: &id})
+	tasks, err := client.ListAllTasks(cmd.Context(), &api.ListTasksParams{ProjectId: &id})
 	if err != nil {
 		return err
 	}
@@ -157,7 +157,7 @@ func exportView(cmd *cobra.Command, client *api.AtlasClient, sv *api.SavedViewRe
 	if jql := strings.TrimSpace(sv.Jql); jql != "" {
 		params.Jql = &jql
 	}
-	tasks, err := client.ListTasks(cmd.Context(), params)
+	tasks, err := client.ListAllTasks(cmd.Context(), params)
 	if err != nil {
 		return err
 	}

@@ -120,9 +120,12 @@ export function useOfflineSync() {
       isReady: true,
       cycleIds: payload.cycleId ? [payload.cycleId] : [],
       mountedProjectIds: [],
+      labels: [],
       children: [],
       links: [],
       activities: [],
+      activitiesHasMore: false,
+      activitiesNextCursor: null,
       createdAt: now,
       updatedAt: now,
       closedAt: null
@@ -352,7 +355,8 @@ export function useOfflineSync() {
             priority: p.priority,
             parentTaskId: p.parentTaskId ? resolvePendingTaskId(p.parentTaskId) : undefined,
             assigneePrincipalId: p.assigneePrincipalId,
-            cycleId: p.cycleId
+            cycleId: p.cycleId,
+            labelIds: p.labelIds
           },
           { idempotencyKey: current.idempotencyKey }
         )
@@ -381,7 +385,10 @@ export function useOfflineSync() {
           moveToProjectId: p.moveToProjectId,
           newShortKey: p.newShortKey,
           summaryComment: p.summaryComment,
-          expectedUpdatedAt: p.expectedUpdatedAt
+          expectedUpdatedAt: p.expectedUpdatedAt,
+          labelIds: p.labelIds,
+          addLabelIds: p.addLabelIds,
+          removeLabelIds: p.removeLabelIds
         })
         await cache.writeCachedTaskDetail(updated)
         await cache.replaceTaskInCachedLists(toTaskEntity(updated))

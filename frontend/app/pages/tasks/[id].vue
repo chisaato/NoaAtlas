@@ -6,6 +6,7 @@ import {
   type SavedViewItem,
   type TaskDetail,
   type TaskItem,
+  type TaskLabelItem,
   type TaskLinkDirection,
   type TaskPriority,
   type WorkspaceItem
@@ -28,8 +29,11 @@ const taskIdParam = computed(() => String(route.params.id ?? ''))
 
 const task = ref<TaskDetail | null>(null)
 const linkCandidates = ref<TaskItem[]>([])
+const projectLabels = ref<TaskLabelItem[]>([])
 const loading = ref(true)
 const detailPending = ref(false)
+const loadingMoreActivities = ref(false)
+const loadMoreActivitiesError = ref<string | null>(null)
 const serverResetSeq = ref(0)
 const loadError = ref<string | null>(null)
 let latestLoadSeq = 0
@@ -84,13 +88,25 @@ async function loadLinkCandidates(projectId: string, seq: number) {
     // 候选连线列表仅拉取当前任务所属项目子树，避免阻塞详情首屏与全表扫描
     const list = await api.listTasks({
       projectId,
-      includeSubtree: true
+      includeSubtree: true,
+      limit: 100
     })
     if (seq === latestLoadSeq) {
       linkCandidates.value = list
     }
   } catch {
     // 候选列表失败不影响正文阅读与编辑
+  }
+}
+
+async function loadProjectLabels(projectId: string, seq: number) {
+  try {
+    const list = await api.listLabels(projectId)
+    if (seq === latestLoadSeq) {
+      projectLabels.value = list
+    }
+  } catch {
+    // 标签列表失败不影响详情主内容阅读
   }
 }
 
@@ -130,6 +146,8 @@ async function loadTask(opts?: { force?: boolean }) {
 
   loading.value = !hasFullCache && !hasPreview
   detailPending.value = !hasFullCache && hasPreview
+  loadingMoreActivities.value = false
+  loadMoreActivitiesError.value = null
   loadError.value = null
 
   const revalidateKey = `detail:${task.value?.id ?? paramKey.toUpperCase()}`
@@ -141,6 +159,7 @@ async function loadTask(opts?: { force?: boolean }) {
   if (!opts?.force && hasFullCache && !cache.shouldRevalidate(revalidateKey)) {
     if (task.value?.projectId) {
       void loadLinkCandidates(task.value.projectId, seq)
+      void loadProjectLabels(task.value.projectId, seq)
     }
     return
   }
@@ -164,6 +183,7 @@ async function loadTask(opts?: { force?: boolean }) {
     void cache.replaceTaskInCachedLists(toTaskEntity(detail))
     await syncCanonicalRoute(detail)
     void loadLinkCandidates(detail.projectId, seq)
+    void loadProjectLabels(detail.projectId, seq)
   } catch (err) {
     if (seq !== latestLoadSeq) return
     if (isUnauthorizedError(err)) {
@@ -352,6 +372,44 @@ async function handleDelete(idOrKey: string) {
   }
 }
 
+async function handleLoadMoreActivities() {
+  const current = task.value
+  if (!current || loadingMoreActivities.value || !current.activitiesHasMore || !current.activitiesNextCursor) {
+    return
+  }
+  if (isOfflineNow() || isLocalTaskId(current.id)) {
+    sync.notifyOnlineRequired('加载更早动态')
+    return
+  }
+
+  const targetTaskId = current.id
+  const cursor = current.activitiesNextCursor
+  loadingMoreActivities.value = true
+  loadMoreActivitiesError.value = null
+
+  try {
+    const page = await api.listTaskActivities(targetTaskId, { cursor, limit: 30 })
+    if (!task.value || task.value.id !== targetTaskId) return
+    const existingIds = new Set(task.value.activities.map(a => a.id))
+    const appended = page.items.filter(a => !existingIds.has(a.id))
+    const updated: TaskDetail = {
+      ...task.value,
+      activities: [...task.value.activities, ...appended],
+      activitiesHasMore: page.hasMore,
+      activitiesNextCursor: page.nextCursor ?? null
+    }
+    task.value = updated
+    void cache.writeCachedTaskDetail(updated)
+  } catch (err) {
+    if (task.value?.id !== targetTaskId) return
+    loadMoreActivitiesError.value = err instanceof Error ? err.message : '加载更早动态失败，请重试'
+  } finally {
+    if (!task.value || task.value.id === targetTaskId) {
+      loadingMoreActivities.value = false
+    }
+  }
+}
+
 async function handleComment(idOrKey: string, contentMd: string, done?: (ok: boolean) => void) {
   const queueComment = async () => {
     const optimisticActivity = await sync.enqueueAddComment(idOrKey, contentMd, task.value?.displayKey ?? idOrKey)
@@ -483,6 +541,7 @@ async function handleCreateTask(
     cycleId?: string
     emoji?: string
     descriptionMd?: string
+    labelIds?: string[]
     continuousAdd: boolean
   },
   done: (ok: boolean) => void
@@ -497,7 +556,8 @@ async function handleCreateTask(
         priority: payload.priority,
         cycleId: payload.cycleId,
         emoji: payload.emoji,
-        descriptionMd: payload.descriptionMd
+        descriptionMd: payload.descriptionMd,
+        labelIds: payload.labelIds
       },
       project
     )
@@ -530,7 +590,8 @@ async function handleCreateTask(
       priority: payload.priority,
       cycleId: payload.cycleId,
       emoji: payload.emoji,
-      descriptionMd: payload.descriptionMd
+      descriptionMd: payload.descriptionMd,
+      labelIds: payload.labelIds
     })
     done(true)
     const targetKey = getTaskRouteKey(created)
@@ -712,9 +773,12 @@ async function handleWorkspaceCreated(created: WorkspaceItem) {
         :cycles="ws.meta.value.cycles"
         :link-candidates="linkCandidates"
         :link-types="ws.meta.value.linkTypes"
+        :available-labels="projectLabels"
         :save-state="saveState"
         :detail-pending="detailPending"
         :server-reset-seq="serverResetSeq"
+        :loading-more-activities="loadingMoreActivities"
+        :load-more-activities-error="loadMoreActivitiesError"
         @back="goBackToWorkspace"
         @patch="handlePatch"
         @delete="handleDelete"
@@ -724,6 +788,7 @@ async function handleWorkspaceCreated(created: WorkspaceItem) {
         @remove-link="handleRemoveLink"
         @toggle-cycle="handleToggleCycle"
         @navigate-task="handleNavigateTask"
+        @load-more-activities="handleLoadMoreActivities"
       />
     </UDashboardPanel>
 

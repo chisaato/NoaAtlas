@@ -28,7 +28,9 @@ describe('Slot Markdown editor, dark layering, unified micro-radius & reusable c
     expect(src).toContain('rounded-lg')
     expect(src).toContain('rounded-t-lg')
     expect(src).toContain('focus-within:border-primary/60')
-    expect(src).toContain('watch(compactPreview')
+    expect(src).toContain('<UEditor')
+    expect(src).toContain('<UEditorToolbar')
+    expect(src).toContain('watch(sourceMode')
     expect(src).not.toContain('ring-1 ring-primary')
     expect(src).not.toContain('rounded-2xl')
     // uploadAndInsert 必须保留离线与本地任务提示，不被 uploadDisabled 抢先短路

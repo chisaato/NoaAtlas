@@ -402,6 +402,17 @@ type CreateCycleRequest struct {
 	StartsAt *time.Time `json:"startsAt"`
 }
 
+// CreateLabelRequest defines model for CreateLabelRequest.
+type CreateLabelRequest struct {
+	Color       *string             `json:"color"`
+	Description *string             `json:"description"`
+	GroupKey    *string             `json:"groupKey"`
+	GroupName   *string             `json:"groupName"`
+	Name        string              `json:"name"`
+	ProjectId   *openapi_types.UUID `json:"projectId"`
+	SortOrder   *int32              `json:"sortOrder,omitempty"`
+}
+
 // CreateLinkRequest defines model for CreateLinkRequest.
 type CreateLinkRequest struct {
 	Direction     *CreateLinkRequest_Direction `json:"direction,omitempty"`
@@ -444,6 +455,7 @@ type CreateTaskRequest struct {
 	DescriptionMd       *string                           `json:"descriptionMd"`
 	Emoji               *string                           `json:"emoji"`
 	InitialCategory     CreateTaskRequest_InitialCategory `json:"initialCategory"`
+	LabelIds            *[]openapi_types.UUID             `json:"labelIds"`
 	ParentTaskId        *openapi_types.UUID               `json:"parentTaskId"`
 	Priority            *TaskPriority                     `json:"priority,omitempty"`
 	ProjectId           *openapi_types.UUID               `json:"projectId"`
@@ -673,8 +685,12 @@ type ServerMetaResponse struct {
 
 // StarMapConstellationResponse defines model for StarMapConstellationResponse.
 type StarMapConstellationResponse struct {
-	Edges []StarMapEdgeResponse `json:"edges"`
-	Nodes []StarMapNodeResponse `json:"nodes"`
+	AppliedMaxNodes    *int32                `json:"appliedMaxNodes,omitempty"`
+	Edges              []StarMapEdgeResponse `json:"edges"`
+	Nodes              []StarMapNodeResponse `json:"nodes"`
+	OmittedClosedCount *int32                `json:"omittedClosedCount,omitempty"`
+	TotalNodeCount     *int32                `json:"totalNodeCount,omitempty"`
+	Truncated          *bool                 `json:"truncated,omitempty"`
 }
 
 // StarMapEdgeResponse defines model for StarMapEdgeResponse.
@@ -798,6 +814,8 @@ type TaskContentConflictResponse struct {
 // TaskDetailResponse defines model for TaskDetailResponse.
 type TaskDetailResponse struct {
 	Activities             []TaskActivityResponse           `json:"activities"`
+	ActivitiesHasMore      *bool                            `json:"activitiesHasMore,omitempty"`
+	ActivitiesNextCursor   *string                          `json:"activitiesNextCursor"`
 	Aliases                []string                         `json:"aliases"`
 	AssigneeKind           TaskDetailResponse_AssigneeKind  `json:"assigneeKind"`
 	AssigneeName           *string                          `json:"assigneeName"`
@@ -815,6 +833,7 @@ type TaskDetailResponse struct {
 	Id                     openapi_types.UUID               `json:"id"`
 	IsImplicitProject      bool                             `json:"isImplicitProject"`
 	IsReady                bool                             `json:"isReady"`
+	Labels                 *[]TaskLabelBadgeDto             `json:"labels"`
 	Links                  []TaskLinkDetailResponse         `json:"links"`
 	MountedProjectIds      []openapi_types.UUID             `json:"mountedProjectIds"`
 	NamespaceProjectId     openapi_types.UUID               `json:"namespaceProjectId"`
@@ -853,6 +872,32 @@ type TaskDetailResponseStateCategory0 = any
 // TaskDetailResponse_StateCategory defines model for TaskDetailResponse.StateCategory.
 type TaskDetailResponse_StateCategory struct {
 	union json.RawMessage
+}
+
+// TaskLabelBadgeDto defines model for TaskLabelBadgeDto.
+type TaskLabelBadgeDto struct {
+	Color     string             `json:"color"`
+	GroupKey  *string            `json:"groupKey"`
+	GroupName *string            `json:"groupName"`
+	Id        openapi_types.UUID `json:"id"`
+	Name      string             `json:"name"`
+	Scope     string             `json:"scope"`
+}
+
+// TaskLabelResponse defines model for TaskLabelResponse.
+type TaskLabelResponse struct {
+	Color       string              `json:"color"`
+	CreatedAt   time.Time           `json:"createdAt"`
+	Description *string             `json:"description"`
+	GroupKey    *string             `json:"groupKey"`
+	GroupName   *string             `json:"groupName"`
+	Id          openapi_types.UUID  `json:"id"`
+	Name        string              `json:"name"`
+	ProjectId   *openapi_types.UUID `json:"projectId"`
+	Scope       string              `json:"scope"`
+	SortOrder   int32               `json:"sortOrder"`
+	UpdatedAt   time.Time           `json:"updatedAt"`
+	WorkspaceId openapi_types.UUID  `json:"workspaceId"`
 }
 
 // TaskLinkDetailResponse defines model for TaskLinkDetailResponse.
@@ -936,6 +981,7 @@ type TaskListItemResponse struct {
 	Id                     openapi_types.UUID                `json:"id"`
 	IsImplicitProject      bool                              `json:"isImplicitProject"`
 	IsReady                bool                              `json:"isReady"`
+	Labels                 *[]TaskLabelBadgeDto              `json:"labels"`
 	MountedProjectIds      []openapi_types.UUID              `json:"mountedProjectIds"`
 	NamespaceProjectId     openapi_types.UUID                `json:"namespaceProjectId"`
 	Number                 int64                             `json:"number"`
@@ -966,11 +1012,31 @@ type TaskListItemResponse_AssigneeKind struct {
 	union json.RawMessage
 }
 
+// TaskListPageResponse defines model for TaskListPageResponse.
+type TaskListPageResponse struct {
+	HasMore    bool                   `json:"hasMore"`
+	Items      []TaskListItemResponse `json:"items"`
+	NextCursor *string                `json:"nextCursor"`
+	TotalCount *int32                 `json:"totalCount,omitempty"`
+}
+
 // TaskPriority defines model for TaskPriority.
 type TaskPriority string
 
 // TaskResolution defines model for TaskResolution.
 type TaskResolution string
+
+// UpdateLabelRequest defines model for UpdateLabelRequest.
+type UpdateLabelRequest struct {
+	ClearDescription *bool   `json:"clearDescription,omitempty"`
+	ClearGroup       *bool   `json:"clearGroup,omitempty"`
+	Color            *string `json:"color"`
+	Description      *string `json:"description"`
+	GroupKey         *string `json:"groupKey"`
+	GroupName        *string `json:"groupName"`
+	Name             *string `json:"name"`
+	SortOrder        *int32  `json:"sortOrder,omitempty"`
+}
 
 // UpdateProjectRequest defines model for UpdateProjectRequest.
 type UpdateProjectRequest struct {
@@ -994,6 +1060,7 @@ type UpdateProjectRequest_Visibility struct {
 
 // UpdateTaskRequest defines model for UpdateTaskRequest.
 type UpdateTaskRequest struct {
+	AddLabelIds         *[]openapi_types.UUID            `json:"addLabelIds"`
 	AssigneePrincipalId *openapi_types.UUID              `json:"assigneePrincipalId"`
 	ClearAssignee       *bool                            `json:"clearAssignee,omitempty"`
 	ClearParent         *bool                            `json:"clearParent,omitempty"`
@@ -1001,10 +1068,12 @@ type UpdateTaskRequest struct {
 	Emoji               *string                          `json:"emoji"`
 	ExpectedUpdatedAt   *time.Time                       `json:"expectedUpdatedAt"`
 	IsAgentSummary      *bool                            `json:"isAgentSummary,omitempty"`
+	LabelIds            *[]openapi_types.UUID            `json:"labelIds"`
 	MoveToProjectId     *openapi_types.UUID              `json:"moveToProjectId"`
 	NewShortKey         *string                          `json:"newShortKey"`
 	ParentTaskId        *openapi_types.UUID              `json:"parentTaskId"`
 	Priority            UpdateTaskRequest_Priority       `json:"priority"`
+	RemoveLabelIds      *[]openapi_types.UUID            `json:"removeLabelIds"`
 	Resolution          UpdateTaskRequest_Resolution     `json:"resolution"`
 	SortOrder           float64                          `json:"sortOrder"`
 	StateId             *openapi_types.UUID              `json:"stateId"`
@@ -1167,6 +1236,11 @@ type LogoutSessionApplicationWildcardPlusJSONBody0 = any
 // LogoutSessionJSONBody0 defines model for LogoutSessionJSONBody.0.
 type LogoutSessionJSONBody0 = any
 
+// ListLabelsParams defines parameters for ListLabels.
+type ListLabelsParams struct {
+	ProjectId *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
+}
+
 // ListLinkTypesParams defines parameters for ListLinkTypes.
 type ListLinkTypesParams struct {
 	IncludeDisabled *bool `form:"includeDisabled,omitempty" json:"includeDisabled,omitempty"`
@@ -1174,9 +1248,12 @@ type ListLinkTypesParams struct {
 
 // GetStarMapConstellationParams defines parameters for GetStarMapConstellation.
 type GetStarMapConstellationParams struct {
-	ProjectId *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
-	CycleId   *openapi_types.UUID `form:"cycleId,omitempty" json:"cycleId,omitempty"`
-	RootTask  *string             `form:"rootTask,omitempty" json:"rootTask,omitempty"`
+	ProjectId     *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
+	CycleId       *openapi_types.UUID `form:"cycleId,omitempty" json:"cycleId,omitempty"`
+	RootTask      *string             `form:"rootTask,omitempty" json:"rootTask,omitempty"`
+	IncludeClosed *bool               `form:"includeClosed,omitempty" json:"includeClosed,omitempty"`
+	MaxNodes      *int32              `form:"maxNodes,omitempty" json:"maxNodes,omitempty"`
+	MaxDepth      *int32              `form:"maxDepth,omitempty" json:"maxDepth,omitempty"`
 }
 
 // ListTasksParams defines parameters for ListTasks.
@@ -1190,6 +1267,11 @@ type ListTasksParams struct {
 	ReadyOnly       *bool               `form:"readyOnly,omitempty" json:"readyOnly,omitempty"`
 	IncludeImplicit *bool               `form:"includeImplicit,omitempty" json:"includeImplicit,omitempty"`
 	Q               *string             `form:"q,omitempty" json:"q,omitempty"`
+	Limit           *int32              `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor          *string             `form:"cursor,omitempty" json:"cursor,omitempty"`
+	SortBy          *string             `form:"sortBy,omitempty" json:"sortBy,omitempty"`
+	SortDir         *string             `form:"sortDir,omitempty" json:"sortDir,omitempty"`
+	IncludeTotal    *bool               `form:"includeTotal,omitempty" json:"includeTotal,omitempty"`
 }
 
 // CreateTaskParams defines parameters for CreateTask.
@@ -1294,6 +1376,18 @@ type ValidateJqlApplicationWildcardPlusJSONRequestBody = ValidateJqlRequest
 
 // ValidateJqlJSONRequestBody defines body for ValidateJql for application/json ContentType.
 type ValidateJqlJSONRequestBody = ValidateJqlRequest
+
+// CreateLabelApplicationWildcardPlusJSONRequestBody defines body for CreateLabel for application/*+json ContentType.
+type CreateLabelApplicationWildcardPlusJSONRequestBody = CreateLabelRequest
+
+// CreateLabelJSONRequestBody defines body for CreateLabel for application/json ContentType.
+type CreateLabelJSONRequestBody = CreateLabelRequest
+
+// UpdateLabelApplicationWildcardPlusJSONRequestBody defines body for UpdateLabel for application/*+json ContentType.
+type UpdateLabelApplicationWildcardPlusJSONRequestBody = UpdateLabelRequest
+
+// UpdateLabelJSONRequestBody defines body for UpdateLabel for application/json ContentType.
+type UpdateLabelJSONRequestBody = UpdateLabelRequest
 
 // CreateAgentApplicationWildcardPlusJSONRequestBody defines body for CreateAgent for application/*+json ContentType.
 type CreateAgentApplicationWildcardPlusJSONRequestBody = CreateAgentRequest
@@ -2795,6 +2889,36 @@ type ClientInterface interface {
 	// Takes a body of the `application/json` content type.
 	ValidateJql(ctx context.Context, body ValidateJqlJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListLabels performs a GET /api/labels (the `ListLabels` operationId) request.
+	ListLabels(ctx context.Context, params *ListLabelsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateLabelWithBody performs a POST /api/labels (the `CreateLabel` operationId) request,
+	// with any type of body and a specified content type.
+	CreateLabelWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateLabelWithApplicationWildcardPlusJSONBody performs a POST /api/labels (the `CreateLabel` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	CreateLabelWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateLabelApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateLabel performs a POST /api/labels (the `CreateLabel` operationId) request.
+	// Takes a body of the `application/json` content type.
+	CreateLabel(ctx context.Context, body CreateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteLabel performs a DELETE /api/labels/{id} (the `DeleteLabel` operationId) request.
+	DeleteLabel(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateLabelWithBody performs a PATCH /api/labels/{id} (the `UpdateLabel` operationId) request,
+	// with any type of body and a specified content type.
+	UpdateLabelWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateLabelWithApplicationWildcardPlusJSONBody performs a PATCH /api/labels/{id} (the `UpdateLabel` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	UpdateLabelWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, body UpdateLabelApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateLabel performs a PATCH /api/labels/{id} (the `UpdateLabel` operationId) request.
+	// Takes a body of the `application/json` content type.
+	UpdateLabel(ctx context.Context, id openapi_types.UUID, body UpdateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListLinkTypes performs a GET /api/link-types (the `ListLinkTypes` operationId) request.
 	ListLinkTypes(ctx context.Context, params *ListLinkTypesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -3413,6 +3537,116 @@ func (c *Client) ValidateJqlWithApplicationWildcardPlusJSONBody(ctx context.Cont
 // Takes a body of the `application/json` content type.
 func (c *Client) ValidateJql(ctx context.Context, body ValidateJqlJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewValidateJqlRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListLabels performs a GET /api/labels (the `ListLabels` operationId) request.
+func (c *Client) ListLabels(ctx context.Context, params *ListLabelsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListLabelsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateLabelWithBody performs a POST /api/labels (the `CreateLabel` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) CreateLabelWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateLabelRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateLabelWithApplicationWildcardPlusJSONBody performs a POST /api/labels (the `CreateLabel` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) CreateLabelWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateLabelApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateLabelRequestWithApplicationWildcardPlusJSONBody(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateLabel performs a POST /api/labels (the `CreateLabel` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) CreateLabel(ctx context.Context, body CreateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateLabelRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteLabel performs a DELETE /api/labels/{id} (the `DeleteLabel` operationId) request.
+func (c *Client) DeleteLabel(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteLabelRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateLabelWithBody performs a PATCH /api/labels/{id} (the `UpdateLabel` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) UpdateLabelWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateLabelRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateLabelWithApplicationWildcardPlusJSONBody performs a PATCH /api/labels/{id} (the `UpdateLabel` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) UpdateLabelWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, body UpdateLabelApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateLabelRequestWithApplicationWildcardPlusJSONBody(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateLabel performs a PATCH /api/labels/{id} (the `UpdateLabel` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) UpdateLabel(ctx context.Context, id openapi_types.UUID, body UpdateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateLabelRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -4884,6 +5118,203 @@ func NewValidateJqlRequestWithBody(server string, contentType string, body io.Re
 	return req, nil
 }
 
+// NewListLabelsRequest constructs an http.Request for the ListLabels method
+func NewListLabelsRequest(server string, params *ListLabelsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/labels"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.ProjectId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "projectId", *params.ProjectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateLabelRequestWithApplicationWildcardPlusJSONBody calls the generic CreateLabel builder with application/*+json body
+func NewCreateLabelRequestWithApplicationWildcardPlusJSONBody(server string, body CreateLabelApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateLabelRequestWithBody(server, "application/*+json", bodyReader)
+}
+
+// NewCreateLabelRequest calls the generic CreateLabel builder with application/json body
+func NewCreateLabelRequest(server string, body CreateLabelJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateLabelRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateLabelRequestWithBody constructs an http.Request for the CreateLabel method, with any body, and a specified content type
+func NewCreateLabelRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/labels"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteLabelRequest constructs an http.Request for the DeleteLabel method
+func NewDeleteLabelRequest(server string, id openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/labels/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateLabelRequestWithApplicationWildcardPlusJSONBody calls the generic UpdateLabel builder with application/*+json body
+func NewUpdateLabelRequestWithApplicationWildcardPlusJSONBody(server string, id openapi_types.UUID, body UpdateLabelApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateLabelRequestWithBody(server, id, "application/*+json", bodyReader)
+}
+
+// NewUpdateLabelRequest calls the generic UpdateLabel builder with application/json body
+func NewUpdateLabelRequest(server string, id openapi_types.UUID, body UpdateLabelJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateLabelRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewUpdateLabelRequestWithBody constructs an http.Request for the UpdateLabel method, with any body, and a specified content type
+func NewUpdateLabelRequestWithBody(server string, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/labels/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListLinkTypesRequest constructs an http.Request for the ListLinkTypes method
 func NewListLinkTypesRequest(server string, params *ListLinkTypesParams) (*http.Request, error) {
 	var err error
@@ -5270,6 +5701,42 @@ func NewGetStarMapConstellationRequest(server string, params *GetStarMapConstell
 
 		}
 
+		if params.IncludeClosed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "includeClosed", *params.IncludeClosed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.MaxNodes != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "maxNodes", *params.MaxNodes, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.MaxDepth != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "maxDepth", *params.MaxDepth, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -5411,6 +5878,66 @@ func NewListTasksRequest(server string, params *ListTasksParams) (*http.Request,
 		if params.Q != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", *params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.SortBy != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sortBy", *params.SortBy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.SortDir != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sortDir", *params.SortDir, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.IncludeTotal != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "includeTotal", *params.IncludeTotal, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -6778,6 +7305,44 @@ type ClientWithResponsesInterface interface {
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	ValidateJqlWithResponse(ctx context.Context, body ValidateJqlJSONRequestBody, reqEditors ...RequestEditorFn) (*ValidateJqlResponse, error)
 
+	// ListLabelsWithResponse performs a GET /api/labels (the `ListLabels` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ListLabelsWithResponse(ctx context.Context, params *ListLabelsParams, reqEditors ...RequestEditorFn) (*ListLabelsResponse, error)
+
+	// CreateLabelWithBodyWithResponse performs a POST /api/labels (the `CreateLabel` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	CreateLabelWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLabelResponse, error)
+
+	// CreateLabelWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/labels (the `CreateLabel` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	CreateLabelWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateLabelApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLabelResponse, error)
+
+	// CreateLabelWithResponse performs a POST /api/labels (the `CreateLabel` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	CreateLabelWithResponse(ctx context.Context, body CreateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLabelResponse, error)
+
+	// DeleteLabelWithResponse performs a DELETE /api/labels/{id} (the `DeleteLabel` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	DeleteLabelWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteLabelResponse, error)
+
+	// UpdateLabelWithBodyWithResponse performs a PATCH /api/labels/{id} (the `UpdateLabel` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	UpdateLabelWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateLabelResponse, error)
+
+	// UpdateLabelWithApplicationWildcardPlusJSONBodyWithResponse performs a PATCH /api/labels/{id} (the `UpdateLabel` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	UpdateLabelWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateLabelApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLabelResponse, error)
+
+	// UpdateLabelWithResponse performs a PATCH /api/labels/{id} (the `UpdateLabel` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	UpdateLabelWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLabelResponse, error)
+
 	// ListLinkTypesWithResponse performs a GET /api/link-types (the `ListLinkTypes` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -7888,6 +8453,282 @@ func (r ValidateJqlResponse) ContentType() string {
 	return ""
 }
 
+type ListLabelsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]TaskLabelResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListLabelsResponse) GetJSON200() *[]TaskLabelResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ListLabelsResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListLabelsResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListLabelsResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ListLabelsResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r ListLabelsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListLabelsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListLabelsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListLabelsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateLabelResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *TaskLabelResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateLabelResponse) GetJSON201() *TaskLabelResponse {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CreateLabelResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateLabelResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateLabelResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r CreateLabelResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CreateLabelResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateLabelResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateLabelResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateLabelResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateLabelResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteLabelResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteLabelResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r DeleteLabelResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r DeleteLabelResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteLabelResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteLabelResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteLabelResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteLabelResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateLabelResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TaskLabelResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateLabelResponse) GetJSON200() *TaskLabelResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r UpdateLabelResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r UpdateLabelResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r UpdateLabelResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r UpdateLabelResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r UpdateLabelResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateLabelResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateLabelResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateLabelResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateLabelResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListLinkTypesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -8464,7 +9305,7 @@ type ListTasksResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *[]TaskListItemResponse
+	JSON200 *TaskListPageResponse
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *JqlErrorResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
@@ -8476,7 +9317,7 @@ type ListTasksResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ListTasksResponse) GetJSON200() *[]TaskListItemResponse {
+func (r ListTasksResponse) GetJSON200() *TaskListPageResponse {
 	return r.JSON200
 }
 
@@ -10422,6 +11263,92 @@ func (c *ClientWithResponses) ValidateJqlWithResponse(ctx context.Context, body 
 	return ParseValidateJqlResponse(rsp)
 }
 
+// ListLabelsWithResponse performs a GET /api/labels (the `ListLabels` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListLabelsWithResponse(ctx context.Context, params *ListLabelsParams, reqEditors ...RequestEditorFn) (*ListLabelsResponse, error) {
+	rsp, err := c.ListLabels(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListLabelsResponse(rsp)
+}
+
+// CreateLabelWithBodyWithResponse performs a POST /api/labels (the `CreateLabel` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateLabelWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLabelResponse, error) {
+	rsp, err := c.CreateLabelWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateLabelResponse(rsp)
+}
+
+// CreateLabelWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/labels (the `CreateLabel` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateLabelWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateLabelApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLabelResponse, error) {
+	rsp, err := c.CreateLabelWithApplicationWildcardPlusJSONBody(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateLabelResponse(rsp)
+}
+
+// CreateLabelWithResponse performs a POST /api/labels (the `CreateLabel` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateLabelWithResponse(ctx context.Context, body CreateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLabelResponse, error) {
+	rsp, err := c.CreateLabel(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateLabelResponse(rsp)
+}
+
+// DeleteLabelWithResponse performs a DELETE /api/labels/{id} (the `DeleteLabel` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) DeleteLabelWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteLabelResponse, error) {
+	rsp, err := c.DeleteLabel(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteLabelResponse(rsp)
+}
+
+// UpdateLabelWithBodyWithResponse performs a PATCH /api/labels/{id} (the `UpdateLabel` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateLabelWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateLabelResponse, error) {
+	rsp, err := c.UpdateLabelWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateLabelResponse(rsp)
+}
+
+// UpdateLabelWithApplicationWildcardPlusJSONBodyWithResponse performs a PATCH /api/labels/{id} (the `UpdateLabel` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateLabelWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateLabelApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLabelResponse, error) {
+	rsp, err := c.UpdateLabelWithApplicationWildcardPlusJSONBody(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateLabelResponse(rsp)
+}
+
+// UpdateLabelWithResponse performs a PATCH /api/labels/{id} (the `UpdateLabel` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateLabelWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateLabelJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLabelResponse, error) {
+	rsp, err := c.UpdateLabel(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateLabelResponse(rsp)
+}
+
 // ListLinkTypesWithResponse performs a GET /api/link-types (the `ListLinkTypes` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -11834,6 +12761,285 @@ func ParseValidateJqlResponse(rsp *http.Response) (*ValidateJqlResponse, error) 
 	return response, nil
 }
 
+// ParseListLabelsResponse parses an HTTP response from a ListLabelsWithResponse call
+func ParseListLabelsResponse(rsp *http.Response) (*ListLabelsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListLabelsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []TaskLabelResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateLabelResponse parses an HTTP response from a CreateLabelWithResponse call
+func ParseCreateLabelResponse(rsp *http.Response) (*CreateLabelResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateLabelResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest TaskLabelResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case rsp.StatusCode == 201:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteLabelResponse parses an HTTP response from a DeleteLabelWithResponse call
+func ParseDeleteLabelResponse(rsp *http.Response) (*DeleteLabelResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteLabelResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateLabelResponse parses an HTTP response from a UpdateLabelWithResponse call
+func ParseUpdateLabelResponse(rsp *http.Response) (*UpdateLabelResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateLabelResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TaskLabelResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
 // ParseListLinkTypesResponse parses an HTTP response from a ListLinkTypesWithResponse call
 func ParseListLinkTypesResponse(rsp *http.Response) (*ListLinkTypesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -12400,7 +13606,7 @@ func ParseListTasksResponse(rsp *http.Response) (*ListTasksResponse, error) {
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest []TaskListItemResponse
+		var dest TaskListPageResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

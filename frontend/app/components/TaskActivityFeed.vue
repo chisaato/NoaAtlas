@@ -16,13 +16,63 @@ const props = defineProps<{
   detailPending: boolean
   onlineRestricted: boolean
   commentDraft: string
+  hasMore?: boolean
+  loadingMore?: boolean
+  loadMoreError?: string | null
 }>()
 
 const emit = defineEmits<{
   'update:commentDraft': [value: string]
   submitComment: []
   navigateTask: [idOrKey: string]
+  loadMore: []
 }>()
+
+const feedRootRef = ref<HTMLElement | null>(null)
+let pendingScrollRestore: { el: HTMLElement; scrollTop: number } | null = null
+
+function resolveScrollContainer(start: HTMLElement | null): HTMLElement | null {
+  if (typeof document === 'undefined') return null
+  const panelBody = start?.closest<HTMLElement>('[data-slot="body"]')
+  if (panelBody) return panelBody
+  return document.scrollingElement as HTMLElement | null
+}
+
+function handleLoadMoreClick() {
+  if (props.loadingMore || props.onlineRestricted) return
+  const scrollEl = resolveScrollContainer(feedRootRef.value)
+  if (scrollEl) {
+    pendingScrollRestore = { el: scrollEl, scrollTop: scrollEl.scrollTop }
+  }
+  emit('loadMore')
+}
+
+watch(
+  () => props.activities.length,
+  (nextLen, prevLen) => {
+    if (!pendingScrollRestore) return
+    if (nextLen > prevLen) {
+      const target = pendingScrollRestore
+      pendingScrollRestore = null
+      void nextTick(() => {
+        target.el.scrollTop = target.scrollTop
+      })
+    }
+  }
+)
+
+watch(
+  () => props.loadingMore,
+  (loading) => {
+    if (!loading && pendingScrollRestore) {
+      const target = pendingScrollRestore
+      pendingScrollRestore = null
+      void nextTick(() => {
+        target.el.scrollTop = target.scrollTop
+      })
+    }
+  }
+)
 
 const filterOptions: Array<{ key: 'all' | 'comments' | 'events'; label: string }> = [
   { key: 'all', label: '全部' },
@@ -72,7 +122,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="border-t border-default/60 pt-6 space-y-4" :aria-busy="detailPending ? 'true' : undefined">
+  <div ref="feedRootRef" class="border-t border-default/60 pt-6 space-y-4" style="overflow-anchor: none" :aria-busy="detailPending ? 'true' : undefined">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h3 class="text-sm font-semibold text-default">
         动态与评论
@@ -147,6 +197,23 @@ defineExpose({
           </span>
         </div>
       </template>
+
+      <div v-if="hasMore && !detailPending" class="flex flex-wrap items-center justify-center gap-2 pt-2">
+        <UButton
+          type="button"
+          size="xs"
+          color="neutral"
+          variant="soft"
+          :loading="loadingMore"
+          :disabled="onlineRestricted"
+          :icon="loadMoreError ? 'i-lucide-rotate-cw' : 'i-lucide-history'"
+          :label="onlineRestricted ? '需联网加载更早动态' : loadMoreError ? '重试加载更早动态' : '加载更早动态'"
+          @click="handleLoadMoreClick"
+        />
+        <span v-if="loadMoreError" class="text-xs text-error">
+          {{ loadMoreError }}
+        </span>
+      </div>
     </div>
 
     <!-- 统一 Slot 驱动的 Compact Markdown 评论编辑器 -->

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
+using Noa.Atlas.Modules.Issues.Features.Labels;
 
 namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 
@@ -67,6 +68,7 @@ public sealed class UserProvisioningService(
                 UpdatedAt = now
             };
             db.Workspaces.Add(targetWorkspace);
+            await TaskLabelsService.EnsureDefaultWorkspaceLabelsAsync(db, targetWorkspace.Id, now, ct);
             role = WorkspaceRole.Owner;
         }
         else
@@ -129,6 +131,7 @@ public sealed class UserProvisioningService(
                 UpdatedAt = now
             };
             db.Workspaces.Add(workspace);
+            await TaskLabelsService.EnsureDefaultWorkspaceLabelsAsync(db, workspace.Id, now, ct);
         }
 
         if (settings is not null && settings.DefaultSharedWorkspaceId is null)

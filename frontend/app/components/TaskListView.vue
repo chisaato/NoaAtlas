@@ -1,17 +1,77 @@
 <script setup lang="ts">
 import { PRIORITY_META, type TaskItem } from '~/types/atlas'
+import { sliceVisibleLabels } from '~/utils/taskLabels'
 
-defineProps<{
+const props = defineProps<{
   tasks: TaskItem[]
   loading?: boolean
   showProjectBadge?: boolean
   compact?: boolean
+  hasMore?: boolean
+  loadingMore?: boolean
+  totalCount?: number | null
+  loadedCount?: number
+  loadMoreError?: string | null
+  showPaginationFooter?: boolean
 }>()
 
 const emit = defineEmits<{
   select: [task: TaskItem]
   toggleComplete: [task: TaskItem]
+  loadMore: []
 }>()
+
+const sentinelRef = ref<HTMLElement | null>(null)
+let observer: IntersectionObserver | null = null
+
+const effectiveLoadedCount = computed(() => props.loadedCount ?? props.tasks.length)
+const shouldRenderFooter = computed(() =>
+  Boolean(
+    props.showPaginationFooter
+    || props.hasMore
+    || props.loadingMore
+    || props.loadMoreError
+  )
+)
+
+function triggerLoadMoreIfReady() {
+  if (!props.hasMore || props.loadingMore || props.loading || props.loadMoreError) return
+  emit('loadMore')
+}
+
+function setupObserver() {
+  if (observer) {
+    observer.disconnect()
+    observer = null
+  }
+  if (typeof IntersectionObserver === 'undefined' || !sentinelRef.value || !props.hasMore) {
+    return
+  }
+  observer = new IntersectionObserver(
+    (entries) => {
+      if (entries.some(e => e.isIntersecting)) {
+        triggerLoadMoreIfReady()
+      }
+    },
+    { rootMargin: '200px 0px' }
+  )
+  observer.observe(sentinelRef.value)
+}
+
+watch(
+  [sentinelRef, () => props.hasMore, () => props.loadingMore, () => props.loading],
+  () => {
+    setupObserver()
+  },
+  { flush: 'post' }
+)
+
+onBeforeUnmount(() => {
+  if (observer) {
+    observer.disconnect()
+    observer = null
+  }
+})
 </script>
 
 <template>
@@ -114,11 +174,43 @@ const emit = defineEmits<{
             >
               阻塞 {{ task.unresolvedBlockerCount }}
             </UBadge>
+
+            <TaskLabelBadge
+              v-for="label in sliceVisibleLabels(task.labels, 2).visible"
+              :key="label.id"
+              :label="label"
+              size="xs"
+              class="max-w-24"
+            />
+            <span
+              v-if="sliceVisibleLabels(task.labels, 2).overflowCount > 0"
+              class="text-xs text-muted tabular-nums"
+            >
+              +{{ sliceVisibleLabels(task.labels, 2).overflowCount }}
+            </span>
           </div>
         </div>
 
         <!-- 桌面端右侧元数据区：统一 12px 字号、22px 高度，并通过定宽列对齐消除行间左右晃动 -->
         <div class="hidden sm:flex items-center gap-2 shrink-0">
+          <div
+            v-if="task.labels && task.labels.length > 0"
+            class="hidden xl:flex items-center gap-1 max-w-48"
+          >
+            <TaskLabelBadge
+              v-for="label in sliceVisibleLabels(task.labels, 2).visible"
+              :key="label.id"
+              :label="label"
+              size="xs"
+              class="max-w-22"
+            />
+            <span
+              v-if="sliceVisibleLabels(task.labels, 2).overflowCount > 0"
+              class="shrink-0 text-xs text-muted tabular-nums"
+            >
+              +{{ sliceVisibleLabels(task.labels, 2).overflowCount }}
+            </span>
+          </div>
           <UBadge
             v-if="task.unresolvedBlockerCount > 0"
             color="error"
@@ -173,6 +265,44 @@ const emit = defineEmits<{
             <span v-else class="text-xs text-muted/60 px-1">—</span>
           </div>
         </div>
+      </div>
+
+      <!-- 底部游标分页触发器与状态区 -->
+      <div
+        v-if="shouldRenderFooter && tasks.length > 0"
+        ref="sentinelRef"
+        class="flex flex-wrap items-center justify-between gap-2 bg-elevated/25 px-3 sm:px-4 py-2.5 text-xs text-muted"
+      >
+        <div class="flex items-center gap-2">
+          <template v-if="loadingMore">
+            <UIcon name="i-lucide-loader-circle" class="size-3.5 animate-spin text-primary" />
+            <span>正在加载更多任务…</span>
+          </template>
+          <template v-else-if="loadMoreError">
+            <UIcon name="i-lucide-alert-circle" class="size-3.5 text-error" />
+            <span class="text-error">{{ loadMoreError }}</span>
+          </template>
+          <template v-else-if="hasMore">
+            <span class="tabular-nums">
+              已加载 {{ effectiveLoadedCount }}<template v-if="totalCount !== null && totalCount !== undefined"> / {{ totalCount }}</template> 条
+            </span>
+          </template>
+          <template v-else>
+            <span class="tabular-nums">
+              已显示全部 {{ totalCount ?? effectiveLoadedCount }} 条任务
+            </span>
+          </template>
+        </div>
+
+        <UButton
+          v-if="hasMore && !loadingMore"
+          size="xs"
+          color="neutral"
+          variant="soft"
+          :icon="loadMoreError ? 'i-lucide-rotate-cw' : 'i-lucide-chevrons-down'"
+          :label="loadMoreError ? '重试加载' : '加载更多'"
+          @click="emit('loadMore')"
+        />
       </div>
     </div>
   </div>

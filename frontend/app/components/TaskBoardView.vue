@@ -8,9 +8,17 @@ import {
   type TaskPriority
 } from '~/types/atlas'
 import { groupTasksByAxis, type TaskGroupAxis, type TaskGroupBucket } from '~/utils/taskGrouping'
+import { sliceVisibleLabels } from '~/utils/taskLabels'
 
 export type ColumnAxis = 'category' | 'state' | 'priority'
 export type SwimlaneAxis = TaskGroupAxis
+
+export interface BoardColumnPaginationState {
+  hasMore: boolean
+  loadingMore: boolean
+  totalCount?: number | null
+  error?: string | null
+}
 
 const props = defineProps<{
   tasks: TaskItem[]
@@ -18,12 +26,14 @@ const props = defineProps<{
   activeProject?: ProjectItem
   columnAxis: ColumnAxis
   swimlaneAxis: SwimlaneAxis
+  columnPagination?: Partial<Record<StateCategory, BoardColumnPaginationState>>
 }>()
 
 const emit = defineEmits<{
   select: [task: TaskItem]
   moveTask: [task: TaskItem, target: { category?: StateCategory; stateId?: string; priority?: TaskPriority }]
   toggleComplete: [task: TaskItem]
+  loadMoreColumn: [category: StateCategory]
 }>()
 
 interface ColumnDef {
@@ -77,6 +87,30 @@ function cellTasks(laneTasks: TaskItem[], col: ColumnDef): TaskItem[] {
   return laneTasks.filter(t => t.stateCategory === col.category)
 }
 
+function getColumnPagination(col: ColumnDef): BoardColumnPaginationState | null {
+  if (!col.category || !props.columnPagination) return null
+  if (props.columnAxis === 'state') {
+    // 工作流状态轴下同一阶段可能有多个状态列，仅在该阶段的最后一个状态列底展示分页按钮
+    const sameCategoryCols = columns.value.filter(c => c.category === col.category)
+    if (sameCategoryCols[sameCategoryCols.length - 1]?.key !== col.key) {
+      return null
+    }
+  }
+  return props.columnPagination[col.category] ?? null
+}
+
+function formatColumnCount(laneTasks: TaskItem[], col: ColumnDef): string {
+  const count = cellTasks(laneTasks, col).length
+  if (props.swimlaneAxis !== 'none' || props.columnAxis !== 'category') {
+    return String(count)
+  }
+  const page = getColumnPagination(col)
+  if (page?.totalCount != null && page.totalCount > count) {
+    return `${count}/${page.totalCount}`
+  }
+  return String(count)
+}
+
 const draggingTask = ref<TaskItem | null>(null)
 const dragOverKey = ref<string | null>(null)
 
@@ -109,7 +143,7 @@ function onDrop(col: ColumnDef) {
 <template>
   <div data-atlas-board-scroll class="space-y-4 overflow-x-auto pb-2">
     <div
-      v-for="lane in swimlanes"
+      v-for="(lane, laneIdx) in swimlanes"
       :key="lane.key"
       class="min-w-[680px] rounded-lg border border-default bg-elevated/30 overflow-hidden"
     >
@@ -145,7 +179,7 @@ function onDrop(col: ColumnDef) {
               />
               <span>{{ col.label }}</span>
             </div>
-            <span class="font-mono text-xs text-muted">{{ cellTasks(lane.tasks, col).length }}</span>
+            <span class="font-mono text-xs text-muted tabular-nums">{{ formatColumnCount(lane.tasks, col) }}</span>
           </div>
 
           <div class="flex-1 space-y-2 p-2.5">
@@ -195,6 +229,20 @@ function onDrop(col: ColumnDef) {
                   {{ task.stateName }}
                 </span>
 
+                <TaskLabelBadge
+                  v-for="label in sliceVisibleLabels(task.labels, 2).visible"
+                  :key="label.id"
+                  :label="label"
+                  size="xs"
+                  class="max-w-24"
+                />
+                <span
+                  v-if="sliceVisibleLabels(task.labels, 2).overflowCount > 0"
+                  class="text-xs text-muted tabular-nums"
+                >
+                  +{{ sliceVisibleLabels(task.labels, 2).overflowCount }}
+                </span>
+
                 <UBadge
                   v-if="task.unresolvedBlockerCount > 0"
                   color="error"
@@ -222,6 +270,29 @@ function onDrop(col: ColumnDef) {
                   {{ task.assigneeName }}
                 </span>
               </div>
+            </div>
+
+            <!-- 按列分页加载更多（防止 Closed 历史归档撑爆看板） -->
+            <div
+              v-if="laneIdx === swimlanes.length - 1 && col.category && getColumnPagination(col)?.hasMore"
+              class="pt-1 space-y-1"
+            >
+              <p
+                v-if="getColumnPagination(col)?.error"
+                class="text-xs text-error text-center px-1"
+              >
+                {{ getColumnPagination(col)?.error }}
+              </p>
+              <UButton
+                size="xs"
+                color="neutral"
+                variant="soft"
+                block
+                :loading="getColumnPagination(col)?.loadingMore"
+                :icon="getColumnPagination(col)?.error ? 'i-lucide-rotate-cw' : 'i-lucide-chevrons-down'"
+                :label="col.category === 'Closed' ? '加载更多已结束任务' : '加载更多'"
+                @click="emit('loadMoreColumn', col.category)"
+              />
             </div>
           </div>
         </div>

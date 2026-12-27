@@ -8,6 +8,7 @@ using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Jql;
+using Noa.Atlas.Modules.Issues.Features.Labels;
 using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
 namespace Noa.Atlas.Modules.Issues.Features.Tasks;
@@ -21,6 +22,7 @@ public sealed class TasksController(
     ProjectAccessService accessService,
     TaskIdentifierResolver resolver,
     TaskService taskService,
+    TaskLabelsService taskLabelsService,
     JqlCompiler jqlCompiler,
     IdempotencyService idempotencyService) : ControllerBase
 {
@@ -35,7 +37,8 @@ public sealed class TasksController(
         TaskPriority Priority = TaskPriority.Medium,
         Guid? ParentTaskId = null,
         Guid? AssigneePrincipalId = null,
-        Guid? CycleId = null);
+        Guid? CycleId = null,
+        IReadOnlyList<Guid>? LabelIds = null);
 
     public sealed record UpdateTaskRequest(
         string? Title,
@@ -54,7 +57,10 @@ public sealed class TasksController(
         string? NewShortKey = null,
         string? SummaryComment = null,
         bool IsAgentSummary = false,
-        DateTimeOffset? ExpectedUpdatedAt = null);
+        DateTimeOffset? ExpectedUpdatedAt = null,
+        IReadOnlyList<Guid>? LabelIds = null,
+        IReadOnlyList<Guid>? AddLabelIds = null,
+        IReadOnlyList<Guid>? RemoveLabelIds = null);
 
     public sealed record TaskContentConflictResponse(
         string Code,
@@ -108,7 +114,8 @@ public sealed class TasksController(
         IReadOnlyList<Guid> MountedProjectIds,
         DateTimeOffset CreatedAt,
         DateTimeOffset UpdatedAt,
-        DateTimeOffset? ClosedAt);
+        DateTimeOffset? ClosedAt,
+        IReadOnlyList<TaskLabelBadgeDto>? Labels = null);
 
     public sealed record TaskChildSummaryResponse(
         Guid Id,
@@ -200,7 +207,22 @@ public sealed class TasksController(
         IReadOnlyList<TaskActivityResponse> Activities,
         DateTimeOffset CreatedAt,
         DateTimeOffset UpdatedAt,
-        DateTimeOffset? ClosedAt);
+        DateTimeOffset? ClosedAt,
+        bool ActivitiesHasMore = false,
+        string? ActivitiesNextCursor = null,
+        IReadOnlyList<TaskLabelBadgeDto>? Labels = null);
+
+    public sealed record TaskListPageResponse(
+        IReadOnlyList<TaskListItemResponse> Items,
+        string? NextCursor,
+        bool HasMore,
+        int? TotalCount = null);
+
+    public sealed record TaskActivityPageResponse(
+        IReadOnlyList<TaskActivityResponse> Items,
+        string? NextCursor,
+        bool HasMore,
+        int? TotalCount = null);
 
     public sealed record TaskCommentResponse(
         Guid Id,
@@ -216,12 +238,12 @@ public sealed class TasksController(
 
     [HttpGet]
     [EndpointName("listTasks")]
-    [ProducesResponseType(typeof(IReadOnlyList<TaskListItemResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(TaskListPageResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(JqlErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<IReadOnlyList<TaskListItemResponse>>> List(
+    public async Task<ActionResult<TaskListPageResponse>> List(
         [FromQuery] string? jql,
         [FromQuery] Guid? projectId,
         [FromQuery] string? projectKey,
@@ -231,8 +253,45 @@ public sealed class TasksController(
         [FromQuery] bool readyOnly = false,
         [FromQuery] bool includeImplicit = true,
         [FromQuery] string? q = null,
+        [FromQuery] int? limit = null,
+        [FromQuery] string? cursor = null,
+        [FromQuery] string? sortBy = null,
+        [FromQuery] string? sortDir = null,
+        [FromQuery] bool? includeTotal = null,
         CancellationToken ct = default)
     {
+        if (limit.HasValue && (limit.Value < 1 || limit.Value > CursorPagination.MaxTaskLimit))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_limit", $"limit 必须在 1 到 {CursorPagination.MaxTaskLimit} 之间。"));
+        }
+
+        var effectiveLimit = limit ?? CursorPagination.DefaultTaskLimit;
+        var normalizedSortBy = (sortBy ?? "updatedAt").Trim().ToLowerInvariant();
+        if (normalizedSortBy is not ("updatedat" or "createdat" or "number"))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_sort_by", "sortBy 仅支持 updatedAt、createdAt 或 number。"));
+        }
+
+        var normalizedSortDir = (sortDir ?? "desc").Trim().ToLowerInvariant();
+        if (normalizedSortDir is not ("desc" or "asc"))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_sort_dir", "sortDir 仅支持 desc 或 asc。"));
+        }
+
+        CursorPagination.TaskCursorPayload? parsedCursor = null;
+        if (!string.IsNullOrWhiteSpace(cursor))
+        {
+            if (!CursorPagination.TryDecode<CursorPagination.TaskCursorPayload>(cursor, out parsedCursor) ||
+                parsedCursor is null ||
+                !string.Equals(parsedCursor.SortBy, normalizedSortBy, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(parsedCursor.SortDir, normalizedSortDir, StringComparison.OrdinalIgnoreCase) ||
+                ((normalizedSortBy is "updatedat" or "createdat") && !parsedCursor.Timestamp.HasValue) ||
+                (normalizedSortBy == "number" && !parsedCursor.Number.HasValue))
+            {
+                return BadRequest(new ApiErrorResponse("invalid_cursor", "无效或与当前排序不匹配的分页游标。"));
+            }
+        }
+
         var current = await principalAccessor.GetCurrentAsync(ct);
         var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
         if (wsResult.ToErrorActionResult(this) is { } wsError)
@@ -241,7 +300,7 @@ public sealed class TasksController(
         }
         if (wsResult.Workspace is null)
         {
-            return Ok(Array.Empty<TaskListItemResponse>());
+            return Ok(new TaskListPageResponse([], null, false, includeTotal ?? (parsedCursor is null) ? 0 : null));
         }
 
         var currentWorkspaceId = wsResult.Workspace.Id;
@@ -290,7 +349,7 @@ public sealed class TasksController(
 
                 if (!rootProjectId.HasValue)
                 {
-                    return Ok(Array.Empty<TaskListItemResponse>());
+                    return Ok(new TaskListPageResponse([], null, false, includeTotal ?? (parsedCursor is null) ? 0 : null));
                 }
             }
 
@@ -336,6 +395,16 @@ public sealed class TasksController(
             query = query.Where(t => t.State!.Category == category.Value);
         }
 
+        if (readyOnly)
+        {
+            query = query.Where(t =>
+                t.State!.Category != StateCategory.Closed &&
+                !db.TaskLinks.Any(l =>
+                    l.TargetTaskId == t.Id &&
+                    l.LinkTypeDefinition!.Semantics == TaskLinkSemantics.Blocking &&
+                    l.SourceTask!.State!.Category != StateCategory.Closed));
+        }
+
         if (!string.IsNullOrWhiteSpace(q))
         {
             var term = q.Trim();
@@ -353,18 +422,47 @@ public sealed class TasksController(
             }
         }
 
-        var blockedTaskIds = (await db.TaskLinks
-            .AsNoTracking()
-            .Where(l => l.LinkTypeDefinition!.Semantics == TaskLinkSemantics.Blocking &&
-                        l.SourceTask!.State!.Category != StateCategory.Closed)
-            .GroupBy(l => l.TargetTaskId)
-            .Select(g => new { TaskId = g.Key, Count = g.Count() })
-            .ToListAsync(ct))
-            .ToDictionary(x => x.TaskId, x => x.Count);
+        var shouldComputeTotal = includeTotal ?? (parsedCursor is null);
+        int? totalCount = shouldComputeTotal ? await query.CountAsync(ct) : null;
 
-        var items = await query
-            .OrderByDescending(t => t.UpdatedAt)
-            .ThenByDescending(t => t.CreatedAt)
+        if (parsedCursor is not null)
+        {
+            var cursorId = parsedCursor.Id;
+            if (normalizedSortBy == "updatedat" && parsedCursor.Timestamp.HasValue)
+            {
+                var ts = parsedCursor.Timestamp.Value;
+                query = normalizedSortDir == "desc"
+                    ? query.Where(t => t.UpdatedAt < ts || (t.UpdatedAt == ts && t.Id.CompareTo(cursorId) < 0))
+                    : query.Where(t => t.UpdatedAt > ts || (t.UpdatedAt == ts && t.Id.CompareTo(cursorId) > 0));
+            }
+            else if (normalizedSortBy == "createdat" && parsedCursor.Timestamp.HasValue)
+            {
+                var ts = parsedCursor.Timestamp.Value;
+                query = normalizedSortDir == "desc"
+                    ? query.Where(t => t.CreatedAt < ts || (t.CreatedAt == ts && t.Id.CompareTo(cursorId) < 0))
+                    : query.Where(t => t.CreatedAt > ts || (t.CreatedAt == ts && t.Id.CompareTo(cursorId) > 0));
+            }
+            else if (normalizedSortBy == "number" && parsedCursor.Number.HasValue)
+            {
+                var numVal = parsedCursor.Number.Value;
+                query = normalizedSortDir == "desc"
+                    ? query.Where(t => t.Number < numVal || (t.Number == numVal && t.Id.CompareTo(cursorId) < 0))
+                    : query.Where(t => t.Number > numVal || (t.Number == numVal && t.Id.CompareTo(cursorId) > 0));
+            }
+        }
+
+        IOrderedQueryable<TaskItem> orderedQuery = (normalizedSortBy, normalizedSortDir) switch
+        {
+            ("updatedat", "asc") => query.OrderBy(t => t.UpdatedAt).ThenBy(t => t.Id),
+            ("createdat", "desc") => query.OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id),
+            ("createdat", "asc") => query.OrderBy(t => t.CreatedAt).ThenBy(t => t.Id),
+            ("number", "desc") => query.OrderByDescending(t => t.Number).ThenByDescending(t => t.Id),
+            ("number", "asc") => query.OrderBy(t => t.Number).ThenBy(t => t.Id),
+            _ => query.OrderByDescending(t => t.UpdatedAt).ThenByDescending(t => t.Id)
+        };
+
+        var items = await orderedQuery
+            .Take(effectiveLimit + 1)
             .Select(t => new
             {
                 t.Id,
@@ -405,6 +503,27 @@ public sealed class TasksController(
                 t.ClosedAt
             })
             .ToListAsync(ct);
+
+        var hasMore = items.Count > effectiveLimit;
+        if (hasMore)
+        {
+            items = items.Take(effectiveLimit).ToList();
+        }
+
+        var pageIds = items.Select(i => i.Id).ToHashSet();
+        var blockedTaskIds = pageIds.Count == 0
+            ? new Dictionary<Guid, int>()
+            : (await db.TaskLinks
+                .AsNoTracking()
+                .Where(l => pageIds.Contains(l.TargetTaskId) &&
+                            l.LinkTypeDefinition!.Semantics == TaskLinkSemantics.Blocking &&
+                            l.SourceTask!.State!.Category != StateCategory.Closed)
+                .GroupBy(l => l.TargetTaskId)
+                .Select(g => new { TaskId = g.Key, Count = g.Count() })
+                .ToListAsync(ct))
+                .ToDictionary(x => x.TaskId, x => x.Count);
+
+        var labelsByTask = await taskLabelsService.LoadBadgesForTasksAsync(pageIds, ct);
 
         var projected = items
             .Select(i =>
@@ -447,12 +566,106 @@ public sealed class TasksController(
                     i.MountedProjectIds,
                     i.CreatedAt,
                     i.UpdatedAt,
-                    i.ClosedAt);
+                    i.ClosedAt,
+                    labelsByTask.GetValueOrDefault(i.Id, []));
             })
-            .Where(i => !readyOnly || i.IsReady)
             .ToList();
 
-        return Ok(projected);
+        string? nextCursor = null;
+        if (hasMore && projected.Count > 0)
+        {
+            var last = projected[^1];
+            nextCursor = CursorPagination.Encode(new CursorPagination.TaskCursorPayload(
+                normalizedSortBy,
+                normalizedSortDir,
+                normalizedSortBy == "createdat" ? last.CreatedAt : normalizedSortBy == "updatedat" ? last.UpdatedAt : null,
+                normalizedSortBy == "number" ? last.Number : null,
+                last.Id));
+        }
+
+        return Ok(new TaskListPageResponse(projected, nextCursor, hasMore, totalCount));
+    }
+
+    [HttpGet("{idOrKey}/activities")]
+    [EndpointName("listTaskActivities")]
+    [ProducesResponseType(typeof(TaskActivityPageResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TaskActivityPageResponse>> ListActivities(
+        string idOrKey,
+        [FromQuery] int? limit = null,
+        [FromQuery] string? cursor = null,
+        CancellationToken ct = default)
+    {
+        if (limit.HasValue && (limit.Value < 1 || limit.Value > CursorPagination.MaxActivityLimit))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_limit", $"limit 必须在 1 到 {CursorPagination.MaxActivityLimit} 之间。"));
+        }
+
+        CursorPagination.ActivityCursorPayload? parsedCursor = null;
+        if (!string.IsNullOrWhiteSpace(cursor) &&
+            (!CursorPagination.TryDecode<CursorPagination.ActivityCursorPayload>(cursor, out parsedCursor) || parsedCursor is null))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_cursor", "无效的动态流分页游标。"));
+        }
+
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        var task = await resolver.ResolveAsync(idOrKey, ct);
+        if (task is null)
+        {
+            return NotFound(new ApiErrorResponse("task_not_found", $"未找到任务 '{idOrKey}'。"));
+        }
+
+        if (!await accessService.HasTaskAccessAsync(current.PrincipalId, task, AclRole.Viewer, ct))
+        {
+            return Forbid();
+        }
+
+        var effectiveLimit = limit ?? CursorPagination.DefaultActivityLimit;
+        var actQuery = db.TaskActivities
+            .AsNoTracking()
+            .Where(a => a.TaskId == task.Id);
+
+        if (parsedCursor is not null)
+        {
+            var ts = parsedCursor.CreatedAt;
+            var cid = parsedCursor.Id;
+            actQuery = actQuery.Where(a => a.CreatedAt < ts || (a.CreatedAt == ts && a.Id.CompareTo(cid) < 0));
+        }
+
+        var rows = await actQuery
+            .OrderByDescending(a => a.CreatedAt)
+            .ThenByDescending(a => a.Id)
+            .Take(effectiveLimit + 1)
+            .Select(a => new TaskActivityResponse(
+                a.Id,
+                a.ActorPrincipalId,
+                a.ActorPrincipal!.DisplayName,
+                a.ActorPrincipal.UserProfile != null ? a.ActorPrincipal.UserProfile.Kind : (PrincipalKind?)null,
+                a.Action,
+                a.Field,
+                a.OldValue,
+                a.NewValue,
+                a.DetailMd,
+                a.IsAgentSummary,
+                a.CreatedAt,
+                a.CoAuthorType,
+                a.CoAuthorName))
+            .ToListAsync(ct);
+
+        var hasMore = rows.Count > effectiveLimit;
+        if (hasMore)
+        {
+            rows = rows.Take(effectiveLimit).ToList();
+        }
+
+        var nextCursor = hasMore && rows.Count > 0
+            ? CursorPagination.Encode(new CursorPagination.ActivityCursorPayload(rows[^1].CreatedAt, rows[^1].Id))
+            : null;
+
+        return Ok(new TaskActivityPageResponse(rows, nextCursor, hasMore));
     }
 
     [HttpGet("{idOrKey}")]
@@ -584,7 +797,8 @@ public sealed class TasksController(
                         req.ParentTaskId,
                         req.AssigneePrincipalId,
                         req.CycleId,
-                        resolvedWorkspaceId), current.PrincipalId, innerCt);
+                        resolvedWorkspaceId,
+                        req.LabelIds), current.PrincipalId, innerCt);
 
                     var detail = await BuildTaskDetailResponseAsync(created, current.PrincipalId, innerCt);
                     return Ok(detail);
@@ -671,7 +885,10 @@ public sealed class TasksController(
             req.MoveToProjectId,
             req.NewShortKey,
             req.SummaryComment,
-            req.IsAgentSummary), current.PrincipalId, ct);
+            req.IsAgentSummary,
+            req.LabelIds,
+            req.AddLabelIds,
+            req.RemoveLabelIds), current.PrincipalId, ct);
 
         if (!ok || updated is null)
         {
@@ -989,11 +1206,12 @@ public sealed class TasksController(
             })
             .ToList();
 
-        var activities = await db.TaskActivities
+        var rawActivities = await db.TaskActivities
             .AsNoTracking()
             .Where(a => a.TaskId == task.Id)
             .OrderByDescending(a => a.CreatedAt)
-            .Take(50)
+            .ThenByDescending(a => a.Id)
+            .Take(CursorPagination.DefaultActivityLimit + 1)
             .Select(a => new TaskActivityResponse(
                 a.Id,
                 a.ActorPrincipalId,
@@ -1009,6 +1227,14 @@ public sealed class TasksController(
                 a.CoAuthorType,
                 a.CoAuthorName))
             .ToListAsync(ct);
+
+        var activitiesHasMore = rawActivities.Count > CursorPagination.DefaultActivityLimit;
+        var activities = activitiesHasMore
+            ? rawActivities.Take(CursorPagination.DefaultActivityLimit).ToList()
+            : rawActivities;
+        var activitiesNextCursor = activitiesHasMore && activities.Count > 0
+            ? CursorPagination.Encode(new CursorPagination.ActivityCursorPayload(activities[^1].CreatedAt, activities[^1].Id))
+            : null;
 
         var cycleIds = await db.CycleTasks
             .AsNoTracking()
@@ -1044,6 +1270,9 @@ public sealed class TasksController(
                 parentTitle = parentInfo.Title;
             }
         }
+
+        var detailLabelsMap = await taskLabelsService.LoadBadgesForTasksAsync([task.Id], ct);
+        var detailLabels = detailLabelsMap.GetValueOrDefault(task.Id, []);
 
         return new TaskDetailResponse(
             task.Id,
@@ -1085,6 +1314,9 @@ public sealed class TasksController(
             activities,
             task.CreatedAt,
             task.UpdatedAt,
-            task.ClosedAt);
+            task.ClosedAt,
+            activitiesHasMore,
+            activitiesNextCursor,
+            detailLabels);
     }
 }

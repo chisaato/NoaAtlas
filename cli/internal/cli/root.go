@@ -113,6 +113,7 @@ func NewRootCmdWithArgs(rawArgs []string) *cobra.Command {
 	rootCmd.AddCommand(newJqlCmd(&profileFlag))
 	rootCmd.AddCommand(newQueryCmd(&profileFlag))
 	rootCmd.AddCommand(newGraphCmd(&profileFlag))
+	rootCmd.AddCommand(newLabelCmd(&profileFlag))
 	rootCmd.AddCommand(newCompletionCmd(&profileFlag))
 
 	registerCompletions(rootCmd, &profileFlag)

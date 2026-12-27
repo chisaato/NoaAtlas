@@ -94,7 +94,14 @@ export type WorkflowItem = Schemas['WorkflowResponse']
 export type ProjectItem = Schemas['ProjectResponse']
 export type ProjectAclItem = Schemas['ProjectAclItemResponse']
 export type TaskItem = Schemas['TaskListItemResponse']
+export type TaskListPage = Schemas['TaskListPageResponse']
+export type TaskLabelBadge = Schemas['TaskLabelBadgeDto']
+export type TaskLabelItem = Schemas['TaskLabelResponse']
+export type TaskActivityItem = Schemas['TaskActivityResponse']
+export type TaskActivityPage = Schemas['TaskActivityPageResponse']
 export type TaskDetail = Schemas['TaskDetailResponse']
+export type TaskServerSortBy = 'updatedAt' | 'createdAt' | 'number'
+export type TaskServerSortDir = 'desc' | 'asc'
 export type TaskLinkDetail = Schemas['TaskLinkDetailResponse']
 export type TaskLinkTypeItem = Schemas['TaskLinkTypeResponse']
 export type TaskLinkTypeTemplate = Schemas['TaskLinkTypeTemplateResponse']
@@ -105,9 +112,32 @@ export interface StarMapEdge extends Omit<Schemas['StarMapEdgeResponse'], 'kind'
   kind: 'Blocks' | 'Directed' | 'RelatesTo' | 'Duplicates' | 'ParentChild'
 }
 
-export interface StarMapGraph {
-  nodes: StarMapNode[]
+export interface StarMapGraph extends Omit<Schemas['StarMapConstellationResponse'], 'edges'> {
   edges: StarMapEdge[]
+}
+
+export function createEmptyStarMapGraph(): StarMapGraph {
+  return {
+    nodes: [],
+    edges: [],
+    totalNodeCount: 0,
+    truncated: false,
+    omittedClosedCount: 0,
+    appliedMaxNodes: 150
+  }
+}
+
+export function normalizeStarMapGraph(raw: Partial<StarMapGraph> | null | undefined): StarMapGraph {
+  const nodes = Array.isArray(raw?.nodes) ? raw.nodes : []
+  const edges = Array.isArray(raw?.edges) ? raw.edges : []
+  return {
+    nodes,
+    edges,
+    totalNodeCount: typeof raw?.totalNodeCount === 'number' ? raw.totalNodeCount : nodes.length,
+    truncated: Boolean(raw?.truncated),
+    omittedClosedCount: typeof raw?.omittedClosedCount === 'number' ? raw.omittedClosedCount : 0,
+    appliedMaxNodes: typeof raw?.appliedMaxNodes === 'number' ? raw.appliedMaxNodes : 150
+  }
 }
 
 export type CycleItem = Schemas['CycleResponse']
@@ -180,6 +210,18 @@ export const RESOLUTION_META: Record<TaskResolution, { label: string }> = {
   NotPlanned: { label: '暂不计划' },
   Duplicate: { label: '重复任务' }
 }
+
+export const LABEL_COLOR_PRESETS = [
+  '#6366f1',
+  '#3b82f6',
+  '#0ea5e9',
+  '#10b981',
+  '#f59e0b',
+  '#ef4444',
+  '#ec4899',
+  '#8b5cf6',
+  '#64748b'
+] as const
 
 // 生成任务详情 URL 段：优先使用短 ID（如 ATLAS-1），无前缀任务退化为全局数字（如 6，避免 # 成为 URL hash）
 export function getTaskRouteKey(target: {

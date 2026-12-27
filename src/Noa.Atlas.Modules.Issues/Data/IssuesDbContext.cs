@@ -36,6 +36,8 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
     public DbSet<TaskLinkTypeDefinition> TaskLinkTypes => Set<TaskLinkTypeDefinition>();
     public DbSet<TaskLink> TaskLinks => Set<TaskLink>();
     public DbSet<TaskActivity> TaskActivities => Set<TaskActivity>();
+    public DbSet<TaskLabel> TaskLabels => Set<TaskLabel>();
+    public DbSet<TaskItemLabel> TaskItemLabels => Set<TaskItemLabel>();
 
     public DbSet<Cycle> Cycles => Set<Cycle>();
     public DbSet<CycleTask> CycleTasks => Set<CycleTask>();
@@ -401,6 +403,8 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
             e.HasIndex(x => new { x.NamespaceProjectId, x.SeqNum }).IsUnique();
             e.HasIndex(x => x.ShortKey).IsUnique().HasFilter("short_key IS NOT NULL");
             e.HasIndex(x => new { x.ProjectId, x.StateId, x.SortOrder });
+            e.HasIndex(x => new { x.ProjectId, x.UpdatedAt, x.Id });
+            e.HasIndex(x => new { x.UpdatedAt, x.Id });
             e.HasIndex(x => x.ParentTaskId);
             e.HasIndex(x => x.AssigneePrincipalId);
 
@@ -506,7 +510,7 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
             e.Property(x => x.NewValue).HasMaxLength(512);
             e.Property(x => x.CoAuthorType).HasMaxLength(CoAuthorContextAccessor.MaxTypeLength);
             e.Property(x => x.CoAuthorName).HasMaxLength(CoAuthorContextAccessor.MaxNameLength);
-            e.HasIndex(x => new { x.TaskId, x.CreatedAt });
+            e.HasIndex(x => new { x.TaskId, x.CreatedAt, x.Id });
             e.HasOne(x => x.Task)
                 .WithMany()
                 .HasForeignKey(x => x.TaskId)
@@ -515,6 +519,42 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
                 .WithMany()
                 .HasForeignKey(x => x.ActorPrincipalId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<TaskLabel>(e =>
+        {
+            e.ToTable("task_labels");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(64).IsRequired();
+            e.Property(x => x.Color).HasMaxLength(24).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(256);
+            e.Property(x => x.GroupKey).HasMaxLength(48);
+            e.Property(x => x.GroupName).HasMaxLength(64);
+            e.HasIndex(x => x.WorkspaceId);
+            e.HasIndex(x => x.ProjectId);
+            e.HasOne(x => x.Workspace)
+                .WithMany()
+                .HasForeignKey(x => x.WorkspaceId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Project)
+                .WithMany()
+                .HasForeignKey(x => x.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TaskItemLabel>(e =>
+        {
+            e.ToTable("task_item_labels");
+            e.HasKey(x => new { x.TaskItemId, x.LabelId });
+            e.HasIndex(x => new { x.LabelId, x.TaskItemId });
+            e.HasOne(x => x.TaskItem)
+                .WithMany(x => x.LabelLinks)
+                .HasForeignKey(x => x.TaskItemId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Label)
+                .WithMany(x => x.TaskLinks)
+                .HasForeignKey(x => x.LabelId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Cycle>(e =>

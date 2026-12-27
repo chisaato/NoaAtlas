@@ -88,7 +88,8 @@ async function handleCreateTask(payload: CreateTaskPayload, done: (ok: boolean) 
       priority: payload.priority,
       cycleId: payload.cycleId,
       emoji: payload.emoji,
-      descriptionMd: payload.descriptionMd
+      descriptionMd: payload.descriptionMd,
+      labelIds: payload.labelIds
     }, targetProject)
     done(true)
     if (payload.continuousAdd) {
@@ -109,7 +110,8 @@ async function handleCreateTask(payload: CreateTaskPayload, done: (ok: boolean) 
       priority: payload.priority,
       cycleId: payload.cycleId,
       emoji: payload.emoji,
-      descriptionMd: payload.descriptionMd
+      descriptionMd: payload.descriptionMd,
+      labelIds: payload.labelIds
     })
     done(true)
     const targetKey = getTaskRouteKey(created)

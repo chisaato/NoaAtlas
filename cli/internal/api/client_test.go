@@ -226,3 +226,215 @@ func TestNewAtlasClientWithWorkspace_InjectsWorkspaceHeaderOnGeneratedAndUploadR
 		t.Fatalf("expected empty X-Workspace-Id when workspace unset, got %q", gotEmptyHeader)
 	}
 }
+
+func TestListTasksPageAndListAllTasks(t *testing.T) {
+	var cursors []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/tasks" {
+			http.NotFound(w, r)
+			return
+		}
+		cur := r.URL.Query().Get("cursor")
+		cursors = append(cursors, cur)
+		w.Header().Set("Content-Type", "application/json")
+		switch cur {
+		case "":
+			_, _ = w.Write([]byte(`{
+				"items": [{
+					"id": "01900000-0000-7000-8000-000000000101",
+					"number": 1,
+					"displayKey": "NOA-1",
+					"projectId": "01900000-0000-7000-8000-000000000010",
+					"projectName": "Core",
+					"isImplicitProject": false,
+					"namespaceProjectId": "01900000-0000-7000-8000-000000000010",
+					"seqNum": 1,
+					"stateId": "01900000-0000-7000-8000-000000000021",
+					"stateName": "Todo",
+					"stateCategory": "Open",
+					"stateColor": "#64748b",
+					"resolution": "None",
+					"title": "First",
+					"priority": "High",
+					"sortOrder": 1,
+					"creatorPrincipalId": "01900000-0000-7000-8000-000000000001",
+					"childTotal": 0,
+					"childDone": 0,
+					"unresolvedBlockerCount": 0,
+					"isReady": true,
+					"cycleIds": [],
+					"mountedProjectIds": [],
+					"createdAt": "2026-12-24T00:00:00Z",
+					"updatedAt": "2026-12-24T00:00:00Z"
+				}],
+				"hasMore": true,
+				"nextCursor": "c2",
+				"totalCount": 2
+			}`))
+		case "c2":
+			_, _ = w.Write([]byte(`{
+				"items": [{
+					"id": "01900000-0000-7000-8000-000000000102",
+					"number": 2,
+					"displayKey": "NOA-2",
+					"projectId": "01900000-0000-7000-8000-000000000010",
+					"projectName": "Core",
+					"isImplicitProject": false,
+					"namespaceProjectId": "01900000-0000-7000-8000-000000000010",
+					"seqNum": 2,
+					"stateId": "01900000-0000-7000-8000-000000000021",
+					"stateName": "Todo",
+					"stateCategory": "Open",
+					"stateColor": "#64748b",
+					"resolution": "None",
+					"title": "Second",
+					"priority": "Low",
+					"sortOrder": 2,
+					"creatorPrincipalId": "01900000-0000-7000-8000-000000000001",
+					"childTotal": 0,
+					"childDone": 0,
+					"unresolvedBlockerCount": 0,
+					"isReady": true,
+					"cycleIds": [],
+					"mountedProjectIds": [],
+					"createdAt": "2026-12-24T00:00:00Z",
+					"updatedAt": "2026-12-24T00:00:00Z"
+				}],
+				"hasMore": false,
+				"nextCursor": null
+			}`))
+		case "loop":
+			_, _ = w.Write([]byte(`{"items": [], "hasMore": true, "nextCursor": "loop"}`))
+		}
+	}))
+	defer srv.Close()
+
+	client, err := api.NewAtlasClient(srv.URL, "pat", srv.Client())
+	if err != nil {
+		t.Fatalf("NewAtlasClient failed: %v", err)
+	}
+
+	page, err := client.ListTasksPage(context.Background(), &api.ListTasksParams{})
+	if err != nil {
+		t.Fatalf("ListTasksPage failed: %v", err)
+	}
+	if len(page.Items) != 1 || !page.HasMore || page.NextCursor == nil || *page.NextCursor != "c2" {
+		t.Fatalf("unexpected page: %+v", page)
+	}
+
+	cursors = nil
+	all, err := client.ListAllTasks(context.Background(), &api.ListTasksParams{})
+	if err != nil {
+		t.Fatalf("ListAllTasks failed: %v", err)
+	}
+	if len(all) != 2 || all[0].DisplayKey != "NOA-1" || all[1].DisplayKey != "NOA-2" {
+		t.Fatalf("unexpected ListAllTasks result: %+v", all)
+	}
+	if len(cursors) != 2 || cursors[0] != "" || cursors[1] != "c2" {
+		t.Fatalf("unexpected cursor sequence: %v", cursors)
+	}
+
+	loopCursor := "loop"
+	if _, err := client.ListAllTasks(context.Background(), &api.ListTasksParams{Cursor: &loopCursor}); err == nil {
+		t.Fatalf("expected error on repeated pagination cursor")
+	}
+}
+
+func TestLabelsCRUDClientMethods(t *testing.T) {
+	const labelID = "01900000-0000-7000-8000-000000000501"
+	var deleted bool
+	var gotProjectQuery string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/api/labels" && r.Method == http.MethodGet:
+			gotProjectQuery = r.URL.Query().Get("projectId")
+			_, _ = w.Write([]byte(`[{
+				"id": "` + labelID + `",
+				"workspaceId": "01900000-0000-7000-8000-000000000099",
+				"projectId": null,
+				"name": "Bug",
+				"color": "#ef4444",
+				"description": "Defect",
+				"groupKey": "type",
+				"groupName": "类型",
+				"scope": "workspace",
+				"sortOrder": 1,
+				"createdAt": "2026-12-27T00:00:00Z",
+				"updatedAt": "2026-12-27T00:00:00Z"
+			}]`))
+		case r.URL.Path == "/api/labels" && r.Method == http.MethodPost:
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{
+				"id": "` + labelID + `",
+				"workspaceId": "01900000-0000-7000-8000-000000000099",
+				"projectId": null,
+				"name": "Bug",
+				"color": "#ef4444",
+				"description": "Defect",
+				"groupKey": "type",
+				"groupName": "类型",
+				"scope": "workspace",
+				"sortOrder": 1,
+				"createdAt": "2026-12-27T00:00:00Z",
+				"updatedAt": "2026-12-27T00:00:00Z"
+			}`))
+		case r.URL.Path == "/api/labels/"+labelID && r.Method == http.MethodPatch:
+			_, _ = w.Write([]byte(`{
+				"id": "` + labelID + `",
+				"workspaceId": "01900000-0000-7000-8000-000000000099",
+				"projectId": null,
+				"name": "Bugfix",
+				"color": "#dc2626",
+				"description": "Defect",
+				"groupKey": "type",
+				"groupName": "类型",
+				"scope": "workspace",
+				"sortOrder": 1,
+				"createdAt": "2026-12-27T00:00:00Z",
+				"updatedAt": "2026-12-27T00:00:00Z"
+			}`))
+		case r.URL.Path == "/api/labels/"+labelID && r.Method == http.MethodDelete:
+			deleted = true
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client, err := api.NewAtlasClient(srv.URL, "pat", srv.Client())
+	if err != nil {
+		t.Fatalf("NewAtlasClient failed: %v", err)
+	}
+
+	labels, err := client.ListLabels(context.Background(), nil)
+	if err != nil || len(labels) != 1 || labels[0].Name != "Bug" {
+		t.Fatalf("ListLabels failed: labels=%+v err=%v", labels, err)
+	}
+	if gotProjectQuery != "" {
+		t.Fatalf("expected empty projectId query, got %q", gotProjectQuery)
+	}
+
+	color := "#ef4444"
+	created, err := client.CreateLabel(context.Background(), api.CreateLabelRequest{
+		Name:  "Bug",
+		Color: &color,
+	})
+	if err != nil || created.Name != "Bug" || created.Id != labels[0].Id {
+		t.Fatalf("CreateLabel failed: created=%+v err=%v", created, err)
+	}
+
+	newName := "Bugfix"
+	updated, err := client.UpdateLabel(context.Background(), created.Id, api.UpdateLabelRequest{
+		Name: &newName,
+	})
+	if err != nil || updated.Name != "Bugfix" {
+		t.Fatalf("UpdateLabel failed: updated=%+v err=%v", updated, err)
+	}
+
+	if err := client.DeleteLabel(context.Background(), created.Id); err != nil || !deleted {
+		t.Fatalf("DeleteLabel failed: deleted=%v err=%v", deleted, err)
+	}
+}

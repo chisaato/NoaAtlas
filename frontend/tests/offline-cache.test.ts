@@ -11,9 +11,12 @@ import {
   writeOfflineRecord
 } from '../app/utils/offlineDb'
 import {
+  buildStarMapCacheKey,
   buildTaskDetailFromEntity,
+  capTaskListForCache,
   clearAtlasMemoryCache,
-  shouldRevalidateCacheKey
+  shouldRevalidateCacheKey,
+  TASK_QUERY_CACHE_MAX_ITEMS
 } from '../app/composables/useAtlasCache'
 import type { TaskItem } from '../app/types/atlas'
 
@@ -89,6 +92,23 @@ describe('offlineDb & SWR cache helpers', () => {
     expect(preview.children).toEqual([])
     expect(preview.links).toEqual([])
     expect(preview.activities).toEqual([])
+    expect(preview.activitiesHasMore).toBe(false)
+    expect(preview.activitiesNextCursor).toBeNull()
     expect(preview.aliases).toEqual(['ATLAS-1'])
+  })
+
+  it('caps cached task query lists at 200 items and separates starMap cache keys by includeClosed', () => {
+    expect(TASK_QUERY_CACHE_MAX_ITEMS).toBe(200)
+    const many = Array.from({ length: 245 }, (_, i) => ({ id: `t-${i}` }) as unknown as TaskItem)
+    const capped = capTaskListForCache(many)
+    expect(capped).toHaveLength(200)
+    expect(capped[0]?.id).toBe('t-0')
+    expect(capped[199]?.id).toBe('t-199')
+
+    const small = many.slice(0, 12)
+    expect(capTaskListForCache(small)).toBe(small)
+
+    expect(buildStarMapCacheKey('project', 'p-1', false)).toBe('project:p-1:active')
+    expect(buildStarMapCacheKey('project', 'p-1', true)).toBe('project:p-1:all')
   })
 })

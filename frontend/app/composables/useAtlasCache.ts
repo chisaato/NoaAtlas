@@ -9,11 +9,18 @@ import {
   writeOfflineRecord
 } from '../utils/offlineDb'
 import { clearAtlasPersistenceStorage } from '../utils/pagePersistence'
-import type { StarMapGraph, TaskDetail, TaskItem } from '~/types/atlas'
-import type { WorkspaceMetadata } from '~/composables/useAtlasWorkspace'
+import { normalizeStarMapGraph, type StarMapGraph, type TaskDetail, type TaskItem } from '../types/atlas'
+import type { WorkspaceMetadata } from './useAtlasWorkspace'
 
 export const DEFAULT_REVALIDATE_THROTTLE_MS = 3_000
+export const TASK_QUERY_CACHE_MAX_ITEMS = 200
 const CACHE_OWNER_KEY = 'noa_atlas_cache_owner_user_id'
+
+// 单查询键最多缓存前 200 条，超出部分走纯在线分页，防止 IndexedDB 膨胀
+export function capTaskListForCache(items: TaskItem[], maxItems = TASK_QUERY_CACHE_MAX_ITEMS): TaskItem[] {
+  if (items.length <= maxItems) return items
+  return items.slice(0, maxItems)
+}
 
 interface MemoryEntry<T = unknown> {
   value: T
@@ -63,7 +70,9 @@ export function buildTaskDetailFromEntity(item: TaskItem): TaskDetail {
     aliases,
     children: [],
     links: [],
-    activities: []
+    activities: [],
+    activitiesHasMore: false,
+    activitiesNextCursor: null
   }
 }
 
@@ -73,6 +82,8 @@ export function toTaskEntity(detail: TaskDetail): TaskItem {
     children: _children,
     links: _links,
     activities: _activities,
+    activitiesHasMore: _activitiesHasMore,
+    activitiesNextCursor: _activitiesNextCursor,
     parentTitle: _parentTitle,
     ...rest
   } = detail
@@ -92,19 +103,26 @@ export function buildTaskQueryCacheKey(params: {
   readyOnly: boolean
   appliedJql: string
   searchText: string
+  displayMode?: string
+  sortField?: string
+  sortDir?: string
 }): string {
-  return JSON.stringify([
+  const base = [
     params.scopeKind,
     params.scopeId,
     params.quickFilter,
     params.readyOnly,
     params.appliedJql.trim(),
     params.searchText.trim().toLowerCase()
-  ])
+  ]
+  if (params.displayMode || params.sortField || params.sortDir) {
+    base.push(params.displayMode ?? '', params.sortField ?? '', params.sortDir ?? '')
+  }
+  return JSON.stringify(base)
 }
 
-export function buildStarMapCacheKey(scopeKind: string, scopeId: string): string {
-  return `${scopeKind}:${scopeId}`
+export function buildStarMapCacheKey(scopeKind: string, scopeId: string, includeClosed = false): string {
+  return `${scopeKind}:${scopeId}:${includeClosed ? 'all' : 'active'}`
 }
 
 function readOwnerUserId(): string | null {
@@ -247,18 +265,20 @@ export function useAtlasCache() {
     const ns = resolveNamespace()
     if (!ns) return
     const now = Date.now()
+    const capped = capTaskListForCache(items)
     memoryCache.set(memKey(ns.userId, ns.workspaceId, 'taskQueries', queryKey), {
-      value: items,
+      value: capped,
       updatedAt: now
     })
-    await writeOfflineRecord('taskQueries', ns.userId, ns.workspaceId, queryKey, items, now)
-    await upsertTaskEntities(items, ns.workspaceId)
+    await writeOfflineRecord('taskQueries', ns.userId, ns.workspaceId, queryKey, capped, now)
+    await upsertTaskEntities(capped, ns.workspaceId)
   }
 
   function getCachedStarMapSync(scopeKey: string): StarMapGraph | null {
     const ns = resolveNamespace()
     if (!ns) return null
-    return (memoryCache.get(memKey(ns.userId, ns.workspaceId, 'starMaps', scopeKey))?.value as StarMapGraph | undefined) ?? null
+    const cached = memoryCache.get(memKey(ns.userId, ns.workspaceId, 'starMaps', scopeKey))?.value as Partial<StarMapGraph> | undefined
+    return cached ? normalizeStarMapGraph(cached) : null
   }
 
   async function readCachedStarMap(scopeKey: string): Promise<StarMapGraph | null> {
@@ -266,13 +286,14 @@ export function useAtlasCache() {
     if (!ns) return null
     const sync = getCachedStarMapSync(scopeKey)
     if (sync) return sync
-    const rec = await readOfflineRecord<StarMapGraph>('starMaps', ns.userId, ns.workspaceId, scopeKey)
+    const rec = await readOfflineRecord<Partial<StarMapGraph>>('starMaps', ns.userId, ns.workspaceId, scopeKey)
     if (!rec) return null
+    const normalized = normalizeStarMapGraph(rec.value)
     memoryCache.set(memKey(ns.userId, ns.workspaceId, 'starMaps', scopeKey), {
-      value: rec.value,
+      value: normalized,
       updatedAt: rec.updatedAt
     })
-    return rec.value
+    return normalized
   }
 
   async function writeCachedStarMap(scopeKey: string, graph: StarMapGraph): Promise<void> {
@@ -463,7 +484,7 @@ export function useAtlasCache() {
         const parsed = JSON.parse(localKey) as [string, string]
         if (parsed[0] === 'project' && parsed[1] === projectId) {
           const list = entry.value as TaskItem[]
-          const next = [created, ...list.filter(i => i.id !== created.id)]
+          const next = capTaskListForCache([created, ...list.filter(i => i.id !== created.id)])
           entry.value = next
           void writeOfflineRecord('taskQueries', ns.userId, ns.workspaceId, localKey, next)
         }

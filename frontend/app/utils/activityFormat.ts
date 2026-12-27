@@ -29,7 +29,8 @@ const FIELD_LABELS: Record<string, string> = {
   projectId: '所属项目',
   parent: '父任务',
   subtask: '子任务',
-  cycle: '周期'
+  cycle: '周期',
+  labels: '标签'
 }
 
 // 按字段分开从单一真相源（atlas.ts 枚举元数据）派生中文标签，避免 None 等同名枚举值互相覆盖
@@ -133,6 +134,20 @@ export function formatActivitySummary(act: Pick<ActivityLike, 'action' | 'field'
     }
     case 'COMMENTED':
       return '发表了评论'
+    case 'LABELS_CHANGED': {
+      const oldText = act.oldValue?.trim()
+      const newText = act.newValue?.trim()
+      if (oldText && newText) {
+        return `将标签从「${oldText}」更新为「${newText}」`
+      }
+      if (newText) {
+        return `添加了标签「${newText}」`
+      }
+      if (oldText) {
+        return `移除了标签「${oldText}」`
+      }
+      return '更新了任务标签'
+    }
     case 'UPDATED': {
       if (act.field === 'description' || act.field === 'descriptionMd') {
         return '更新了正文描述'

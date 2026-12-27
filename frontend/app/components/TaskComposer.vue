@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PRIORITY_META, type CycleItem, type ProjectItem, type TaskPriority } from '~/types/atlas'
+import { PRIORITY_META, type CycleItem, type ProjectItem, type TaskLabelItem, type TaskPriority } from '~/types/atlas'
 import { COMPOSER_NONE_VALUE, isComposerSubmitShortcut } from '~/utils/taskComposer'
 import type { CreateTaskPayload } from '~/composables/useTaskComposer'
 
@@ -20,8 +20,56 @@ const emit = defineEmits<{
   expand: []
 }>()
 
+const api = useAtlasApi()
 const { draft, draftRestored, clearDraft, resetAfterCreate } = useTaskComposer()
 const titleInputRef = ref<HTMLInputElement | null>(null)
+const availableLabels = ref<TaskLabelItem[]>([])
+const loadingLabels = ref(false)
+let labelsLoadSeq = 0
+
+const selectedLabelIds = computed<string[]>({
+  get: () => draft.value.labelIds ?? [],
+  set: (ids: string[]) => {
+    draft.value.labelIds = ids
+  }
+})
+
+const selectedLabelItems = computed(() => {
+  const byId = new Map(availableLabels.value.map(l => [l.id, l]))
+  return selectedLabelIds.value
+    .map(id => byId.get(id))
+    .filter((l): l is TaskLabelItem => Boolean(l))
+})
+
+async function loadComposerLabels(projectId: string | undefined) {
+  const seq = ++labelsLoadSeq
+  loadingLabels.value = true
+  try {
+    const list = await api.listLabels(projectId || undefined)
+    if (seq !== labelsLoadSeq) return
+    availableLabels.value = list
+    const validIds = new Set(list.map(l => l.id))
+    if (selectedLabelIds.value.some(id => !validIds.has(id))) {
+      selectedLabelIds.value = selectedLabelIds.value.filter(id => validIds.has(id))
+    }
+  } catch {
+    if (seq === labelsLoadSeq) {
+      availableLabels.value = []
+    }
+  } finally {
+    if (seq === labelsLoadSeq) {
+      loadingLabels.value = false
+    }
+  }
+}
+
+watch(
+  () => draft.value.projectId,
+  (pid) => {
+    void loadComposerLabels(pid || undefined)
+  },
+  { immediate: true }
+)
 
 const projectItems = computed(() =>
   props.projects.map(p => ({
@@ -86,6 +134,7 @@ function submit() {
       cycleId: draft.value.cycleId === COMPOSER_NONE_VALUE ? undefined : draft.value.cycleId,
       emoji: draft.value.emoji === COMPOSER_NONE_VALUE ? undefined : draft.value.emoji,
       descriptionMd: draft.value.descriptionMd.trim() || undefined,
+      labelIds: selectedLabelIds.value.length > 0 ? selectedLabelIds.value : undefined,
       continuousAdd: continuous
     },
     (ok: boolean) => {
@@ -147,6 +196,17 @@ function onTitleKeydown(e: KeyboardEvent) {
         >
       </div>
 
+      <div v-if="selectedLabelItems.length > 0" class="flex flex-wrap items-center gap-1.5">
+        <TaskLabelBadge
+          v-for="label in selectedLabelItems"
+          :key="label.id"
+          :label="label"
+          size="xs"
+          removable
+          @remove="selectedLabelIds = selectedLabelIds.filter(id => id !== label.id)"
+        />
+      </div>
+
       <LiveMarkdownEditor
         v-model="draft.descriptionMd"
         :project-id="draft.projectId || undefined"
@@ -192,6 +252,13 @@ function onTitleKeydown(e: KeyboardEvent) {
             variant="soft"
             class="min-w-36"
             aria-label="所属 Cycle"
+          />
+          <TaskLabelPicker
+            v-model="selectedLabelIds"
+            :labels="availableLabels"
+            :loading="loadingLabels"
+            compact-trigger
+            placeholder="标签"
           />
         </div>
 

@@ -18,6 +18,9 @@ cmd.get.workflows.short: 列出工作流定义
 cmd.graph.short: 查看任务依赖 DAG（星图 Constellation）
 cmd.help.short: 查看任意命令的帮助信息
 cmd.jql.short: 查看 JQL 语法模式或校验 JQL 查询语句
+cmd.label.create.short: 创建工作区或项目级标签
+cmd.label.list.short: 列出工作区及可选项目级标签
+cmd.label.short: 管理工作区与项目标签
 cmd.link.short: 在两个任务间建立带类型的关联关系
 cmd.mv.short: 将任务流转到指定工作流状态
 cmd.patch.short: 通过 key=value 参数或 Markdown 文件增量更新任务
@@ -36,6 +39,7 @@ flag.create.blocked-by: 阻塞本新建任务的前置任务 Key（可重复指�
 flag.create.blocks: 被本新建任务阻塞的后续任务 Key（可重复指定）
 flag.create.body: Markdown 任务正文描述
 flag.create.cycle: 初始所属周期名称或 ID
+flag.create.label: 附加标签名称或 ID（可重复指定）
 flag.create.parent: 父任务 Key 或 ID
 flag.create.priority: "初始优先级：None|Low|Medium|High|Urgent"
 flag.create.project: 目标项目 Key 前缀
@@ -52,6 +56,14 @@ flag.global.workspace: 工作空间 UUID（覆盖 ATLAS_WORKSPACE 与 default_wo
 flag.graph.cycle: 按周期名称或 ID 筛选
 flag.graph.output: "输出格式：table|json|yaml|dot"
 flag.graph.root: 从指定根任务 Key 或 ID 展开星图
+flag.label.create.color: "标签颜色（如 #ef4444）"
+flag.label.create.description: 可选标签说明
+flag.label.create.group: "互斥标签组标识（如 type）"
+flag.label.create.group-name: 互斥标签组显示名
+flag.label.create.output: "输出格式：table|json|yaml"
+flag.label.create.project: 创建为指定项目的专属标签（项目前缀或 ID）
+flag.label.list.output: "输出格式：table|wide|json|yaml"
+flag.label.list.project: 一并列出指定项目的专属标签（项目前缀或 ID）
 flag.version.output: "输出格式：text|json|yaml"
 flag.version.server: 同时探测已配置服务端的 /api/meta 版本信息
 usage.footer.more_info: 使用 "{{.CommandPath}} [command] --help" 查看子命令的详细帮助。

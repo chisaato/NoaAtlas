@@ -273,8 +273,8 @@ func (c *AtlasClient) ListWorkflows(ctx context.Context) ([]WorkflowResponse, er
 	return *resp.JSON200, nil
 }
 
-// ListTasks 按筛选条件获取任务列表。
-func (c *AtlasClient) ListTasks(ctx context.Context, params *ListTasksParams) ([]TaskListItemResponse, error) {
+// ListTasksPage 按筛选条件获取单页任务列表及游标分页元数据。
+func (c *AtlasClient) ListTasksPage(ctx context.Context, params *ListTasksParams) (*TaskListPageResponse, error) {
 	resp, err := c.raw.ListTasksWithResponse(ctx, params)
 	if err != nil {
 		return nil, err
@@ -283,9 +283,59 @@ func (c *AtlasClient) ListTasks(ctx context.Context, params *ListTasksParams) ([
 		return nil, parseAPIError(resp.StatusCode(), resp.Body)
 	}
 	if resp.JSON200 == nil {
-		return []TaskListItemResponse{}, nil
+		return &TaskListPageResponse{Items: []TaskListItemResponse{}}, nil
 	}
-	return *resp.JSON200, nil
+	if resp.JSON200.Items == nil {
+		resp.JSON200.Items = []TaskListItemResponse{}
+	}
+	return resp.JSON200, nil
+}
+
+// ListTasks 按筛选条件获取单页任务列表条目。
+func (c *AtlasClient) ListTasks(ctx context.Context, params *ListTasksParams) ([]TaskListItemResponse, error) {
+	page, err := c.ListTasksPage(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	return page.Items, nil
+}
+
+// ListAllTasks 自动循环游标翻页拉取全部匹配任务。
+func (c *AtlasClient) ListAllTasks(ctx context.Context, params *ListTasksParams) ([]TaskListItemResponse, error) {
+	var pageParams ListTasksParams
+	if params != nil {
+		pageParams = *params
+	}
+	if pageParams.Limit == nil || *pageParams.Limit <= 0 {
+		defaultPageSize := int32(100)
+		pageParams.Limit = &defaultPageSize
+	}
+
+	all := make([]TaskListItemResponse, 0)
+	seenCursors := make(map[string]struct{})
+
+	for {
+		page, err := c.ListTasksPage(ctx, &pageParams)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, page.Items...)
+
+		if !page.HasMore || page.NextCursor == nil {
+			break
+		}
+		next := strings.TrimSpace(*page.NextCursor)
+		if next == "" {
+			break
+		}
+		if _, dup := seenCursors[next]; dup {
+			return nil, fmt.Errorf("分页游标重复，已中止拉取以防止死循环")
+		}
+		seenCursors[next] = struct{}{}
+		pageParams.Cursor = &next
+	}
+
+	return all, nil
 }
 
 // GetTask 获取单条任务详情（含正文、关联与活动/评论）。
@@ -316,6 +366,7 @@ type CreateTaskPayload struct {
 	ParentTaskID        *openapi_types.UUID `json:"parentTaskId,omitempty"`
 	AssigneePrincipalID *openapi_types.UUID `json:"assigneePrincipalId,omitempty"`
 	CycleID             *openapi_types.UUID `json:"cycleId,omitempty"`
+	LabelIDs            []openapi_types.UUID `json:"labelIds,omitempty"`
 }
 
 // CreateTask 创建新任务。
@@ -660,6 +711,75 @@ func (c *AtlasClient) GetStarMap(ctx context.Context, params *GetStarMapConstell
 		return &StarMapConstellationResponse{}, nil
 	}
 	return resp.JSON200, nil
+}
+
+// ListLabels 获取当前工作区共享标签及可选项目专属标签。
+func (c *AtlasClient) ListLabels(ctx context.Context, projectID *openapi_types.UUID) ([]TaskLabelResponse, error) {
+	var params *ListLabelsParams
+	if projectID != nil {
+		params = &ListLabelsParams{ProjectId: projectID}
+	}
+	resp, err := c.raw.ListLabelsWithResponse(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode() < 200 || resp.StatusCode() >= 300 {
+		return nil, parseAPIError(resp.StatusCode(), resp.Body)
+	}
+	if resp.JSON200 == nil {
+		return []TaskLabelResponse{}, nil
+	}
+	return *resp.JSON200, nil
+}
+
+// CreateLabel 创建工作区级或项目级标签。
+func (c *AtlasClient) CreateLabel(ctx context.Context, req CreateLabelRequest) (*TaskLabelResponse, error) {
+	resp, err := c.raw.CreateLabelWithResponse(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode() < 200 || resp.StatusCode() >= 300 {
+		return nil, parseAPIError(resp.StatusCode(), resp.Body)
+	}
+	if resp.JSON201 != nil {
+		return resp.JSON201, nil
+	}
+	var created TaskLabelResponse
+	if err := json.Unmarshal(resp.Body, &created); err != nil {
+		return nil, fmt.Errorf("解析创建标签响应失败: %w", err)
+	}
+	return &created, nil
+}
+
+// UpdateLabel 更新指定标签的名称、颜色、描述或互斥组配置。
+func (c *AtlasClient) UpdateLabel(ctx context.Context, id openapi_types.UUID, req UpdateLabelRequest) (*TaskLabelResponse, error) {
+	resp, err := c.raw.UpdateLabelWithResponse(ctx, id, req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode() < 200 || resp.StatusCode() >= 300 {
+		return nil, parseAPIError(resp.StatusCode(), resp.Body)
+	}
+	if resp.JSON200 != nil {
+		return resp.JSON200, nil
+	}
+	var updated TaskLabelResponse
+	if err := json.Unmarshal(resp.Body, &updated); err != nil {
+		return nil, fmt.Errorf("解析更新标签响应失败: %w", err)
+	}
+	return &updated, nil
+}
+
+// DeleteLabel 删除指定标签。
+func (c *AtlasClient) DeleteLabel(ctx context.Context, id openapi_types.UUID) error {
+	resp, err := c.raw.DeleteLabelWithResponse(ctx, id)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode() < 200 || resp.StatusCode() >= 300 {
+		return parseAPIError(resp.StatusCode(), resp.Body)
+	}
+	return nil
 }
 
 // AddTaskLinkPayload 封装创建任务关联的请求体，避免可空枚举 union 零值污染 JSON。

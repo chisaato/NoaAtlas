@@ -21,6 +21,17 @@ public sealed class SavedViewsController(
 {
     public sealed record ValidateJqlRequest(string? Jql);
 
+    public sealed record JqlFieldSchemaDto(
+        string Name,
+        string ValueType,
+        IReadOnlyList<string> Operators,
+        bool SupportsEmpty);
+
+    public sealed record JqlSchemaResponse(
+        IReadOnlyList<string> Fields,
+        IReadOnlyList<JqlFieldSchemaDto> FieldSchemas,
+        IReadOnlyList<string> Functions);
+
     public sealed record JqlValidationResponse(bool Valid, IReadOnlyList<string> Fields);
 
     public sealed record JqlValidationErrorResponse(
@@ -58,6 +69,45 @@ public sealed class SavedViewsController(
         bool IsPinned,
         int SortOrder,
         DateTimeOffset CreatedAt);
+
+    [HttpGet("jql/schema")]
+    [EndpointName("getJqlSchema")]
+    [ProducesResponseType(typeof(JqlSchemaResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    public ActionResult<JqlSchemaResponse> GetJqlSchema()
+    {
+        var fieldSchemas = new JqlFieldSchemaDto[]
+        {
+            new("project", "string", ["=", "!=", "IN", "NOT IN"], false),
+            new("key", "string", ["=", "!=", "~", "IN", "NOT IN", "IS EMPTY", "IS NOT EMPTY"], true),
+            new("number", "number", ["=", "!=", ">", ">=", "<", "<=", "IN", "NOT IN"], false),
+            new("title", "string", ["=", "!=", "~"], false),
+            new("text", "string", ["=", "~", "IS EMPTY", "IS NOT EMPTY"], true),
+            new("status", "string", ["=", "!=", "IN", "NOT IN"], false),
+            new("category", "enum", ["=", "!=", "IN", "NOT IN"], false),
+            new("resolution", "enum", ["=", "!=", "IN", "NOT IN"], false),
+            new("priority", "enum", ["=", "!=", ">", ">=", "<", "<=", "IN", "NOT IN"], false),
+            new("assignee", "principal", ["=", "!=", "IN", "NOT IN", "IS EMPTY", "IS NOT EMPTY"], true),
+            new("creator", "principal", ["=", "!=", "IN", "NOT IN"], false),
+            new("cycle", "cycle", ["=", "!=", "IN", "NOT IN", "IS EMPTY", "IS NOT EMPTY"], true),
+            new("parent", "task", ["=", "!=", "IS EMPTY", "IS NOT EMPTY"], true),
+            new("label", "label", ["=", "!=", "IN", "NOT IN", "IS EMPTY", "IS NOT EMPTY"], true),
+            new("isImplicit", "boolean", ["=", "!="], false),
+            new("created", "datetime", ["=", "!=", ">", ">=", "<", "<="], false),
+            new("updated", "datetime", ["=", "!=", ">", ">=", "<", "<="], false),
+            new("closed", "datetime", ["=", "!=", ">", ">=", "<", "<=", "IS EMPTY", "IS NOT EMPTY"], true)
+        };
+
+        var functions = new[]
+        {
+            "isReady()", "inSubtree()", "linkedIssues()",
+            "currentUser()", "membersOf()",
+            "currentCycle()", "openSprints()", "futureSprints()", "closedSprints()",
+            "now()", "startOfDay()", "endOfDay()", "startOfWeek()", "endOfWeek()", "startOfMonth()"
+        };
+
+        return Ok(new JqlSchemaResponse(JqlCompiler.SupportedFields, fieldSchemas, functions));
+    }
 
     [HttpPost("jql/validate")]
     [EndpointName("validateJql")]
