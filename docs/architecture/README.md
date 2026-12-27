@@ -17,3 +17,19 @@
 | **前端栈** | **升级为 Nuxt 4 + `@nuxt/ui` v4** | 内置 Vite + Vue + `@nuxt/ui`，不强制 `ssr: false`，桌面端与移动端共享同一套领域接口 |
 | **数据基石** | **PostgreSQL 18 (`ltree` + `JSONB`) + EF Migrations** | 内部外键全用 `UUID`；对外统一用全局数字 ID (`#42`) 与可选短 ID (`ENG-42`) + 别名 |
 | **需求驱动** | **真实 User Story 优先** | 以实际痛点与日常使用体验裁剪字段和交互，不做纯形式化流程 |
+
+## 核心深模块目录指针
+
+改动对应领域前优先从以下深模块入口切入：
+
+| 端 | 路径 | 职责 |
+| :--- | :--- | :--- |
+| **后端** | `src/Noa.Atlas.Modules.Issues/Features/Tasks/TaskQueryService.cs` | 任务分页、详情聚合与动态流读模型 Seam |
+| **后端** | `src/Noa.Atlas.Modules.Issues/Features/AuthAcl/OidcAuthFlowService.cs` | OIDC PKCE、Callback 交换与 PendingLink 核销流程 |
+| **后端** | `src/Noa.Atlas.Modules.Issues/Features/StarMap/` | `TaskLinkService`（连线/环检测）与 `StarMapConstellationService`（星图防爆） |
+| **后端** | `src/Noa.Atlas.Modules.Issues/Features/Jql/` | `JqlCompiler`、`JqlLinkedIssuesResolver` 与纯内存 `JqlTemporalEvaluator` |
+| **后端** | `src/Noa.Atlas.Modules.Issues/Data/Configurations/` | EF Core `IEntityTypeConfiguration<T>` 实体映射配置 |
+| **前端** | `frontend/app/composables/` | `useWorkspaceMutations`、`useWorkspaceTaskFeed`、`useTaskDetailSession`、`useTaskDetailDraft` |
+| **前端** | `frontend/app/api/` | 共享 `AtlasTransport` Seam 的分域 API 模块（`auth`/`workspaces`/`tasks`/`labels`/`starmap`/`attachments`） |
+| **CLI** | `cli/internal/cli/task_query.go` & `cli/internal/cli/render/` | 任务分页查询执行器 `TaskQueryRunner` 与零 Cobra 依赖纯渲染函数 |
+| **CLI** | `cli/internal/api/` & `cli/internal/tui/` | 共享 `client.go` 传输层的分域客户端；TUI 纯状态（`picker_state.go`/`task_filter.go`）与异步 `commands.go` |

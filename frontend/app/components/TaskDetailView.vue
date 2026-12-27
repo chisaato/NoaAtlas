@@ -21,14 +21,6 @@ import {
   buildTaskMarkdownLink,
   parseLinkOptionValue
 } from '~/utils/taskLinks'
-import {
-  mergeTaskDetailWithDraft,
-  readScrollPosition,
-  readTaskDetailDraft,
-  writeScrollPosition,
-  writeTaskDetailDraft,
-  type TaskDetailDirtyField
-} from '~/utils/pagePersistence'
 
 const props = withDefaults(defineProps<{
   task: TaskDetail
@@ -68,7 +60,6 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
-const cache = useAtlasCache()
 const descEditorRef = ref<{ resetAfterSubmit: () => void } | null>(null)
 const activityFeedRef = ref<{ resetComposer: (options?: { resetFilter?: boolean }) => void } | null>(null)
 const titleTextareaRef = ref<HTMLTextAreaElement | null>(null)
@@ -153,59 +144,44 @@ function handleNetworkChange() {
   }
 }
 
-watch(
-  () => props.serverResetSeq,
-  (nextSeq, prevSeq) => {
-    if (!nextSeq || nextSeq === prevSeq) return
-    dirtyFields.value = new Set()
-    titleDraft.value = props.task.title
-    descDraft.value = props.task.descriptionMd ?? ''
-    const ns = cache.resolveNamespace()
-    if (ns && props.task.id) {
-      clearTaskDetailDraft(ns.userId, ns.workspaceId, props.task.id)
-    }
-  }
-)
-
 const scrollContainerRef = ref<HTMLElement | null>(null)
-const titleDraft = ref('')
 const titleSaving = ref(false)
-const descDraft = ref('')
-const shortKeyDraft = ref('')
-const commentDraft = ref('')
-const childTitleDraft = ref('')
-const dirtyFields = ref<Set<TaskDetailDirtyField>>(new Set())
-const currentLoadedTaskId = ref<string | null>(null)
 const linkTargetKey = ref('')
 const linkOptionValue = ref('blocks:Outward')
 const linkSubmitting = ref(false)
 const deleteModalOpen = ref(false)
 const cancelDeleteBtnRef = ref<{ $el?: HTMLElement } | HTMLElement | null>(null)
 
-function persistDetailDraft() {
-  const ns = cache.resolveNamespace()
-  const taskId = props.task.id
-  if (!ns || !taskId) return
-  writeTaskDetailDraft(ns.userId, ns.workspaceId, taskId, {
-    title: titleDraft.value,
-    descriptionMd: descDraft.value,
-    comment: commentDraft.value,
-    childTitle: childTitleDraft.value,
-    dirtyFields: Array.from(dirtyFields.value),
-    updatedAt: Date.now()
-  })
-}
-
-function setFieldDirty(field: TaskDetailDirtyField, dirty: boolean) {
-  const next = new Set(dirtyFields.value)
-  if (dirty) {
-    next.add(field)
-  } else {
-    next.delete(field)
+const {
+  titleDraft,
+  descDraft,
+  shortKeyDraft,
+  commentDraft,
+  childTitleDraft,
+  shortKeyDirty,
+  setFieldDirty,
+  captureScrollPosition
+} = useTaskDetailDraft({
+  task: toRef(props, 'task'),
+  serverResetSeq: toRef(props, 'serverResetSeq'),
+  scrollContainerRef,
+  onTaskSwitch: ({ hasChildDraft }) => {
+    titleSaving.value = false
+    deleteModalOpen.value = false
+    showAddLinkForm.value = false
+    relationsCollapsed.value = false
+    showAddChildForm.value = hasChildDraft
+    descEditorRef.value?.resetAfterSubmit()
+    activityFeedRef.value?.resetComposer({ resetFilter: false })
+    void nextTick(() => {
+      autoResizeTextarea(titleTextareaRef.value)
+    })
   }
-  dirtyFields.value = next
-  persistDetailDraft()
-}
+})
+
+watch(() => props.task, () => {
+  titleSaving.value = false
+})
 
 function handleTitleInput() {
   setFieldDirty('title', titleDraft.value !== props.task.title)
@@ -235,57 +211,6 @@ function focusCancelDelete(e: Event) {
   })
 }
 
-watch(
-  () => props.task,
-  (t) => {
-    const ns = cache.resolveNamespace()
-    const isTaskSwitch = currentLoadedTaskId.value !== t.id
-    if (isTaskSwitch) {
-      currentLoadedTaskId.value = t.id
-      const saved = ns ? readTaskDetailDraft(ns.userId, ns.workspaceId, t.id) : null
-      const merged = mergeTaskDetailWithDraft(t, saved)
-      titleDraft.value = merged.title
-      descDraft.value = merged.descriptionMd
-      commentDraft.value = merged.comment
-      childTitleDraft.value = merged.childTitle
-      dirtyFields.value = new Set(merged.dirtyFields)
-      shortKeyDraft.value = t.shortKey ?? ''
-      titleSaving.value = false
-      deleteModalOpen.value = false
-      showAddLinkForm.value = false
-      relationsCollapsed.value = false
-      showAddChildForm.value = Boolean(childTitleDraft.value.trim())
-      descEditorRef.value?.resetAfterSubmit()
-      activityFeedRef.value?.resetComposer({ resetFilter: false })
-      void nextTick(() => {
-        autoResizeTextarea(titleTextareaRef.value)
-      })
-      if (ns) {
-        const scrollPos = readScrollPosition(ns.userId, ns.workspaceId, `task:${t.id}`)
-        if (scrollPos) {
-          void nextTick(() => {
-            if (scrollContainerRef.value) {
-              scrollContainerRef.value.scrollTop = scrollPos.top
-            }
-          })
-        }
-      }
-      return
-    }
-
-    // 同一任务 SWR 回源刷新：绝不覆盖处于 dirty 状态的本地草稿
-    if (!dirtyFields.value.has('title')) {
-      titleDraft.value = t.title
-    }
-    if (!dirtyFields.value.has('description')) {
-      descDraft.value = t.descriptionMd ?? ''
-    }
-    shortKeyDraft.value = t.shortKey ?? ''
-    titleSaving.value = false
-  },
-  { immediate: true }
-)
-
 onMounted(() => {
   if (typeof window !== 'undefined') {
     window.addEventListener('online', handleNetworkChange)
@@ -298,13 +223,7 @@ onBeforeUnmount(() => {
     window.removeEventListener('online', handleNetworkChange)
     window.removeEventListener('offline', handleNetworkChange)
   }
-  const ns = cache.resolveNamespace()
-  if (ns && scrollContainerRef.value && props.task.id) {
-    writeScrollPosition(ns.userId, ns.workspaceId, `task:${props.task.id}`, {
-      top: scrollContainerRef.value.scrollTop,
-      left: scrollContainerRef.value.scrollLeft
-    })
-  }
+  captureScrollPosition()
 })
 
 const currentProject = computed(() =>
@@ -383,11 +302,6 @@ watch(
   },
   { immediate: true }
 )
-
-const shortKeyDirty = computed(() => {
-  const next = shortKeyDraft.value.trim().toUpperCase()
-  return Boolean(next) && next !== (props.task.shortKey ?? '')
-})
 
 const saveStatusText = computed(() => {
   if (props.saveState === 'saving') return '保存中…'
@@ -770,159 +684,30 @@ function confirmDeleteTask() {
           </div>
 
           <!-- 右侧内联 Properties 列 -->
-          <aside class="w-full lg:w-64 shrink-0 lg:sticky lg:top-8 space-y-4 border-t border-default/70 pt-6 lg:border-t-0 lg:pt-1">
-            <div class="text-xs font-medium text-muted px-1">
-              属性
-            </div>
-
-            <div class="space-y-1.5">
-              <!-- 状态（唯一显式主完成/状态流转入口） -->
-              <div class="flex items-center gap-2">
-                <span class="w-14 shrink-0 text-xs text-muted px-1">状态</span>
-                <div class="flex-1 min-w-0 flex items-center gap-1.5">
-                  <span class="size-2 rounded-full shrink-0 ml-1" :style="{ backgroundColor: currentStateColor }" />
-                  <USelect
-                    v-if="workflowStates.length > 0"
-                    :model-value="task.stateId"
-                    :items="stateItems"
-                    size="sm"
-                    variant="ghost"
-                    class="flex-1 min-w-0"
-                    @update:model-value="patchState"
-                  />
-                  <span v-else class="text-xs text-muted px-2">{{ task.stateName || '未配置' }}</span>
-                </div>
-              </div>
-
-              <!-- 优先级 -->
-              <div class="flex items-center gap-2">
-                <span class="w-14 shrink-0 text-xs text-muted px-1">优先级</span>
-                <div class="flex-1 min-w-0 flex items-center gap-1.5">
-                  <TaskPriorityIcon :priority="task.priority" class="ml-0.5" />
-                  <USelect
-                    :model-value="task.priority"
-                    :items="priorityItems"
-                    size="sm"
-                    variant="ghost"
-                    class="flex-1 min-w-0"
-                    @update:model-value="patchPriority"
-                  />
-                </div>
-              </div>
-
-              <!-- 负责人 -->
-              <div class="flex items-center gap-2">
-                <span class="w-14 shrink-0 text-xs text-muted px-1">负责人</span>
-                <div class="flex-1 min-w-0 flex items-center gap-1.5">
-                  <UIcon name="i-lucide-user" class="size-3.5 shrink-0 ml-0.5 text-muted" />
-                  <USelect
-                    :model-value="task.assigneePrincipalId ?? '__NONE__'"
-                    :items="assigneeItems"
-                    size="sm"
-                    variant="ghost"
-                    class="flex-1 min-w-0"
-                    @update:model-value="patchAssignee"
-                  />
-                </div>
-              </div>
-
-              <!-- 所属项目 -->
-              <div class="flex items-center gap-2">
-                <span class="w-14 shrink-0 text-xs text-muted px-1">项目</span>
-                <div class="flex-1 min-w-0 flex items-center gap-1.5">
-                  <UIcon name="i-lucide-box" class="size-3.5 shrink-0 ml-0.5 text-muted" />
-                  <USelect
-                    :model-value="task.projectId"
-                    :items="projectItems"
-                    size="sm"
-                    variant="ghost"
-                    class="flex-1 min-w-0"
-                    @update:model-value="patchProject"
-                  />
-                </div>
-              </div>
-
-              <!-- 标签（支持工作区共享 + 项目专属 + 互斥组单选） -->
-              <div class="flex items-start gap-2 pt-0.5">
-                <span class="w-14 shrink-0 text-xs text-muted px-1 pt-1">标签</span>
-                <div class="flex-1 min-w-0">
-                  <TaskLabelPicker
-                    :model-value="selectedLabelIds"
-                    :labels="pickerLabels"
-                    :disabled="onlineRestricted"
-                    placeholder="添加标签"
-                    @update:model-value="patchLabels"
-                  />
-                </div>
-              </div>
-
-              <!-- 完结原因（仅已结束时显示） -->
-              <div v-if="task.stateCategory === 'Closed'" class="flex items-center gap-2">
-                <span class="w-14 shrink-0 text-xs text-muted px-1">完结</span>
-                <div class="flex-1 min-w-0 flex items-center gap-1.5">
-                  <UIcon name="i-lucide-check-circle-2" class="size-3.5 shrink-0 ml-0.5 text-success" />
-                  <USelect
-                    :model-value="task.resolution"
-                    :items="resolutionItems"
-                    size="sm"
-                    variant="ghost"
-                    class="flex-1 min-w-0"
-                    @update:model-value="patchResolution"
-                  />
-                </div>
-              </div>
-
-              <!-- 短 ID + 快捷复制 -->
-              <div class="flex items-center gap-2 pt-1">
-                <span class="w-14 shrink-0 text-xs text-muted px-1">短 ID</span>
-                <div class="flex-1 min-w-0 flex items-center gap-1">
-                  <UInput
-                    v-model="shortKeyDraft"
-                    size="sm"
-                    variant="ghost"
-                    placeholder="如 ENG-12"
-                    class="flex-1 min-w-0 font-mono"
-                    :ui="{ base: 'text-base sm:text-sm' }"
-                    @keydown.enter.prevent="saveShortKey"
-                  />
-                  <UButton
-                    v-if="shortKeyDirty"
-                    size="xs"
-                    color="primary"
-                    variant="soft"
-                    label="保存"
-                    @click="saveShortKey"
-                  />
-                  <UButton
-                    v-else
-                    size="xs"
-                    color="neutral"
-                    variant="ghost"
-                    icon="i-lucide-copy"
-                    aria-label="复制任务 ID"
-                    @click="copyTaskId"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <!-- 所属 Cycle -->
-            <div v-if="cycles.length > 0" class="border-t border-default/60 pt-4 space-y-2 px-1">
-              <div class="text-xs font-medium text-muted">Cycles</div>
-              <div class="flex flex-wrap gap-1.5">
-                <UButton
-                  v-for="c in cycles"
-                  :key="c.id"
-                  size="xs"
-                  :color="task.cycleIds.includes(c.id) ? 'primary' : 'neutral'"
-                  :variant="task.cycleIds.includes(c.id) ? 'soft' : 'outline'"
-                  :icon="task.cycleIds.includes(c.id) ? 'i-lucide-check' : 'i-lucide-plus'"
-                  :label="c.name"
-                  @click="emit('toggleCycle', c.id, task.id, task.cycleIds.includes(c.id))"
-                />
-              </div>
-            </div>
-          </aside>
+          <TaskDetailSidebar
+            v-model:short-key-draft="shortKeyDraft"
+            :task="task"
+            :cycles="cycles"
+            :state-items="stateItems"
+            :current-state-color="currentStateColor"
+            :priority-items="priorityItems"
+            :resolution-items="resolutionItems"
+            :project-items="projectItems"
+            :assignee-items="assigneeItems"
+            :picker-labels="pickerLabels"
+            :selected-label-ids="selectedLabelIds"
+            :short-key-dirty="shortKeyDirty"
+            :online-restricted="onlineRestricted"
+            @patch-state="patchState"
+            @patch-priority="patchPriority"
+            @patch-assignee="patchAssignee"
+            @patch-project="patchProject"
+            @patch-resolution="patchResolution"
+            @patch-labels="patchLabels"
+            @save-short-key="saveShortKey"
+            @copy-task-id="copyTaskId"
+            @toggle-cycle="(cid, tid, attached) => emit('toggleCycle', cid, tid, attached)"
+          />
         </div>
       </div>
     </div>

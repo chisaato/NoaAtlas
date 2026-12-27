@@ -236,17 +236,6 @@ func formatLabelGroup(groupKey, groupName *string) string {
 	}
 }
 
-func formatTaskLabelNames(labels *[]api.TaskLabelBadgeDto) []string {
-	if labels == nil || len(*labels) == 0 {
-		return []string{}
-	}
-	names := make([]string, 0, len(*labels))
-	for _, l := range *labels {
-		names = append(names, l.Name)
-	}
-	return names
-}
-
 // resolveLabelIDs 按 UUID 或大小写不敏感的名称将标签解析为 ID 列表（优先匹配项目专属标签）。
 func resolveLabelIDs(ctx context.Context, client *api.AtlasClient, projectID *openapi_types.UUID, rawNames []string) ([]openapi_types.UUID, error) {
 	cleaned := make([]string, 0, len(rawNames))

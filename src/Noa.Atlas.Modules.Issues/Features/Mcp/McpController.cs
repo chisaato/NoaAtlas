@@ -24,7 +24,8 @@ public sealed class McpController(
     ProjectAccessService accessService,
     TaskIdentifierResolver resolver,
     TaskService taskService,
-    StarMapService starMapService,
+    TaskLinkService taskLinkService,
+    StarMapConstellationService constellationService,
     JqlCompiler jqlCompiler) : ControllerBase
 {
     public sealed record JsonRpcRequest(string Jsonrpc, string Method, JsonElement? Params, JsonElement? Id);
@@ -357,7 +358,7 @@ public sealed class McpController(
 
                     if (chain && prevId.HasValue)
                     {
-                        await starMapService.AddLinkAsync(prevId.Value, child.Id, TaskLinkType.Blocks, current.PrincipalId, ct);
+                        await taskLinkService.AddLinkAsync(prevId.Value, child.Id, TaskLinkType.Blocks, current.PrincipalId, ct);
                     }
 
                     prevId = child.Id;
@@ -407,7 +408,7 @@ public sealed class McpController(
                     throw new InvalidOperationException("无权限关联该任务");
                 }
 
-                var (ok, error, created) = await starMapService.AddLinkAsync(
+                var (ok, error, created) = await taskLinkService.AddLinkAsync(
                     src.Id,
                     dst.Id,
                     linkTypeKey,
@@ -507,7 +508,7 @@ public sealed class McpController(
                 {
                     rootId = (await resolver.ResolveAsync(rootRef, ct))?.Id;
                 }
-                return await starMapService.BuildConstellationAsync(accessible, null, null, rootId, ct);
+                return await constellationService.BuildConstellationAsync(accessible, null, null, rootId, ct);
             }
 
             default:

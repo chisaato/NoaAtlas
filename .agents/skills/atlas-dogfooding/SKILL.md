@@ -97,11 +97,13 @@ EOF
 )"
 ```
 
-### 6. CLI 与 Keyring 卫生约束
+### 6. CLI 升级窗口、Keyring 隔离与鲁棒性原则
 
-- 日常 dogfooding 直接复用开发者在 OS keyring 中的活跃会话，不设置 `ATLAS_NO_KEYRING=1`。
-- 自动化 CLI 端到端测试（如 `tests/Noa.Atlas.IntegrationTests/CliBinaryEndToEndTests.cs`）必须设置 `ATLAS_NO_KEYRING=1`，防止覆盖宿主机真实 `default` profile。
-- 修改 `cli/` 或 `docs/api/openapi.json` 后，运行 `cd cli && go test -race ./... && go build ./...`；若 `$(command -v atlas)` 位于当前用户可写目录，同步重编译替换该二进制，确保后续 dogfooding 运行最新 CLI。
+- **Keyring 隔离**：日常 dogfooding 直接复用 OS keyring 中的活跃会话；自动化测试与 E2E 进程通过 `ATLAS_KEYRING_SERVICE` 注入独立 service name 隔离凭据（无桌面 keyring 环境配合 `ATLAS_NO_KEYRING=1` 降级），避免污染宿主机真实 `default` profile。
+- **Breaking API 升级窗口**：涉及破坏性契约变更时，先用旧版 `atlas` 完成当前可同步的状态流转，待新版后端部署上线后再编译替换本机 `atlas` 二进制（`cd cli && go test -race ./... && go build ./...`）。
+- **两条硬原则**：
+  - **不阻塞**：升级窗口或断网导致 `atlas` 暂时不可用时，直接先写入本地 `.scratch/<feature-slug>/` 继续推进，不原地等待。
+  - **不丢失**：在本地 `README.md` 或对应 Ticket 标注待补写项，待兼容恢复后第一时间补齐线上状态与收口评论并核对双端一致。
 
 ## 常用命令速查与避坑
 

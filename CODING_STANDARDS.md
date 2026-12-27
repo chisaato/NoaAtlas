@@ -5,6 +5,7 @@
 ## 后端（.NET 10 / OrchardCore）
 
 - **强类型契约**：所有 API Controller Action 必须声明强类型 Request/Response DTO、`[EndpointName(...)]` 与 `[ProducesResponseType]`；错误响应统一使用 `ApiErrorResponse(Code, Error)`，禁止返回匿名错误对象或导致空 schema 的 `object`/`any`。
+- **薄 HTTP Adapter，深领域模块**：Controller 仅负责路由、参数绑定与 HTTP 响应映射；复杂聚合读模型、多步事务与协议状态机下沉到独立深模块（如 `TaskQueryService`、`OidcAuthFlowService`），供 Controller、MCP 与测试复用同一 Seam。
 - **契约同步**：任何 API 路由、参数、DTO 或枚举变更后，必须执行 `just sync-contract` 更新 `docs/api/openapi.json` 及下游生成客户端；并行分支合并引发契约文件冲突时，先合并 `cli/internal/api/oapi-codegen.yaml` 再执行 `just sync-contract`。
 - **认证与会话安全**：遵循 [ADR-0001](./docs/adr/0001-dual-token-bearer-auth-and-explicit-oidc-linking.md)。严禁隐式邮箱自动绑定、严禁生产环境兜底默认用户；一次性交换码与授权状态必须在数据库内通过行锁原子单次消费。
 
@@ -18,5 +19,6 @@
 ## 前端（`frontend/`）
 
 - **唯一认证客户端**：所有 `/api/` 与 `/auth/` 请求必须经由 `authClient` 发起，禁止在页面或组件中裸调 `fetch()`（由静态扫描护栏测试保障）。
+- **跨页写操作单一 Seam**：多页共享的资源变更、乐观更新与离线缓存失效收拢到单一 composable Seam（如 `useWorkspaceMutations`），由页面按需组合调用，避免跨页复制粘贴。
 - **重启无感自愈**：刷新失败必须区分 `unauthorized (401/403)` 与 `transient (5xx/网络异常)`，瞬断不得清空会话或强制跳 `/login`。
 - **中文字号下限（≥ 12px）**：中文界面严禁在业务代码或 `app.config.ts` 主题覆写中使用小于 `12px` 的字号（如 `text-[11px]`、`text-[10px]`、`text-[8px]`），统一以 `text-xs`（12px）起步；对 `@nuxt/ui` 默认小于 12px 的尺寸变体（如 `UBadge`、`USelect` 分组标题）在 `frontend/app/app.config.ts` 集中抬升，并由 `frontend/tests/typography-guard.test.ts` 静态扫描守卫。

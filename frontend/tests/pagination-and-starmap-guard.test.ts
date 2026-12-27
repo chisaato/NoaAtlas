@@ -108,34 +108,34 @@ describe('Frontend views pagination, StarMap guard & style constraints', () => {
     expect(src).toContain('加载更多')
   })
 
-  it('TaskBoardView and index.vue limit Closed column to 30 items with per-column pagination', () => {
+  it('TaskBoardView and useWorkspaceTaskFeed limit Closed column to 30 items with per-column pagination', () => {
     const boardSrc = readSource('app/components/TaskBoardView.vue')
-    const indexSrc = readSource('app/pages/index.vue')
+    const feedSrc = readSource('app/composables/useWorkspaceTaskFeed.ts')
     expect(boardSrc).toContain('columnPagination')
     expect(boardSrc).toContain("emit('loadMoreColumn', col.category)")
     expect(boardSrc).toContain('加载更多已结束任务')
-    expect(indexSrc).toContain('BOARD_CLOSED_COLUMN_PAGE_SIZE = 30')
-    expect(indexSrc).toContain('loadMoreBoardColumn')
+    expect(feedSrc).toContain('BOARD_CLOSED_COLUMN_PAGE_SIZE = 30')
+    expect(feedSrc).toContain('loadMoreBoardColumn')
   })
 
   it('StarMapCanvas defaults includeClosed=false and displays guard notice for omittedClosedCount/truncated', () => {
     const canvasSrc = readSource('app/components/StarMapCanvas.vue')
-    const indexSrc = readSource('app/pages/index.vue')
-    expect(indexSrc).toContain('const starMapIncludeClosed = ref(false)')
+    const feedSrc = readSource('app/composables/useWorkspaceTaskFeed.ts')
+    expect(feedSrc).toContain('const starMapIncludeClosed = ref(false)')
     expect(canvasSrc).toContain('显示已关闭')
     expect(canvasSrc).toContain('graph.truncated')
     expect(canvasSrc).toContain('graph.omittedClosedCount')
     expect(canvasSrc).toContain('graph.appliedMaxNodes')
   })
 
-  it('TaskActivityFeed and tasks/[id].vue support loading older activities with scroll preservation', () => {
+  it('TaskActivityFeed and useTaskDetailSession support loading older activities with scroll preservation', () => {
     const feedSrc = readSource('app/components/TaskActivityFeed.vue')
-    const detailPageSrc = readSource('app/pages/tasks/[id].vue')
+    const sessionSrc = readSource('app/composables/useTaskDetailSession.ts')
     expect(feedSrc).toContain('加载更早动态')
     expect(feedSrc).toContain('pendingScrollRestore')
     expect(feedSrc).toContain('overflow-anchor: none')
-    expect(detailPageSrc).toContain('api.listTaskActivities(')
-    expect(detailPageSrc).toContain('activitiesHasMore')
-    expect(detailPageSrc).toContain('activitiesNextCursor')
+    expect(sessionSrc).toContain('api.listTaskActivities(')
+    expect(sessionSrc).toContain('activitiesHasMore')
+    expect(sessionSrc).toContain('activitiesNextCursor')
   })
 })

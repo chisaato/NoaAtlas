@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/zalando/go-keyring"
 
 	"noa-atlas/cli/internal/api"
 )
@@ -602,5 +603,128 @@ func TestNewDefaultStore_RespectsAtlasNoKeyringEnv(t *testing.T) {
 	got, err := store.Get("isolated")
 	if err != nil || got == nil || got.PAT != "pat-isolated" {
 		t.Fatalf("unexpected creds: %+v, err=%v", got, err)
+	}
+}
+
+type memoryKeyring struct {
+	mu      sync.Mutex
+	entries map[string]map[string]string
+}
+
+func newMemoryKeyring() *memoryKeyring {
+	return &memoryKeyring{entries: map[string]map[string]string{}}
+}
+
+func (m *memoryKeyring) Get(service, user string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if svc, ok := m.entries[service]; ok {
+		if val, ok := svc[user]; ok {
+			return val, nil
+		}
+	}
+	return "", keyring.ErrNotFound
+}
+
+func (m *memoryKeyring) Set(service, user, password string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.entries[service] == nil {
+		m.entries[service] = map[string]string{}
+	}
+	m.entries[service][user] = password
+	return nil
+}
+
+func (m *memoryKeyring) Delete(service, user string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if svc, ok := m.entries[service]; ok {
+		if _, exists := svc[user]; exists {
+			delete(svc, user)
+			return nil
+		}
+	}
+	return keyring.ErrNotFound
+}
+
+func TestResolveKeyringService_DefaultAndOverride(t *testing.T) {
+	makeEnv := func(val string) func(string) string {
+		return func(key string) string {
+			if key == "ATLAS_KEYRING_SERVICE" {
+				return val
+			}
+			return ""
+		}
+	}
+
+	if got := ResolveKeyringService(nil); got != defaultKeyringServiceName {
+		t.Fatalf("ResolveKeyringService(nil) = %q, want %q", got, defaultKeyringServiceName)
+	}
+	if got := ResolveKeyringService(makeEnv("")); got != defaultKeyringServiceName {
+		t.Fatalf("ResolveKeyringService(empty) = %q, want %q", got, defaultKeyringServiceName)
+	}
+	if got := ResolveKeyringService(makeEnv("   \t  ")); got != defaultKeyringServiceName {
+		t.Fatalf("ResolveKeyringService(whitespace) = %q, want %q", got, defaultKeyringServiceName)
+	}
+	if got := ResolveKeyringService(makeEnv("  noa-atlas-cli-test-123  ")); got != "noa-atlas-cli-test-123" {
+		t.Fatalf("ResolveKeyringService(custom) = %q, want %q", got, "noa-atlas-cli-test-123")
+	}
+}
+
+func TestFallbackStore_KeyringServiceIsolation(t *testing.T) {
+	kr := newMemoryKeyring()
+	defaultPath := filepath.Join(t.TempDir(), "default-creds.json")
+	isolatedPath := filepath.Join(t.TempDir(), "isolated-creds.json")
+
+	// 默认 service 先写入宿主机凭据
+	t.Setenv("ATLAS_KEYRING_SERVICE", "")
+	defaultStore := NewFallbackStore(kr, defaultPath)
+	if defaultStore.ServiceName() != defaultKeyringServiceName {
+		t.Fatalf("expected default service %q, got %q", defaultKeyringServiceName, defaultStore.ServiceName())
+	}
+	if err := defaultStore.Set("default", &Credentials{AuthType: "pat", PAT: "pat-host"}); err != nil {
+		t.Fatalf("defaultStore.Set: %v", err)
+	}
+
+	// 自定义 ATLAS_KEYRING_SERVICE 写入、读取、删除均不污染默认 service
+	t.Setenv("ATLAS_KEYRING_SERVICE", "noa-atlas-cli-test-iso")
+	isolatedStore := NewFallbackStore(kr, isolatedPath)
+	if isolatedStore.ServiceName() != "noa-atlas-cli-test-iso" {
+		t.Fatalf("expected isolated service %q, got %q", "noa-atlas-cli-test-iso", isolatedStore.ServiceName())
+	}
+
+	// 写入前隔离 service 不应读取到默认 service 的凭据
+	if got, err := isolatedStore.Get("default"); err != nil || got != nil {
+		t.Fatalf("expected nil creds before Set on isolated service, got %+v, err=%v", got, err)
+	}
+
+	if err := isolatedStore.Set("default", &Credentials{AuthType: "pat", PAT: "pat-test"}); err != nil {
+		t.Fatalf("isolatedStore.Set: %v", err)
+	}
+	if isolatedStore.Backend() != "keyring" {
+		t.Fatalf("expected keyring backend, got %q", isolatedStore.Backend())
+	}
+
+	gotIso, err := isolatedStore.Get("default")
+	if err != nil || gotIso == nil || gotIso.PAT != "pat-test" {
+		t.Fatalf("expected isolated PAT, got %+v, err=%v", gotIso, err)
+	}
+
+	// 宿主机默认 service 凭据完全不受影响
+	gotHost, err := defaultStore.Get("default")
+	if err != nil || gotHost == nil || gotHost.PAT != "pat-host" {
+		t.Fatalf("expected host PAT untouched, got %+v, err=%v", gotHost, err)
+	}
+
+	// 删除隔离 service 的 default profile 不影响宿主机默认 service
+	if err := isolatedStore.Delete("default"); err != nil {
+		t.Fatalf("isolatedStore.Delete: %v", err)
+	}
+	if afterIso, _ := isolatedStore.Get("default"); afterIso != nil {
+		t.Fatalf("expected isolated creds deleted, got %+v", afterIso)
+	}
+	if afterHost, err := defaultStore.Get("default"); err != nil || afterHost == nil || afterHost.PAT != "pat-host" {
+		t.Fatalf("expected host PAT still intact after isolated delete, got %+v, err=%v", afterHost, err)
 	}
 }

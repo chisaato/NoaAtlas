@@ -82,6 +82,7 @@ public sealed class Startup : StartupBase
         services.AddScoped<InstanceSettingsService>();
         services.AddScoped<BootstrapAdminSeeder>();
         services.AddScoped<OidcClientService>();
+        services.AddScoped<OidcAuthFlowService>();
 
         services.AddScoped<WorkspaceAccessService>();
         services.AddScoped<WorkspaceContextAccessor>();
@@ -90,9 +91,12 @@ public sealed class Startup : StartupBase
         services.AddScoped<ProjectsService>();
         services.AddScoped<TaskIdentifierResolver>();
         services.AddScoped<TaskService>();
+        services.AddScoped<TaskQueryService>();
         services.AddScoped<TaskLabelsService>();
         services.AddScoped<TaskLinkTypesService>();
-        services.AddScoped<StarMapService>();
+        services.AddScoped<TaskLinkService>();
+        services.AddScoped<StarMapConstellationService>();
+        services.AddScoped<JqlLinkedIssuesResolver>();
         services.AddScoped<JqlCompiler>();
         services.AddScoped<IdempotencyService>();
         services.AddScoped<CoAuthorContextAccessor>();

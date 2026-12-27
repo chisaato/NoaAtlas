@@ -1,72 +1,28 @@
 <script setup lang="ts">
-import type { BoardColumnPaginationState, ColumnAxis, SwimlaneAxis } from '~/components/TaskBoardView.vue'
+import type { ColumnAxis, SwimlaneAxis } from '~/components/TaskBoardView.vue'
 import {
-  CATEGORY_META,
-  PRIORITY_META,
-  createEmptyStarMapGraph,
   getTaskRouteKey,
-  normalizeStarMapGraph,
   normalizeTaskRouteParam,
-  type ProjectVisibility,
   type SavedViewItem,
-  type StarMapGraph,
-  type StateCategory,
-  type TaskItem,
-  type TaskPriority,
-  type WorkspaceItem
+  type TaskItem
 } from '~/types/atlas'
-import type { ListTasksParams } from '~/composables/useAtlasApi'
 import type { ScopeKind } from '~/composables/useAtlasWorkspace'
 import {
   DEFAULT_TASK_SORT,
-  mapSortFieldToServer,
   sortTasks,
   type TaskSortField
 } from '~/utils/taskSorting'
 import { groupTasksByAxis } from '~/utils/taskGrouping'
 import { handleAuthPageError } from '~/utils/authError'
-import { buildStarMapCacheKey, buildTaskQueryCacheKey } from '~/composables/useAtlasCache'
 import { isOfflineNow } from '~/composables/useOfflineSync'
-import { isTransientOfflineError } from '~/utils/offlineOutbox'
+import { formatJqlValidationError } from '~/composables/useWorkspaceMutations'
+import { STARMAP_SAFE_NODE_LIMIT } from '~/composables/useWorkspaceTaskFeed'
 import {
   readIndexSessionState,
   readScrollPosition,
   writeIndexSessionState,
   writeScrollPosition
 } from '~/utils/pagePersistence'
-
-const LIST_PAGE_SIZE = 50
-const BOARD_ACTIVE_COLUMN_PAGE_SIZE = 50
-const BOARD_CLOSED_COLUMN_PAGE_SIZE = 30
-const STARMAP_SAFE_NODE_LIMIT = 150
-const BOARD_CATEGORIES: StateCategory[] = ['Open', 'Active', 'Closed']
-
-interface BoardColumnCursorState extends BoardColumnPaginationState {
-  nextCursor: string | null
-}
-
-function createEmptyBoardColumnState(): BoardColumnCursorState {
-  return {
-    nextCursor: null,
-    hasMore: false,
-    loadingMore: false,
-    totalCount: null,
-    error: null
-  }
-}
-
-function mergeUniqueTasks(existing: TaskItem[], incoming: TaskItem[]): TaskItem[] {
-  if (incoming.length === 0) return existing
-  const seen = new Set(existing.map(t => t.id))
-  const merged = existing.slice()
-  for (const item of incoming) {
-    if (!seen.has(item.id)) {
-      seen.add(item.id)
-      merged.push(item)
-    }
-  }
-  return merged
-}
 
 const route = useRoute()
 const router = useRouter()
@@ -77,54 +33,14 @@ const cache = useAtlasCache()
 const sync = useOfflineSync()
 const { openComposer } = useTaskComposer()
 
-function openCreateTask() {
-  openComposer({
-    modalOpen: createTaskOpen,
-    projectId: ws.activeProject.value?.id,
-    cycleId: ws.activeCycle.value?.id
-  })
-}
-
-// --- 任务与星图数据 ---
-const tasks = ref<TaskItem[]>([])
-const starMap = ref<StarMapGraph>(createEmptyStarMapGraph())
-const starMapIncludeClosed = ref(false)
-const loading = ref(false)
-const listNextCursor = ref<string | null>(null)
-const listHasMore = ref(false)
-const listTotalCount = ref<number | null>(null)
-const loadingMore = ref(false)
-const loadMoreError = ref<string | null>(null)
-const boardColumns = reactive<Record<StateCategory, BoardColumnCursorState>>({
-  Open: createEmptyBoardColumnState(),
-  Active: createEmptyBoardColumnState(),
-  Closed: createEmptyBoardColumnState()
-})
+// --- 页面交互与筛选输入状态 ---
 const searchText = ref('')
 const mobileSidebarOpen = ref(false)
 const mobileSearchOpen = ref(false)
 const mobileSearchInputRef = ref<{ inputRef?: HTMLInputElement | null } | null>(null)
 const showJqlEditor = ref(false)
 const jqlInput = ref('')
-const jqlError = ref<string | null>(null)
-const forceRenderLargeGraph = ref(false)
-
-// --- 弹窗状态 ---
-const createTaskOpen = ref(false)
-const createTaskSubmitting = ref(false)
-
-const createViewOpen = ref(false)
-const createViewSubmitting = ref(false)
-const createViewError = ref<string | null>(null)
-
-const cycleModalOpen = ref(false)
-const cycleSubmitting = ref(false)
 const cycleTasksModalOpen = ref(false)
-
-const projectModalOpen = ref(false)
-const projectSubmitting = ref(false)
-
-const workspaceModalOpen = ref(false)
 
 // --- 当前标题与派生状态 ---
 const currentHeading = computed(() => {
@@ -179,8 +95,81 @@ const boardDisplayModified = computed(() =>
   ws.groupBy.value !== 'none' || ws.columnAxis.value !== 'category' || !isDefaultSort.value
 )
 
+// --- 深模块：三视图分页/缓存数据流 & 跨页共享资源变更 ---
+const {
+  tasks,
+  scopedStarMap,
+  starMapIncludeClosed,
+  starMapExceedsLimit,
+  forceRenderLargeGraph,
+  loading,
+  jqlError,
+  listHasMore,
+  listTotalCount,
+  loadingMore,
+  loadMoreError,
+  boardColumnPagination,
+  headerCountText,
+  loadWorkspaceData,
+  loadMoreListTasks,
+  loadMoreBoardColumn,
+  prependOfflineTask,
+  handleToggleComplete,
+  handleMoveTask
+} = useWorkspaceTaskFeed({
+  searchText,
+  hasActiveFilter
+})
+
+const {
+  createTaskOpen,
+  createTaskSubmitting,
+  createViewOpen,
+  createViewSubmitting,
+  createViewError,
+  cycleModalOpen,
+  cycleSubmitting,
+  projectModalOpen,
+  projectSubmitting,
+  workspaceModalOpen,
+  openCreateViewModal,
+  openCreateProject,
+  openCreateWorkspace,
+  handleCreateTask,
+  handleCreateView,
+  handleDeleteView,
+  handleCreateCycle,
+  handleCreateProject,
+  handleSwitchWorkspace,
+  handleWorkspaceCreated
+} = useWorkspaceMutations({
+  onTaskCreatedOffline: (localTask) => {
+    prependOfflineTask(localTask as unknown as TaskItem)
+  },
+  onTaskCreatedOnline: async () => {
+    await refreshAll({ force: true })
+  },
+  onWorkspaceSwitched: async () => {
+    jqlInput.value = ''
+    jqlError.value = null
+    await loadWorkspaceData()
+  }
+})
+
+function openCreateTask() {
+  openComposer({
+    modalOpen: createTaskOpen,
+    projectId: ws.activeProject.value?.id,
+    cycleId: ws.activeCycle.value?.id
+  })
+}
+
 const sortedTasks = computed(() =>
   sortTasks(tasks.value, ws.sortField.value, ws.sortDir.value)
+)
+
+const groupedList = computed(() =>
+  groupTasksByAxis(sortedTasks.value, ws.groupBy.value, '')
 )
 
 function resetListDisplay() {
@@ -199,382 +188,7 @@ function handleSortFieldChange(value: TaskSortField) {
   ws.setTaskSort(value)
 }
 
-// 列表分组结果（与看板行泳道共享同一份 groupBy 状态，切换模式不丢失）
-const groupedList = computed(() =>
-  groupTasksByAxis(sortedTasks.value, ws.groupBy.value, '')
-)
-
-// 星图子集裁剪：当叠加了 View / Ready / JQL / 搜索词时，仅展示当前子集的节点与内部边
-const scopedStarMap = computed<StarMapGraph>(() => {
-  if (!hasActiveFilter.value) {
-    return starMap.value
-  }
-  const allowedIds = new Set(tasks.value.map(t => t.id))
-  return {
-    ...starMap.value,
-    nodes: starMap.value.nodes.filter(n => allowedIds.has(n.id)),
-    edges: starMap.value.edges.filter(e => allowedIds.has(e.source) && allowedIds.has(e.target))
-  }
-})
-
-const starMapExceedsLimit = computed(() =>
-  scopedStarMap.value.nodes.length > STARMAP_SAFE_NODE_LIMIT && !forceRenderLargeGraph.value
-)
-
-const boardColumnPagination = computed<Partial<Record<StateCategory, BoardColumnPaginationState>>>(() => ({
-  Open: {
-    hasMore: boardColumns.Open.hasMore,
-    loadingMore: boardColumns.Open.loadingMore,
-    totalCount: boardColumns.Open.totalCount,
-    error: boardColumns.Open.error
-  },
-  Active: {
-    hasMore: boardColumns.Active.hasMore,
-    loadingMore: boardColumns.Active.loadingMore,
-    totalCount: boardColumns.Active.totalCount,
-    error: boardColumns.Active.error
-  },
-  Closed: {
-    hasMore: boardColumns.Closed.hasMore,
-    loadingMore: boardColumns.Closed.loadingMore,
-    totalCount: boardColumns.Closed.totalCount,
-    error: boardColumns.Closed.error
-  }
-}))
-
-const headerCountText = computed(() => {
-  if (ws.displayMode.value === 'starmap') {
-    const shown = scopedStarMap.value.nodes.length
-    const total = starMap.value.totalNodeCount
-    if (!hasActiveFilter.value && total > shown) {
-      return `${shown}/${total} 节点`
-    }
-    return `${shown} 节点`
-  }
-  if (ws.displayMode.value === 'board') {
-    const hasAnyTotal = BOARD_CATEGORIES.some(c => boardColumns[c].totalCount !== null)
-    if (hasAnyTotal) {
-      const total = BOARD_CATEGORIES.reduce((sum, c) => sum + (boardColumns[c].totalCount ?? 0), 0)
-      const hasMoreAny = BOARD_CATEGORIES.some(c => boardColumns[c].hasMore)
-      if (hasMoreAny || total > tasks.value.length) {
-        return `${tasks.value.length}/${total} 条`
-      }
-      return `${total} 条`
-    }
-    return `${tasks.value.length} 条`
-  }
-  if (listTotalCount.value !== null && (listHasMore.value || listTotalCount.value > tasks.value.length)) {
-    return `${tasks.value.length}/${listTotalCount.value} 条`
-  }
-  return `${listTotalCount.value ?? tasks.value.length} 条`
-})
-
-// --- 数据加载（范围 × 过滤正交查询，绝不发无范围星图全表请求） ---
-let requestSeq = 0
-
-function resetListPagination() {
-  listNextCursor.value = null
-  listHasMore.value = false
-  listTotalCount.value = null
-  loadingMore.value = false
-  loadMoreError.value = null
-}
-
-function resetBoardPagination() {
-  for (const cat of BOARD_CATEGORIES) {
-    Object.assign(boardColumns[cat], createEmptyBoardColumnState())
-  }
-}
-
-function buildBaseTaskQueryParams(): ListTasksParams {
-  const params: ListTasksParams = {
-    q: searchText.value.trim() || undefined,
-    sortBy: mapSortFieldToServer(ws.sortField.value),
-    sortDir: ws.sortDir.value
-  }
-
-  if (ws.scopeKind.value === 'project') {
-    params.projectId = ws.scopeId.value
-    params.includeSubtree = true
-  } else {
-    params.cycleId = ws.scopeId.value
-  }
-
-  if (ws.appliedJql.value.trim()) {
-    params.jql = ws.appliedJql.value.trim()
-  }
-  if (ws.readyOnly.value) {
-    params.readyOnly = true
-  }
-  return params
-}
-
-function resolveQuickFilterCategory(): StateCategory | undefined {
-  if (ws.appliedJql.value.trim()) return undefined
-  if (ws.quickFilter.value === 'active') return 'Active'
-  if (ws.quickFilter.value === 'open') return 'Open'
-  return undefined
-}
-
-function resolveBoardCategoriesToFetch(): StateCategory[] {
-  const quickCat = resolveQuickFilterCategory()
-  if (quickCat) return [quickCat]
-  return BOARD_CATEGORIES
-}
-
-function currentQueryCacheKey(): string {
-  return buildTaskQueryCacheKey({
-    scopeKind: ws.scopeKind.value,
-    scopeId: ws.scopeId.value ?? '',
-    quickFilter: ws.quickFilter.value,
-    readyOnly: ws.readyOnly.value,
-    appliedJql: ws.appliedJql.value,
-    searchText: searchText.value,
-    displayMode: ws.displayMode.value === 'board' ? 'board' : 'list',
-    sortField: ws.sortField.value,
-    sortDir: ws.sortDir.value
-  })
-}
-
-async function loadWorkspaceData(opts?: { force?: boolean }) {
-  if (!ws.scopeId.value) {
-    tasks.value = []
-    starMap.value = createEmptyStarMapGraph()
-    resetListPagination()
-    resetBoardPagination()
-    return
-  }
-
-  const seq = ++requestSeq
-  const mode = ws.displayMode.value
-  const wantStarMap = mode === 'starmap'
-  const wantBoard = mode === 'board'
-  const queryKey = currentQueryCacheKey()
-  const starMapKey = buildStarMapCacheKey(ws.scopeKind.value, ws.scopeId.value, starMapIncludeClosed.value)
-
-  // 先水合内存热缓存或 IndexedDB，实现切页 0ms 秒开
-  let hasCached = false
-  if (!wantStarMap || hasActiveFilter.value) {
-    const syncTasks = cache.getCachedTaskListSync(queryKey)
-    if (syncTasks) {
-      tasks.value = syncTasks
-      hasCached = true
-    } else {
-      const storedTasks = await cache.readCachedTaskList(queryKey)
-      if (seq !== requestSeq) return
-      if (storedTasks) {
-        tasks.value = storedTasks
-        hasCached = true
-      }
-    }
-  }
-
-  if (wantStarMap) {
-    const syncGraph = cache.getCachedStarMapSync(starMapKey)
-    if (syncGraph) {
-      starMap.value = syncGraph
-      hasCached = true
-    } else {
-      const storedGraph = await cache.readCachedStarMap(starMapKey)
-      if (seq !== requestSeq) return
-      if (storedGraph) {
-        starMap.value = storedGraph
-        hasCached = true
-      }
-    }
-  }
-
-  loading.value = !hasCached
-  jqlError.value = null
-  loadMoreError.value = null
-
-  const revalidateKey = `query:${queryKey}:${wantStarMap ? `map:${starMapIncludeClosed.value}` : mode}`
-  if (!opts?.force && hasCached && !cache.shouldRevalidate(revalidateKey)) {
-    loading.value = false
-    return
-  }
-
-  try {
-    const baseParams = buildBaseTaskQueryParams()
-    const quickCat = resolveQuickFilterCategory()
-
-    if (wantStarMap) {
-      const [graphData, filteredPage] = await Promise.all([
-        api.getStarMap({
-          ...(ws.scopeKind.value === 'project'
-            ? { projectId: ws.scopeId.value }
-            : { cycleId: ws.scopeId.value }),
-          includeClosed: starMapIncludeClosed.value
-        }),
-        hasActiveFilter.value
-          ? api.listTasksPage({
-              ...baseParams,
-              category: quickCat,
-              limit: 100,
-              includeTotal: true
-            })
-          : Promise.resolve(null)
-      ])
-
-      if (seq !== requestSeq) return
-
-      const normalizedGraph = normalizeStarMapGraph(graphData)
-      starMap.value = normalizedGraph
-      void cache.writeCachedStarMap(starMapKey, normalizedGraph)
-      if (filteredPage) {
-        tasks.value = filteredPage.items
-        listNextCursor.value = filteredPage.nextCursor ?? null
-        listHasMore.value = filteredPage.hasMore
-        listTotalCount.value = filteredPage.totalCount ?? filteredPage.items.length
-        void cache.writeCachedTaskList(queryKey, filteredPage.items)
-      }
-      cache.markRevalidated(revalidateKey)
-      return
-    }
-
-    if (wantBoard) {
-      const categories = resolveBoardCategoriesToFetch()
-      const pages = await Promise.all(
-        categories.map(cat =>
-          api.listTasksPage({
-            ...baseParams,
-            category: cat,
-            limit: cat === 'Closed' ? BOARD_CLOSED_COLUMN_PAGE_SIZE : BOARD_ACTIVE_COLUMN_PAGE_SIZE,
-            includeTotal: true
-          }).then(page => ({ cat, page }))
-        )
-      )
-
-      if (seq !== requestSeq) return
-
-      resetListPagination()
-      resetBoardPagination()
-      let merged: TaskItem[] = []
-      for (const { cat, page } of pages) {
-        boardColumns[cat].nextCursor = page.nextCursor ?? null
-        boardColumns[cat].hasMore = page.hasMore
-        boardColumns[cat].totalCount = page.totalCount ?? page.items.length
-        boardColumns[cat].error = null
-        merged = mergeUniqueTasks(merged, page.items)
-      }
-      tasks.value = merged
-      cache.markRevalidated(revalidateKey)
-      void cache.writeCachedTaskList(queryKey, merged)
-      return
-    }
-
-    // 列表模式：Keyset 游标分页首屏
-    const page = await api.listTasksPage({
-      ...baseParams,
-      category: quickCat,
-      limit: LIST_PAGE_SIZE,
-      includeTotal: true
-    })
-
-    if (seq !== requestSeq) return
-
-    resetBoardPagination()
-    tasks.value = page.items
-    listNextCursor.value = page.nextCursor ?? null
-    listHasMore.value = page.hasMore
-    listTotalCount.value = page.totalCount ?? page.items.length
-    loadMoreError.value = null
-    cache.markRevalidated(revalidateKey)
-    void cache.writeCachedTaskList(queryKey, page.items)
-  } catch (err) {
-    if (seq !== requestSeq) return
-    // 网络暂态异常或离线时保留已水合的本地缓存，不弹打扰错误
-    if (hasCached && err instanceof Error && err.name === 'AuthTransientError') {
-      return
-    }
-    const msg = err instanceof Error ? err.message : '加载任务失败'
-    if (ws.appliedJql.value.trim()) {
-      jqlError.value = msg
-    } else if (!hasCached) {
-      toast.add({ title: '加载失败', description: msg, color: 'error' })
-    }
-  } finally {
-    if (seq === requestSeq) {
-      loading.value = false
-    }
-  }
-}
-
-async function loadMoreListTasks() {
-  if (loadingMore.value || loading.value || !listHasMore.value || !listNextCursor.value) return
-  if (isOfflineNow()) {
-    loadMoreError.value = '离线状态下无法加载更多任务'
-    return
-  }
-
-  const seq = requestSeq
-  const queryKey = currentQueryCacheKey()
-  loadingMore.value = true
-  loadMoreError.value = null
-
-  try {
-    const page = await api.listTasksPage({
-      ...buildBaseTaskQueryParams(),
-      category: resolveQuickFilterCategory(),
-      limit: LIST_PAGE_SIZE,
-      cursor: listNextCursor.value,
-      includeTotal: false
-    })
-    if (seq !== requestSeq) return
-
-    const nextTasks = mergeUniqueTasks(tasks.value, page.items)
-    tasks.value = nextTasks
-    listNextCursor.value = page.nextCursor ?? null
-    listHasMore.value = page.hasMore
-    void cache.writeCachedTaskList(queryKey, nextTasks)
-  } catch (err) {
-    if (seq !== requestSeq) return
-    loadMoreError.value = err instanceof Error ? err.message : '加载更多失败，请重试'
-  } finally {
-    if (seq === requestSeq) {
-      loadingMore.value = false
-    }
-  }
-}
-
-async function loadMoreBoardColumn(category: StateCategory) {
-  const col = boardColumns[category]
-  if (col.loadingMore || loading.value || !col.hasMore || !col.nextCursor) return
-  if (isOfflineNow()) {
-    col.error = '需联网加载更多'
-    return
-  }
-
-  const seq = requestSeq
-  const queryKey = currentQueryCacheKey()
-  col.loadingMore = true
-  col.error = null
-
-  try {
-    const page = await api.listTasksPage({
-      ...buildBaseTaskQueryParams(),
-      category,
-      limit: category === 'Closed' ? BOARD_CLOSED_COLUMN_PAGE_SIZE : BOARD_ACTIVE_COLUMN_PAGE_SIZE,
-      cursor: col.nextCursor,
-      includeTotal: false
-    })
-    if (seq !== requestSeq) return
-
-    const nextTasks = mergeUniqueTasks(tasks.value, page.items)
-    tasks.value = nextTasks
-    col.nextCursor = page.nextCursor ?? null
-    col.hasMore = page.hasMore
-    void cache.writeCachedTaskList(queryKey, nextTasks)
-  } catch (err) {
-    if (seq !== requestSeq) return
-    col.error = err instanceof Error ? err.message : '加载失败，请重试'
-  } finally {
-    if (seq === requestSeq) {
-      col.loadingMore = false
-    }
-  }
-}
-
+// --- 会话级筛选状态与滚动位置记忆 ---
 const sessionStateHydrated = ref(false)
 let indexScrollEl: HTMLElement | null = null
 
@@ -689,7 +303,6 @@ function hasCaptureShortcutQuery() {
   return Array.isArray(raw) ? raw.includes('1') : raw === '1'
 }
 
-// PWA Shortcut（/?capture=1）：清理 query 参数并直接打开新建任务
 async function consumeCaptureShortcut() {
   if (!hasCaptureShortcutQuery()) return
   const nextQuery = { ...route.query }
@@ -753,7 +366,6 @@ onMounted(() => {
   void refreshAll()
 })
 
-// 任意范围/过滤/展示/排序切换时刷新数据，并重置大图放行标记
 watch(
   [ws.scopeKind, ws.scopeId, ws.quickFilter, ws.readyOnly, ws.appliedJql, ws.displayMode, ws.sortField, ws.sortDir],
   () => {
@@ -809,13 +421,6 @@ function handleToggleView(view: SavedViewItem) {
   jqlError.value = null
 }
 
-function formatJqlError(check: { error?: string; line?: number; column?: number }): string {
-  const base = check.error || 'JQL 语法有误'
-  return typeof check.line === 'number' && typeof check.column === 'number'
-    ? `${base}（第 ${check.line} 行，第 ${check.column} 列）`
-    : base
-}
-
 async function applyCustomJql() {
   const q = jqlInput.value.trim()
   if (!q) {
@@ -834,7 +439,7 @@ async function applyCustomJql() {
   try {
     const check = await api.validateJql(q)
     if (!check.valid) {
-      jqlError.value = formatJqlError(check)
+      jqlError.value = formatJqlValidationError(check)
       return
     }
     jqlError.value = null
@@ -857,317 +462,11 @@ function openTaskPage(taskOrKey: TaskItem | string) {
   void router.push(`/tasks/${encodeURIComponent(key)}`)
 }
 
-// --- 任务创建 / 状态流转 ---
-async function handleCreateTask(
-  payload: {
-    title: string
-    projectId?: string
-    priority: TaskPriority
-    cycleId?: string
-    emoji?: string
-    descriptionMd?: string
-    labelIds?: string[]
-    continuousAdd: boolean
-  },
-  done: (ok: boolean) => void
-) {
-  createTaskSubmitting.value = true
-  const targetProject = ws.meta.value.projects.find(p => p.id === payload.projectId)
-  const queueCreate = async () => {
-    const localTask = await sync.enqueueCreateTask({
-      title: payload.title,
-      projectId: payload.projectId,
-      priority: payload.priority,
-      cycleId: payload.cycleId,
-      emoji: payload.emoji,
-      descriptionMd: payload.descriptionMd,
-      labelIds: payload.labelIds
-    }, targetProject)
-    done(true)
-    tasks.value = [localTask as unknown as TaskItem, ...tasks.value.filter(t => t.id !== localTask.id)]
-    if (payload.continuousAdd) {
-      toast.add({
-        title: '已加入待同步队列',
-        description: `${localTask.title}（恢复联网后自动同步）`,
-        color: 'warning'
-      })
-      return
-    }
-    createTaskOpen.value = false
-    toast.add({
-      title: '已离线暂存任务',
-      description: '恢复网络后将自动创建并替换编号',
-      color: 'warning'
-    })
-    openTaskPage(localTask.id)
-  }
-
-  try {
-    if (isOfflineNow()) {
-      await queueCreate()
-      return
-    }
-    const created = await api.createTask({
-      title: payload.title,
-      projectId: payload.projectId,
-      priority: payload.priority,
-      cycleId: payload.cycleId,
-      emoji: payload.emoji,
-      descriptionMd: payload.descriptionMd,
-      labelIds: payload.labelIds
-    })
-    done(true)
-    const targetKey = getTaskRouteKey(created)
-    if (payload.continuousAdd) {
-      toast.add({
-        title: `已创建 ${created.displayKey}`,
-        description: created.title,
-        color: 'success',
-        actions: [{
-          label: '打开',
-          onClick: () => openTaskPage(targetKey)
-        }]
-      })
-      await refreshAll({ force: true })
-      return
-    }
-    createTaskOpen.value = false
-    toast.add({
-      title: `已创建 ${created.displayKey}`,
-      description: created.title,
-      color: 'success'
-    })
-    await refreshAll({ force: true })
-    openTaskPage(targetKey)
-  } catch (err) {
-    if (isTransientOfflineError(err)) {
-      await queueCreate()
-      return
-    }
-    done(false)
-    toast.add({
-      title: '创建任务失败',
-      description: err instanceof Error ? err.message : '未知错误',
-      color: 'error'
-    })
-  } finally {
-    createTaskSubmitting.value = false
-  }
-}
-
-async function handleToggleComplete(task: TaskItem) {
-  const targetCategory: StateCategory = task.stateCategory === 'Closed' ? 'Open' : 'Closed'
-  const optimisticApply = () => {
-    tasks.value = tasks.value.map(t => (t.id === task.id ? { ...t, stateCategory: targetCategory } : t))
-  }
-  try {
-    if (isOfflineNow() || task.id.startsWith('local-')) {
-      optimisticApply()
-      await sync.enqueueUpdateTask({ taskId: task.id, targetCategory }, `${task.displayKey} ${task.title}`)
-      toast.add({ title: '已暂存状态修改，联网后同步', color: 'warning' })
-      return
-    }
-    await api.updateTask(task.id, { targetCategory })
-    await loadWorkspaceData({ force: true })
-    await ws.refreshMetadata({ force: true })
-  } catch (err) {
-    if (isTransientOfflineError(err)) {
-      optimisticApply()
-      await sync.enqueueUpdateTask({ taskId: task.id, targetCategory }, `${task.displayKey} ${task.title}`)
-      toast.add({ title: '已暂存状态修改，联网后同步', color: 'warning' })
-      return
-    }
-    toast.add({
-      title: '状态更新失败',
-      description: err instanceof Error ? err.message : '未知错误',
-      color: 'error'
-    })
-  }
-}
-
-async function handleMoveTask(
-  task: TaskItem,
-  target: { category?: StateCategory; stateId?: string; priority?: TaskPriority }
-) {
-  const optimisticApply = () => {
-    tasks.value = tasks.value.map(t => (
-      t.id === task.id
-        ? {
-            ...t,
-            stateCategory: target.category ?? t.stateCategory,
-            stateId: target.stateId ?? t.stateId,
-            priority: target.priority ?? t.priority
-          }
-        : t
-    ))
-  }
-  try {
-    if (isOfflineNow() || task.id.startsWith('local-')) {
-      optimisticApply()
-      await sync.enqueueUpdateTask({
-        taskId: task.id,
-        targetCategory: target.category,
-        stateId: target.stateId,
-        priority: target.priority
-      }, `${task.displayKey} ${task.title}`)
-      toast.add({ title: '已暂存变更，联网后同步', color: 'warning' })
-      return
-    }
-    await api.updateTask(task.id, {
-      targetCategory: target.category,
-      stateId: target.stateId,
-      priority: target.priority
-    })
-    await loadWorkspaceData({ force: true })
-    await ws.refreshMetadata({ force: true })
-  } catch (err) {
-    if (isTransientOfflineError(err)) {
-      optimisticApply()
-      await sync.enqueueUpdateTask({
-        taskId: task.id,
-        targetCategory: target.category,
-        stateId: target.stateId,
-        priority: target.priority
-      }, `${task.displayKey} ${task.title}`)
-      toast.add({ title: '已暂存变更，联网后同步', color: 'warning' })
-      return
-    }
-    toast.add({
-      title: '移动失败',
-      description: err instanceof Error ? err.message : '未知错误',
-      color: 'error'
-    })
-  }
-}
-
-// --- View / Cycle / Project 管理 ---
-function openCreateViewModal() {
-  createViewError.value = null
-  createViewOpen.value = true
-}
-
-async function handleCreateView(payload: { name: string; jql: string }) {
-  createViewSubmitting.value = true
-  createViewError.value = null
-  try {
-    if (payload.jql) {
-      const check = await api.validateJql(payload.jql)
-      if (!check.valid) {
-        createViewError.value = formatJqlError(check)
-        return
-      }
-    }
-    const created = await api.createView({
-      name: payload.name,
-      jql: payload.jql,
-      displayType: 'List',
-      columnAxis: 'category',
-      swimlaneAxis: 'none',
-      isPinned: true
-    })
-    createViewOpen.value = false
-    await ws.refreshMetadata()
-    ws.activateView(created)
-    toast.add({ title: `已保存视图「${created.name}」`, color: 'success' })
-  } catch (err) {
-    createViewError.value = err instanceof Error ? err.message : '保存视图失败'
-  } finally {
-    createViewSubmitting.value = false
-  }
-}
-
-async function handleDeleteView(view: SavedViewItem) {
-  try {
-    await api.deleteView(view.id)
-    await ws.refreshMetadata()
-    toast.add({ title: '已删除视图', description: view.name, color: 'neutral' })
-  } catch (err) {
-    toast.add({
-      title: '删除视图失败',
-      description: err instanceof Error ? err.message : '未知错误',
-      color: 'error'
-    })
-  }
-}
-
-async function handleCreateCycle(payload: { name: string; goal?: string; isActive: boolean }) {
-  cycleSubmitting.value = true
-  try {
-    const created = await api.createCycle(payload)
-    cycleModalOpen.value = false
-    toast.add({ title: `已创建 Cycle：${created.name}`, color: 'success' })
-    await ws.refreshMetadata()
-    ws.selectScope('cycle', created.id, { resetDisplayToList: true })
-  } catch (err) {
-    toast.add({
-      title: '创建 Cycle 失败',
-      description: err instanceof Error ? err.message : '未知错误',
-      color: 'error'
-    })
-  } finally {
-    cycleSubmitting.value = false
-  }
-}
-
-function openCreateProject() {
-  projectModalOpen.value = true
-}
-
-async function handleCreateProject(payload: {
-  name: string
-  keyPrefix?: string | null
-  description?: string | null
-  parentId?: string | null
-  workflowId?: string | null
-  isImplicit: boolean
-  visibility: ProjectVisibility
-}) {
-  projectSubmitting.value = true
-  try {
-    const created = await api.createProject(payload)
-    projectModalOpen.value = false
-    toast.add({ title: `已创建项目 ${created.name}`, color: 'success' })
-    await ws.refreshMetadata()
-    ws.selectScope('project', created.id, { resetDisplayToList: true })
-  } catch (err) {
-    toast.add({
-      title: '创建项目失败',
-      description: err instanceof Error ? err.message : '未知错误',
-      color: 'error'
-    })
-  } finally {
-    projectSubmitting.value = false
-  }
-}
-
 async function handleSwitchPrincipal(id: string) {
   api.activePrincipalId.value = id
   ws.clearFilter()
   ws.scopeId.value = undefined
   await refreshAll()
-}
-
-function openCreateWorkspace() {
-  workspaceModalOpen.value = true
-}
-
-async function handleSwitchWorkspace(workspaceId: string) {
-  try {
-    await ws.switchWorkspace(workspaceId)
-    jqlInput.value = ''
-    jqlError.value = null
-    await loadWorkspaceData()
-  } catch (err) {
-    toast.add({
-      title: '切换工作区失败',
-      description: err instanceof Error ? err.message : '未知错误',
-      color: 'error'
-    })
-  }
-}
-
-async function handleWorkspaceCreated(created: WorkspaceItem) {
-  await handleSwitchWorkspace(created.id)
 }
 
 const groupByItems: Array<{ label: string; value: SwimlaneAxis }> = [

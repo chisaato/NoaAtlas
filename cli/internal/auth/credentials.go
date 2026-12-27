@@ -14,7 +14,7 @@ import (
 	"noa-atlas/cli/internal/fsutil"
 )
 
-const keyringServiceName = "noa-atlas-cli"
+const defaultKeyringServiceName = "noa-atlas-cli"
 
 // Credentials 表示单个 CLI Profile 的持久化凭据。
 type Credentials struct {
@@ -139,8 +139,19 @@ func (s *FileStore) Delete(profile string) error {
 type FallbackStore struct {
 	keyring     KeyringBackend
 	file        *FileStore
+	serviceName string
 	lastBackend string
 	mu          sync.Mutex
+}
+
+// ResolveKeyringService 解析系统钥匙串 service 名称；支持通过 ATLAS_KEYRING_SERVICE 覆写，空白时回退默认值。
+func ResolveKeyringService(getenv func(string) string) string {
+	if getenv != nil {
+		if custom := strings.TrimSpace(getenv("ATLAS_KEYRING_SERVICE")); custom != "" {
+			return custom
+		}
+	}
+	return defaultKeyringServiceName
 }
 
 // IsKeyringDisabled 判断环境变量 ATLAS_NO_KEYRING 是否显式禁用系统钥匙串（如在自动化测试或容器沙盒中）。
@@ -157,22 +168,39 @@ func IsKeyringDisabled(getenv func(string) string) bool {
 }
 
 func NewDefaultStore(credentialsPath string) *FallbackStore {
+	serviceName := ResolveKeyringService(os.Getenv)
 	if IsKeyringDisabled(os.Getenv) {
-		return NewFallbackStore(nil, credentialsPath)
+		return NewFallbackStoreWithService(nil, credentialsPath, serviceName)
 	}
-	return NewFallbackStore(systemKeyring{}, credentialsPath)
+	return NewFallbackStoreWithService(systemKeyring{}, credentialsPath, serviceName)
 }
 
 func NewFallbackStore(kr KeyringBackend, credentialsPath string) *FallbackStore {
+	return NewFallbackStoreWithService(kr, credentialsPath, ResolveKeyringService(os.Getenv))
+}
+
+func NewFallbackStoreWithService(kr KeyringBackend, credentialsPath, serviceName string) *FallbackStore {
 	initialBackend := "keyring"
 	if kr == nil {
 		initialBackend = "file"
 	}
+	resolvedService := strings.TrimSpace(serviceName)
+	if resolvedService == "" {
+		resolvedService = defaultKeyringServiceName
+	}
 	return &FallbackStore{
 		keyring:     kr,
 		file:        NewFileStore(credentialsPath),
+		serviceName: resolvedService,
 		lastBackend: initialBackend,
 	}
+}
+
+func (s *FallbackStore) ServiceName() string {
+	if strings.TrimSpace(s.serviceName) == "" {
+		return defaultKeyringServiceName
+	}
+	return s.serviceName
 }
 
 func (s *FallbackStore) Backend() string {
@@ -193,7 +221,7 @@ func keyringUser(profile string) string {
 
 func (s *FallbackStore) Get(profile string) (*Credentials, error) {
 	if s.keyring != nil {
-		raw, err := s.keyring.Get(keyringServiceName, keyringUser(profile))
+		raw, err := s.keyring.Get(s.ServiceName(), keyringUser(profile))
 		if err == nil {
 			var creds Credentials
 			if uErr := json.Unmarshal([]byte(raw), &creds); uErr != nil {
@@ -223,7 +251,7 @@ func (s *FallbackStore) Set(profile string, creds *Credentials) error {
 		if err != nil {
 			return err
 		}
-		if err := s.keyring.Set(keyringServiceName, keyringUser(profile), string(raw)); err == nil {
+		if err := s.keyring.Set(s.ServiceName(), keyringUser(profile), string(raw)); err == nil {
 			// 钥匙串写入成功后清理可能遗留的降级文件条目，避免陈旧副本
 			_ = s.file.Delete(profile)
 			s.setBackend("keyring")
@@ -237,7 +265,7 @@ func (s *FallbackStore) Set(profile string, creds *Credentials) error {
 
 func (s *FallbackStore) Delete(profile string) error {
 	if s.keyring != nil {
-		_ = s.keyring.Delete(keyringServiceName, keyringUser(profile))
+		_ = s.keyring.Delete(s.ServiceName(), keyringUser(profile))
 	}
 	return s.file.Delete(profile)
 }

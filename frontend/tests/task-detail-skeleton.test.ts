@@ -35,10 +35,12 @@ describe('TaskDetailSkeleton & instant preview', () => {
 
   it('tasks/[id].vue uses TaskDetailSkeleton and does not block first paint on linkCandidates', () => {
     const src = readSource('app/pages/tasks/[id].vue')
+    const sessionSrc = readSource('app/composables/useTaskDetailSession.ts')
 
     expect(src).toContain('<TaskDetailSkeleton')
     expect(src).not.toContain('p-8 max-w-4xl mx-auto space-y-4')
     expect(src).not.toContain('linkCandidates.value = await api.listTasks(')
-    expect(src).toContain('void loadLinkCandidates(')
+    expect(src).toContain('useTaskDetailSession(')
+    expect(sessionSrc).toContain('void loadLinkCandidates(')
   })
 })

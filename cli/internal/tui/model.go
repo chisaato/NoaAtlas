@@ -1,14 +1,12 @@
 package tui
 
 import (
-	"context"
 	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/google/uuid"
 
 	"noa-atlas/cli/internal/api"
 	"noa-atlas/cli/internal/media"
@@ -501,14 +499,10 @@ func (m Model) handlePickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.mode = ModeNormal
 		return m, nil
 	case "down", "ctrl+n":
-		if m.pickerIdx < len(m.pickerFiltered)-1 {
-			m.pickerIdx++
-		}
+		m.pickerIdx = MovePickerIndex(m.pickerIdx, 1, len(m.pickerFiltered))
 		return m, nil
 	case "up", "ctrl+p":
-		if m.pickerIdx > 0 {
-			m.pickerIdx--
-		}
+		m.pickerIdx = MovePickerIndex(m.pickerIdx, -1, len(m.pickerFiltered))
 		return m, nil
 	case "enter":
 		if m.pickerLoading || len(m.pickerFiltered) == 0 || m.pickerIdx >= len(m.pickerFiltered) {
@@ -528,14 +522,10 @@ func (m Model) handlePickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.pickerInput.Value() == "" {
 		switch msg.String() {
 		case "j":
-			if m.pickerIdx < len(m.pickerFiltered)-1 {
-				m.pickerIdx++
-			}
+			m.pickerIdx = MovePickerIndex(m.pickerIdx, 1, len(m.pickerFiltered))
 			return m, nil
 		case "k":
-			if m.pickerIdx > 0 {
-				m.pickerIdx--
-			}
+			m.pickerIdx = MovePickerIndex(m.pickerIdx, -1, len(m.pickerFiltered))
 			return m, nil
 		}
 	}
@@ -583,13 +573,7 @@ func (m Model) openPicker(kind PickerKind) (tea.Model, tea.Cmd) {
 
 	if kind == PickerPriority {
 		m.pickerLoading = false
-		m.pickerOptions = []PickerOption{
-			{Label: "Urgent", Value: "Urgent"},
-			{Label: "High", Value: "High"},
-			{Label: "Medium", Value: "Medium"},
-			{Label: "Low", Value: "Low"},
-			{Label: "None", Value: "None"},
-		}
+		m.pickerOptions = PriorityPickerOptions()
 		m.filterPickerOptions()
 		return m, textinput.Blink
 	}
@@ -625,88 +609,21 @@ func (m *Model) focusPrev() {
 }
 
 func (m *Model) rebuildSidebarItems() {
-	items := []SidebarItem{
-		{Kind: SidebarAllTasks, Label: "全部任务"},
-	}
-	for _, p := range m.projects {
-		id := p.Id
-		prefix := p.Name
-		if p.EffectivePrefix != nil && *p.EffectivePrefix != "" {
-			prefix = *p.EffectivePrefix
-		} else if p.KeyPrefix != nil && *p.KeyPrefix != "" {
-			prefix = *p.KeyPrefix
-		}
-		items = append(items, SidebarItem{
-			Kind:      SidebarProject,
-			Label:     fmt.Sprintf("[%s] %s", prefix, p.Name),
-			ProjectID: &id,
-		})
-	}
-	for _, v := range m.views {
-		items = append(items, SidebarItem{
-			Kind:  SidebarView,
-			Label: fmt.Sprintf("★ %s", v.Name),
-			JQL:   v.Jql,
-		})
-	}
-	m.sidebarItems = items
+	m.sidebarItems = BuildSidebarItems(m.projects, m.views)
 	if m.sidebarIdx >= len(m.sidebarItems) {
 		m.sidebarIdx = 0
 	}
 }
 
 func (m *Model) applyFilter() {
-	q := strings.ToLower(strings.TrimSpace(m.filterText))
-	if q == "" {
-		m.filteredTasks = m.tasks
-	} else {
-		var out []api.TaskListItemResponse
-		for _, t := range m.tasks {
-			hay := strings.ToLower(t.DisplayKey + " " + t.Title + " " + t.StateName)
-			if t.AssigneeName != nil {
-				hay += " " + strings.ToLower(*t.AssigneeName)
-			}
-			if fuzzyContains(hay, q) {
-				out = append(out, t)
-			}
-		}
-		m.filteredTasks = out
-	}
+	m.filteredTasks = FilterTasks(m.tasks, m.filterText)
 	if m.taskIdx >= len(m.filteredTasks) {
 		m.taskIdx = max(0, len(m.filteredTasks)-1)
 	}
 }
 
 func (m *Model) filterPickerOptions() {
-	q := strings.ToLower(strings.TrimSpace(m.pickerInput.Value()))
-	if q == "" {
-		m.pickerFiltered = m.pickerOptions
-		return
-	}
-	var out []PickerOption
-	for _, opt := range m.pickerOptions {
-		if fuzzyContains(strings.ToLower(opt.Label+" "+opt.Value), q) {
-			out = append(out, opt)
-		}
-	}
-	m.pickerFiltered = out
-}
-
-func fuzzyContains(text, pattern string) bool {
-	if strings.Contains(text, pattern) {
-		return true
-	}
-	pr := []rune(pattern)
-	pi := 0
-	for _, r := range text {
-		if r == pr[pi] {
-			pi++
-			if pi == len(pr) {
-				return true
-			}
-		}
-	}
-	return false
+	m.pickerFiltered = FilterPickerOptions(m.pickerOptions, m.pickerInput.Value())
 }
 
 func (m Model) currentTaskKey() string {
@@ -732,166 +649,5 @@ func (m *Model) setError(text string) {
 func (m *Model) notifyWrite(resource string) {
 	if m.cfg.OnWrite != nil {
 		m.cfg.OnWrite(resource)
-	}
-}
-
-func (m *Model) loadSidebarCmd() tea.Cmd {
-	backend := m.backend
-	return func() tea.Msg {
-		projects, err := backend.ListProjects(context.Background())
-		if err != nil {
-			return sidebarLoadedMsg{err: err}
-		}
-		views, err := backend.ListViews(context.Background())
-		if err != nil {
-			return sidebarLoadedMsg{err: err}
-		}
-		return sidebarLoadedMsg{projects: projects, views: views}
-	}
-}
-
-func (m *Model) loadTasksCmd(scope SidebarItem, jql string) tea.Cmd {
-	backend := m.backend
-	return func() tea.Msg {
-		if backend == nil {
-			return tasksLoadedMsg{}
-		}
-		params := &api.ListTasksParams{}
-		if scope.ProjectID != nil {
-			id := *scope.ProjectID
-			params.ProjectId = &id
-		}
-		if q := strings.TrimSpace(jql); q != "" {
-			params.Jql = &q
-		}
-		tasks, err := backend.ListTasks(context.Background(), params)
-		return tasksLoadedMsg{tasks: tasks, jql: jql, err: err}
-	}
-}
-
-func (m *Model) loadTaskDetailCmd(key string) tea.Cmd {
-	backend := m.backend
-	if backend == nil || strings.TrimSpace(key) == "" {
-		return nil
-	}
-	return func() tea.Msg {
-		task, err := backend.GetTask(context.Background(), key)
-		return taskDetailLoadedMsg{task: task, err: err}
-	}
-}
-
-func (m *Model) loadPickerOptionsCmd(kind PickerKind) tea.Cmd {
-	backend := m.backend
-	var projectID uuid.UUID
-	if m.selectedDetail != nil {
-		projectID = m.selectedDetail.ProjectId
-	}
-	return func() tea.Msg {
-		ctx := context.Background()
-		switch kind {
-		case PickerState:
-			projects, err := backend.ListProjects(ctx)
-			if err != nil {
-				return pickerOptionsLoadedMsg{kind: kind, err: err}
-			}
-			var opts []PickerOption
-			for _, p := range projects {
-				if projectID == uuid.Nil || p.Id == projectID {
-					for _, st := range p.EffectiveWorkflow.States {
-						opts = append(opts, PickerOption{
-							Label: fmt.Sprintf("%s (%s)", st.Name, st.Category),
-							Value: st.Id.String(),
-						})
-					}
-					if projectID != uuid.Nil {
-						break
-					}
-				}
-			}
-			return pickerOptionsLoadedMsg{kind: kind, options: opts}
-
-		case PickerAssignee:
-			principals, err := backend.ListPrincipals(ctx)
-			if err != nil {
-				return pickerOptionsLoadedMsg{kind: kind, err: err}
-			}
-			opts := []PickerOption{{Label: "(取消指派 / none)", Value: ""}}
-			for _, p := range principals {
-				opts = append(opts, PickerOption{
-					Label: p.DisplayName,
-					Value: p.Id.String(),
-				})
-			}
-			return pickerOptionsLoadedMsg{kind: kind, options: opts}
-
-		case PickerCycle:
-			cycles, err := backend.ListCycles(ctx)
-			if err != nil {
-				return pickerOptionsLoadedMsg{kind: kind, err: err}
-			}
-			opts := []PickerOption{{Label: "(移出周期 / clear)", Value: ""}}
-			for _, c := range cycles {
-				opts = append(opts, PickerOption{
-					Label: c.Name,
-					Value: c.Id.String(),
-				})
-			}
-			return pickerOptionsLoadedMsg{kind: kind, options: opts}
-		}
-		return pickerOptionsLoadedMsg{kind: kind}
-	}
-}
-
-func (m *Model) applyPickerCmd(kind PickerKind, taskKey string, opt PickerOption) tea.Cmd {
-	backend := m.backend
-	detail := m.selectedDetail
-	return func() tea.Msg {
-		ctx := context.Background()
-		switch kind {
-		case PickerState:
-			_, err := backend.PatchTask(ctx, taskKey, map[string]any{"stateId": opt.Value})
-			return mutationDoneMsg{taskKey: taskKey, summary: fmt.Sprintf("已更新 %s 状态 -> %s", taskKey, opt.Label), err: err}
-		case PickerPriority:
-			_, err := backend.PatchTask(ctx, taskKey, map[string]any{"priority": opt.Value})
-			return mutationDoneMsg{taskKey: taskKey, summary: fmt.Sprintf("已更新 %s 优先级 -> %s", taskKey, opt.Label), err: err}
-		case PickerAssignee:
-			patch := map[string]any{}
-			if opt.Value == "" {
-				patch["clearAssignee"] = true
-			} else {
-				patch["assigneePrincipalId"] = opt.Value
-			}
-			_, err := backend.PatchTask(ctx, taskKey, patch)
-			return mutationDoneMsg{taskKey: taskKey, summary: fmt.Sprintf("已更新 %s 指派人 -> %s", taskKey, opt.Label), err: err}
-		case PickerCycle:
-			if detail != nil {
-				for _, oldID := range detail.CycleIds {
-					if opt.Value == "" || oldID.String() != opt.Value {
-						if err := backend.RemoveTaskFromCycle(ctx, oldID, taskKey); err != nil {
-							return mutationDoneMsg{taskKey: taskKey, err: err}
-						}
-					}
-				}
-			}
-			if opt.Value != "" {
-				cid, err := uuid.Parse(opt.Value)
-				if err != nil {
-					return mutationDoneMsg{taskKey: taskKey, err: err}
-				}
-				if err := backend.AddTaskToCycle(ctx, cid, taskKey); err != nil {
-					return mutationDoneMsg{taskKey: taskKey, err: err}
-				}
-			}
-			return mutationDoneMsg{taskKey: taskKey, summary: fmt.Sprintf("已更新 %s 周期 -> %s", taskKey, opt.Label)}
-		}
-		return nil
-	}
-}
-
-func (m *Model) addCommentCmd(taskKey, content string) tea.Cmd {
-	backend := m.backend
-	return func() tea.Msg {
-		_, err := backend.AddTaskComment(context.Background(), taskKey, content)
-		return commentAddedMsg{taskKey: taskKey, err: err}
 	}
 }

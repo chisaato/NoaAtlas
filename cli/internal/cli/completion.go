@@ -10,6 +10,7 @@ import (
 
 	"noa-atlas/cli/internal/api"
 	"noa-atlas/cli/internal/auth"
+	"noa-atlas/cli/internal/cli/render"
 	"noa-atlas/cli/internal/completion"
 	"noa-atlas/cli/internal/config"
 )
@@ -175,15 +176,15 @@ func registerCompletions(rootCmd *cobra.Command, profileFlag *string) {
 			}
 		}
 		needle := strings.ToLower(strings.TrimSpace(current))
-		candidates := make([]string, 0, len(taskFieldSpecs))
-		for _, spec := range taskFieldSpecs {
-			if _, ok := used[spec.name]; ok {
+		candidates := make([]string, 0, len(render.TaskFieldSpecs))
+		for _, spec := range render.TaskFieldSpecs {
+			if _, ok := used[spec.Name]; ok {
 				continue
 			}
-			if needle != "" && !strings.HasPrefix(spec.name, needle) {
+			if needle != "" && !strings.HasPrefix(spec.Name, needle) {
 				continue
 			}
-			candidates = append(candidates, fmt.Sprintf("%s%s\t%s", prefix, spec.name, spec.description))
+			candidates = append(candidates, fmt.Sprintf("%s%s\t%s", prefix, spec.Name, spec.Description))
 		}
 		return candidates, cobra.ShellCompDirectiveNoFileComp | cobra.ShellCompDirectiveNoSpace
 	}

@@ -123,7 +123,8 @@ describe('Label settings routes, components & full-view wiring guards', () => {
   it('integrates TaskLabelBadge and TaskLabelPicker across list, board, detail, and composer', () => {
     expect(readSource('app/components/TaskListView.vue')).toContain('<TaskLabelBadge')
     expect(readSource('app/components/TaskBoardView.vue')).toContain('<TaskLabelBadge')
-    expect(readSource('app/components/TaskDetailView.vue')).toContain('<TaskLabelPicker')
+    expect(readSource('app/components/TaskDetailView.vue')).toContain('<TaskDetailSidebar')
+    expect(readSource('app/components/TaskDetailSidebar.vue')).toContain('<TaskLabelPicker')
     expect(readSource('app/components/TaskComposer.vue')).toContain('<TaskLabelPicker')
   })
 })

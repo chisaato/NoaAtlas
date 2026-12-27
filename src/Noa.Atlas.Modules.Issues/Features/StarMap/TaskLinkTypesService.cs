@@ -301,7 +301,7 @@ public sealed partial class TaskLinkTypesService(IssuesDbContext db, TimeProvide
                     var nextAcyclic = NormalizeEnforceAcyclic(existing.Semantics, entry.EnforceAcyclic);
                     if (existing.Semantics == TaskLinkSemantics.Directed && !existing.EnforceAcyclic && nextAcyclic)
                     {
-                        var hasCycle = await StarMapService.HasExistingCycleForLinkTypeAsync(db, existing.Id, ct);
+                        var hasCycle = await TaskLinkService.HasExistingCycleForLinkTypeAsync(db, existing.Id, ct);
                         nextAcyclic = !hasCycle;
                     }
                     existing.EnforceAcyclic = nextAcyclic;
@@ -497,7 +497,7 @@ public sealed partial class TaskLinkTypesService(IssuesDbContext db, TimeProvide
 
         if (entity.Semantics == TaskLinkSemantics.Directed && !entity.EnforceAcyclic && nextEnforceAcyclic)
         {
-            var hasCycle = await StarMapService.HasExistingCycleForLinkTypeAsync(db, entity.Id, ct);
+            var hasCycle = await TaskLinkService.HasExistingCycleForLinkTypeAsync(db, entity.Id, ct);
             if (hasCycle)
             {
                 return (false, "existing_cycle_detected", "该关联类型的存量连线中已存在闭环，无法开启防成环校验，请先解除环路。", null);

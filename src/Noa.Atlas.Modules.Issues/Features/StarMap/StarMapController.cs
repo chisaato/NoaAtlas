@@ -19,7 +19,8 @@ public sealed class StarMapController(
     WorkspaceContextAccessor workspaceContext,
     ProjectAccessService accessService,
     TaskIdentifierResolver resolver,
-    StarMapService starMapService) : ControllerBase
+    TaskLinkService taskLinkService,
+    StarMapConstellationService constellationService) : ControllerBase
 {
     public sealed record CreateLinkRequest(
         string TargetIdOrKey,
@@ -59,14 +60,14 @@ public sealed class StarMapController(
             return BadRequest(new ApiErrorResponse("invalid_starmap_scope", "星图查询必须指定范围（projectId、cycleId 或 rootTask）。"));
         }
 
-        if (maxNodes.HasValue && (maxNodes.Value < 1 || maxNodes.Value > StarMapService.HardMaxNodes))
+        if (maxNodes.HasValue && (maxNodes.Value < 1 || maxNodes.Value > StarMapConstellationService.HardMaxNodes))
         {
-            return BadRequest(new ApiErrorResponse("invalid_max_nodes", $"maxNodes 必须在 1 到 {StarMapService.HardMaxNodes} 之间。"));
+            return BadRequest(new ApiErrorResponse("invalid_max_nodes", $"maxNodes 必须在 1 到 {StarMapConstellationService.HardMaxNodes} 之间。"));
         }
 
-        if (maxDepth.HasValue && (maxDepth.Value < 1 || maxDepth.Value > StarMapService.HardMaxDepth))
+        if (maxDepth.HasValue && (maxDepth.Value < 1 || maxDepth.Value > StarMapConstellationService.HardMaxDepth))
         {
-            return BadRequest(new ApiErrorResponse("invalid_max_depth", $"maxDepth 必须在 1 到 {StarMapService.HardMaxDepth} 之间。"));
+            return BadRequest(new ApiErrorResponse("invalid_max_depth", $"maxDepth 必须在 1 到 {StarMapConstellationService.HardMaxDepth} 之间。"));
         }
 
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -111,15 +112,15 @@ public sealed class StarMapController(
             rootId = resolved.Id;
         }
 
-        var graph = await starMapService.BuildConstellationAsync(
+        var graph = await constellationService.BuildConstellationAsync(
             accessible,
             projectId,
             cycleId,
             rootId,
             ct,
             includeClosed,
-            maxNodes ?? StarMapService.DefaultMaxNodes,
-            maxDepth ?? StarMapService.DefaultMaxDepth);
+            maxNodes ?? StarMapConstellationService.DefaultMaxNodes,
+            maxDepth ?? StarMapConstellationService.DefaultMaxDepth);
         return Ok(graph);
     }
 
@@ -146,7 +147,7 @@ public sealed class StarMapController(
             return Forbid();
         }
 
-        var (ok, error, created) = await starMapService.AddLinkAsync(
+        var (ok, error, created) = await taskLinkService.AddLinkAsync(
             source.Id,
             target.Id,
             req.LinkTypeKey,
@@ -205,7 +206,7 @@ public sealed class StarMapController(
             return Forbid();
         }
 
-        var removed = await starMapService.RemoveLinkAsync(
+        var removed = await taskLinkService.RemoveLinkAsync(
             source.Id,
             target.Id,
             linkTypeKey,

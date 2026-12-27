@@ -3,12 +3,20 @@
 default:
     @just --list
 
-# 运行全仓校验（后端 + Go CLI + 前端）
-check: test-backend test-cli test-frontend
+# 运行全仓校验（护栏 + 后端 + EF 迁移模型一致性 + Go CLI + 前端）
+check: guardrails test-backend check-migrations test-cli test-frontend
+
+# 运行确定性工程护栏（文件行数棘轮与跨文件 partial class 禁止）
+guardrails:
+    ./scripts/check-guardrails.sh
 
 # 运行后端集成与 OpenAPI 契约防漂移测试
 test-backend:
     dotnet test Noa.Atlas.slnx --logger "console;verbosity=minimal"
+
+# 检查 EF Core 领域模型是否存在未生成的迁移变更
+check-migrations:
+    dotnet ef migrations has-pending-model-changes --project src/Noa.Atlas.Modules.Issues --startup-project src/Noa.Atlas.Web --no-build
 
 # 运行 Go CLI 竞态测试与构建
 test-cli:

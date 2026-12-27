@@ -64,7 +64,11 @@ public sealed class CliBinaryEndToEndTests
         return binPath;
     }
 
-    private static ProcessStartInfo CreateCliStartInfo(string binaryPath, string xdgRoot, IEnumerable<string> args)
+    private static ProcessStartInfo CreateCliStartInfo(
+        string binaryPath,
+        string xdgRoot,
+        string keyringService,
+        IEnumerable<string> args)
     {
         var psi = new ProcessStartInfo(binaryPath)
         {
@@ -84,6 +88,7 @@ public sealed class CliBinaryEndToEndTests
         psi.Environment["HOME"] = Path.Combine(xdgRoot, "home");
         psi.Environment["XDG_CONFIG_HOME"] = Path.Combine(xdgRoot, "config");
         psi.Environment["XDG_CACHE_HOME"] = Path.Combine(xdgRoot, "cache");
+        psi.Environment["ATLAS_KEYRING_SERVICE"] = keyringService;
         psi.Environment["ATLAS_NO_KEYRING"] = "1";
         psi.Environment["TERM"] = "dumb";
         psi.Environment.Remove("TERM_PROGRAM");
@@ -97,9 +102,14 @@ public sealed class CliBinaryEndToEndTests
         return psi;
     }
 
-    private static async Task<CliResult> RunCliAsync(string binaryPath, string xdgRoot, string? stdin, params string[] args)
+    private static async Task<CliResult> RunCliAsync(
+        string binaryPath,
+        string xdgRoot,
+        string keyringService,
+        string? stdin,
+        params string[] args)
     {
-        var psi = CreateCliStartInfo(binaryPath, xdgRoot, args);
+        var psi = CreateCliStartInfo(binaryPath, xdgRoot, keyringService, args);
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("无法启动 atlas 二进制");
         if (stdin is not null)
         {
@@ -123,7 +133,9 @@ public sealed class CliBinaryEndToEndTests
     [Fact]
     public async Task CompiledAtlasBinary_EndToEndSmoke_AgainstRealKestrelAndPostgres()
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), $"noa-atlas-cli-e2e-{Guid.CreateVersion7():N}");
+        var runId = Guid.CreateVersion7().ToString("N");
+        var tempDir = Path.Combine(Path.GetTempPath(), $"noa-atlas-cli-e2e-{runId}");
+        var keyringService = $"noa-atlas-cli-test-{runId}";
         var xdgRoot = Path.Combine(tempDir, "xdg");
         Directory.CreateDirectory(Path.Combine(xdgRoot, "home"));
         Directory.CreateDirectory(Path.Combine(xdgRoot, "config"));
@@ -163,21 +175,21 @@ public sealed class CliBinaryEndToEndTests
             Assert.Equal(HttpStatusCode.Created, projRes.StatusCode);
 
             // 1. version 元数据注入
-            var versionRes = await RunCliAsync(binaryPath, xdgRoot, null, "version");
+            var versionRes = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "version");
             AssertSuccess(versionRes, "atlas version");
             Assert.Equal("atlas 9.9.9-e2e (e2e1234, 2026-12-24T00:00:00Z)", versionRes.Stdout.Trim());
 
             // 2. PAT 登录与状态检查
-            var loginRes = await RunCliAsync(binaryPath, xdgRoot, null,
+            var loginRes = await RunCliAsync(binaryPath, xdgRoot, keyringService, null,
                 "auth", "login", "--api-url", baseUrl, "--token", patToken);
             AssertSuccess(loginRes, "atlas auth login --token");
 
-            var statusRes = await RunCliAsync(binaryPath, xdgRoot, null, "auth", "status");
+            var statusRes = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "auth", "status");
             AssertSuccess(statusRes, "atlas auth status");
             Assert.Contains("pat", statusRes.Stdout, StringComparison.OrdinalIgnoreCase);
 
             // 3. 轻量 PKCE --no-browser 完整闭环
-            var pkcePsi = CreateCliStartInfo(binaryPath, xdgRoot, [
+            var pkcePsi = CreateCliStartInfo(binaryPath, xdgRoot, keyringService, [
                 "--profile", "pkce-e2e",
                 "auth", "login",
                 "--no-browser",
@@ -223,25 +235,25 @@ public sealed class CliBinaryEndToEndTests
                 Assert.Contains("pkce-e2e", stdoutBuf.ToString() + restOut);
             }
 
-            var pkceStatus = await RunCliAsync(binaryPath, xdgRoot, null, "--profile", "pkce-e2e", "auth", "status");
+            var pkceStatus = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "--profile", "pkce-e2e", "auth", "status");
             AssertSuccess(pkceStatus, "atlas --profile pkce-e2e auth status");
             Assert.Contains("pkce", pkceStatus.Stdout, StringComparison.OrdinalIgnoreCase);
 
             // 切回 default profile（PAT）继续业务烟雾测试
-            var useDefault = await RunCliAsync(binaryPath, xdgRoot, null, "profile", "use", "default");
+            var useDefault = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "profile", "use", "default");
             AssertSuccess(useDefault, "atlas profile use default");
 
             // 4. get projects|p
-            var getProjectsRes = await RunCliAsync(binaryPath, xdgRoot, null, "get", "projects");
+            var getProjectsRes = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "get", "projects");
             AssertSuccess(getProjectsRes, "atlas get projects");
             Assert.Contains("SMOKE", getProjectsRes.Stdout);
 
-            var getPAliasRes = await RunCliAsync(binaryPath, xdgRoot, null, "get", "p", "-o", "json");
+            var getPAliasRes = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "get", "p", "-o", "json");
             AssertSuccess(getPAliasRes, "atlas get p -o json");
             Assert.Contains("SMOKE", getPAliasRes.Stdout);
 
             // 5. create / mv / assign / comment / patch
-            var createRes = await RunCliAsync(binaryPath, xdgRoot, null,
+            var createRes = await RunCliAsync(binaryPath, xdgRoot, keyringService, null,
                 "create", "E2E Smoke Task",
                 "-p", "SMOKE",
                 "--priority", "High",
@@ -251,49 +263,49 @@ public sealed class CliBinaryEndToEndTests
             Assert.True(keyMatch.Success, $"无法从 create 输出解析 Task Key:\n{createRes.Stdout}");
             var taskKey = keyMatch.Value;
 
-            var mvRes = await RunCliAsync(binaryPath, xdgRoot, null, "mv", taskKey, "Active");
+            var mvRes = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "mv", taskKey, "Active");
             AssertSuccess(mvRes, "atlas mv");
 
-            var assignRes = await RunCliAsync(binaryPath, xdgRoot, null, "assign", taskKey, AtlasWebApplicationFactory.AdminUsername);
+            var assignRes = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "assign", taskKey, AtlasWebApplicationFactory.AdminUsername);
             AssertSuccess(assignRes, "atlas assign");
 
-            var commentRes = await RunCliAsync(binaryPath, xdgRoot, null, "comment", taskKey, "Smoke comment body");
+            var commentRes = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "comment", taskKey, "Smoke comment body");
             AssertSuccess(commentRes, "atlas comment");
 
-            var patchRes = await RunCliAsync(binaryPath, xdgRoot, null,
+            var patchRes = await RunCliAsync(binaryPath, xdgRoot, keyringService, null,
                 "patch", taskKey, "priority=Urgent", "title=E2E Smoke Task Updated");
             AssertSuccess(patchRes, "atlas patch");
 
             // 6. get tasks|t (-o json / table / md)
-            var getTasksJson = await RunCliAsync(binaryPath, xdgRoot, null, "get", "tasks", "-p", "SMOKE", "-o", "json");
+            var getTasksJson = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "get", "tasks", "-p", "SMOKE", "-o", "json");
             AssertSuccess(getTasksJson, "atlas get tasks -o json");
             Assert.Contains("E2E Smoke Task Updated", getTasksJson.Stdout);
             Assert.Contains("Urgent", getTasksJson.Stdout);
 
-            var getTasksTable = await RunCliAsync(binaryPath, xdgRoot, null, "get", "t", "-p", "SMOKE", "-o", "table");
+            var getTasksTable = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "get", "t", "-p", "SMOKE", "-o", "table");
             AssertSuccess(getTasksTable, "atlas get t -o table");
             Assert.Contains(taskKey, getTasksTable.Stdout);
 
-            var getTasksMd = await RunCliAsync(binaryPath, xdgRoot, null, "get", "t", taskKey, "-o", "md");
+            var getTasksMd = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "get", "t", taskKey, "-o", "md");
             AssertSuccess(getTasksMd, "atlas get t <KEY> -o md");
             Assert.Contains("---", getTasksMd.Stdout);
             Assert.Contains("E2E Smoke Task Updated", getTasksMd.Stdout);
 
             // 7. describe task / view（非 TTY 禁止 Kitty 控制转义序列泄漏）
-            var describeRes = await RunCliAsync(binaryPath, xdgRoot, null, "describe", "task", taskKey);
+            var describeRes = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "describe", "task", taskKey);
             AssertSuccess(describeRes, "atlas describe task");
             Assert.Contains("E2E Smoke Task Updated", describeRes.Stdout);
             Assert.Contains("Smoke comment body", describeRes.Stdout);
             Assert.DoesNotContain("\u001b_G", describeRes.Stdout);
 
-            var viewRes = await RunCliAsync(binaryPath, xdgRoot, null, "view", taskKey);
+            var viewRes = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "view", taskKey);
             AssertSuccess(viewRes, "atlas view");
             Assert.Contains("E2E Smoke Task Updated", viewRes.Stdout);
             Assert.DoesNotContain("\u001b_G", viewRes.Stdout);
 
             // 8. export Markdown（YAML frontmatter + 正文）
             var exportFile = Path.Combine(tempDir, $"{taskKey}.md");
-            var exportRes = await RunCliAsync(binaryPath, xdgRoot, null, "export", taskKey, "--to", exportFile);
+            var exportRes = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "export", taskKey, "--to", exportFile);
             AssertSuccess(exportRes, "atlas export");
             Assert.True(File.Exists(exportFile), $"导出文件不存在: {exportFile}");
             var exportedContent = await File.ReadAllTextAsync(exportFile);
@@ -303,15 +315,15 @@ public sealed class CliBinaryEndToEndTests
             Assert.Contains("Body with image ![arch](https://example.com/arch.png)", exportedContent);
 
             // 9. completion zsh & __complete 动态补全
-            var completionRes = await RunCliAsync(binaryPath, xdgRoot, null, "completion", "zsh");
+            var completionRes = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "completion", "zsh");
             AssertSuccess(completionRes, "atlas completion zsh");
             Assert.Contains("#compdef atlas", completionRes.Stdout);
 
-            var completeTaskRes = await RunCliAsync(binaryPath, xdgRoot, null, "__complete", "view", "SMOKE");
+            var completeTaskRes = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "__complete", "view", "SMOKE");
             AssertSuccess(completeTaskRes, "atlas __complete view SMOKE");
             Assert.Contains(taskKey, completeTaskRes.Stdout);
 
-            var completeProjectRes = await RunCliAsync(binaryPath, xdgRoot, null, "__complete", "get", "tasks", "-p", "SM");
+            var completeProjectRes = await RunCliAsync(binaryPath, xdgRoot, keyringService, null, "__complete", "get", "tasks", "-p", "SM");
             AssertSuccess(completeProjectRes, "atlas __complete get tasks -p SM");
             Assert.Contains("SMOKE", completeProjectRes.Stdout);
         }
