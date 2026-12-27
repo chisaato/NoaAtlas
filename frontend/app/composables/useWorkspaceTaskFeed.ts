@@ -1,5 +1,11 @@
 import type { BoardColumnPaginationState } from '~/components/TaskBoardView.vue'
-import type { ListTasksParams } from '~/composables/useAtlasApi'
+import {
+  clampPageNumber,
+  DEFAULT_LIST_PAGE_SIZE,
+  normalizeListPageSize,
+  type ListPageSize,
+  type ListTasksParams
+} from '~/api/tasks'
 import { buildStarMapCacheKey, buildTaskQueryCacheKey } from '~/composables/useAtlasCache'
 import { isOfflineNow } from '~/composables/useOfflineSync'
 import {
@@ -18,7 +24,7 @@ import {
   resolveFullWorkflowForProject
 } from '~/utils/workflowTransitions'
 
-export const LIST_PAGE_SIZE = 50
+export const LIST_PAGE_SIZE = DEFAULT_LIST_PAGE_SIZE
 export const BOARD_ACTIVE_COLUMN_PAGE_SIZE = 50
 export const BOARD_CLOSED_COLUMN_PAGE_SIZE = 30
 export const STARMAP_SAFE_NODE_LIMIT = 150
@@ -72,11 +78,10 @@ export function useWorkspaceTaskFeed(options: {
   const loading = ref(false)
   const jqlError = ref<string | null>(null)
 
-  const listNextCursor = ref<string | null>(null)
-  const listHasMore = ref(false)
+  const listPage = ref(1)
+  const listPageSize = ref<ListPageSize>(DEFAULT_LIST_PAGE_SIZE)
   const listTotalCount = ref<number | null>(null)
-  const loadingMore = ref(false)
-  const loadMoreError = ref<string | null>(null)
+  const listTotalPages = ref(0)
 
   const boardColumns = reactive<Record<StateCategory, BoardColumnCursorState>>({
     Open: createEmptyBoardColumnState(),
@@ -143,20 +148,36 @@ export function useWorkspaceTaskFeed(options: {
       }
       return `${tasks.value.length} 条`
     }
-    if (listTotalCount.value !== null && (listHasMore.value || listTotalCount.value > tasks.value.length)) {
-      return `${tasks.value.length}/${listTotalCount.value} 条`
-    }
     return `${listTotalCount.value ?? tasks.value.length} 条`
   })
 
   let requestSeq = 0
 
   function resetListPagination() {
-    listNextCursor.value = null
-    listHasMore.value = false
     listTotalCount.value = null
-    loadingMore.value = false
-    loadMoreError.value = null
+    listTotalPages.value = 0
+  }
+
+  function hydrateListPagination(saved?: { listPage?: number; listPageSize?: 20 | 50 | 100 } | null) {
+    if (!saved) return
+    if (typeof saved.listPage === 'number' && saved.listPage >= 1) {
+      listPage.value = Math.floor(saved.listPage)
+    }
+    if (saved.listPageSize !== undefined) {
+      listPageSize.value = normalizeListPageSize(saved.listPageSize)
+    }
+  }
+
+  function resetListPage() {
+    listPage.value = 1
+  }
+
+  function scrollMainPanelToTop() {
+    if (typeof document === 'undefined') return
+    const el = document.querySelector<HTMLElement>('#atlas-main-panel [data-slot="body"]')
+    if (el) {
+      el.scrollTo({ top: 0, behavior: 'smooth' })
+    }
   }
 
   function resetBoardPagination() {
@@ -202,6 +223,7 @@ export function useWorkspaceTaskFeed(options: {
   }
 
   function currentQueryCacheKey(): string {
+    const isBoard = ws.displayMode.value === 'board'
     return buildTaskQueryCacheKey({
       scopeKind: ws.scopeKind.value,
       scopeId: ws.scopeId.value ?? '',
@@ -209,9 +231,11 @@ export function useWorkspaceTaskFeed(options: {
       readyOnly: ws.readyOnly.value,
       appliedJql: ws.appliedJql.value,
       searchText: options.searchText.value,
-      displayMode: ws.displayMode.value === 'board' ? 'board' : 'list',
+      displayMode: isBoard ? 'board' : 'list',
       sortField: ws.sortField.value,
-      sortDir: ws.sortDir.value
+      sortDir: ws.sortDir.value,
+      page: isBoard ? undefined : listPage.value,
+      limit: isBoard ? undefined : listPageSize.value
     })
   }
 
@@ -265,7 +289,6 @@ export function useWorkspaceTaskFeed(options: {
 
     loading.value = !hasCached
     jqlError.value = null
-    loadMoreError.value = null
 
     const revalidateKey = `query:${queryKey}:${wantStarMap ? `map:${starMapIncludeClosed.value}` : mode}`
     if (!opts?.force && hasCached && !cache.shouldRevalidate(revalidateKey)) {
@@ -302,8 +325,6 @@ export function useWorkspaceTaskFeed(options: {
         void cache.writeCachedStarMap(starMapKey, normalizedGraph)
         if (filteredPage) {
           tasks.value = filteredPage.items
-          listNextCursor.value = filteredPage.nextCursor ?? null
-          listHasMore.value = filteredPage.hasMore
           listTotalCount.value = filteredPage.totalCount ?? filteredPage.items.length
           void cache.writeCachedTaskList(queryKey, filteredPage.items)
         }
@@ -342,22 +363,34 @@ export function useWorkspaceTaskFeed(options: {
         return
       }
 
-      // 列表模式：Keyset 游标分页首屏
+      // 列表模式：Deferred Join 真·页码分页（每页仅渲染当页 pageSize 条）
+      const requestedPage = Math.max(1, Math.floor(listPage.value || 1))
       const page = await api.listTasksPage({
         ...baseParams,
         category: quickCat,
-        limit: LIST_PAGE_SIZE,
+        page: requestedPage,
+        limit: listPageSize.value,
         includeTotal: true
       })
 
       if (seq !== requestSeq) return
 
       resetBoardPagination()
+      const total = page.totalCount ?? page.items.length
+      const totalPages = page.totalPages ?? (total === 0 ? 0 : Math.ceil(total / listPageSize.value))
+
+      // 若当前页超出最新总页数（如删空末页），自动回退到最后一有效页重新拉取
+      if (totalPages > 0 && requestedPage > totalPages) {
+        listPage.value = totalPages
+        listTotalCount.value = total
+        listTotalPages.value = totalPages
+        void loadWorkspaceData({ force: true })
+        return
+      }
+
       tasks.value = page.items
-      listNextCursor.value = page.nextCursor ?? null
-      listHasMore.value = page.hasMore
-      listTotalCount.value = page.totalCount ?? page.items.length
-      loadMoreError.value = null
+      listTotalCount.value = total
+      listTotalPages.value = totalPages
       cache.markRevalidated(revalidateKey)
       void cache.writeCachedTaskList(queryKey, page.items)
     } catch (err) {
@@ -378,41 +411,21 @@ export function useWorkspaceTaskFeed(options: {
     }
   }
 
-  async function loadMoreListTasks() {
-    if (loadingMore.value || loading.value || !listHasMore.value || !listNextCursor.value) return
-    if (isOfflineNow()) {
-      loadMoreError.value = '离线状态下无法加载更多任务'
-      return
-    }
+  function goToListPage(nextPage: number) {
+    const target = clampPageNumber(nextPage, listTotalPages.value || nextPage)
+    if (target === listPage.value) return
+    listPage.value = target
+    scrollMainPanelToTop()
+    void loadWorkspaceData()
+  }
 
-    const seq = requestSeq
-    const queryKey = currentQueryCacheKey()
-    loadingMore.value = true
-    loadMoreError.value = null
-
-    try {
-      const page = await api.listTasksPage({
-        ...buildBaseTaskQueryParams(),
-        category: resolveQuickFilterCategory(),
-        limit: LIST_PAGE_SIZE,
-        cursor: listNextCursor.value,
-        includeTotal: false
-      })
-      if (seq !== requestSeq) return
-
-      const nextTasks = mergeUniqueTasks(tasks.value, page.items)
-      tasks.value = nextTasks
-      listNextCursor.value = page.nextCursor ?? null
-      listHasMore.value = page.hasMore
-      void cache.writeCachedTaskList(queryKey, nextTasks)
-    } catch (err) {
-      if (seq !== requestSeq) return
-      loadMoreError.value = err instanceof Error ? err.message : '加载更多失败，请重试'
-    } finally {
-      if (seq === requestSeq) {
-        loadingMore.value = false
-      }
-    }
+  function setListPageSize(size: ListPageSize) {
+    const normalized = normalizeListPageSize(size)
+    if (normalized === listPageSize.value) return
+    listPageSize.value = normalized
+    listPage.value = 1
+    scrollMainPanelToTop()
+    void loadWorkspaceData({ force: true })
   }
 
   async function loadMoreBoardColumn(category: StateCategory) {
@@ -573,14 +586,17 @@ export function useWorkspaceTaskFeed(options: {
     forceRenderLargeGraph,
     loading,
     jqlError,
-    listHasMore,
+    listPage,
+    listPageSize,
     listTotalCount,
-    loadingMore,
-    loadMoreError,
+    listTotalPages,
     boardColumnPagination,
     headerCountText,
     loadWorkspaceData,
-    loadMoreListTasks,
+    goToListPage,
+    setListPageSize,
+    hydrateListPagination,
+    resetListPage,
     loadMoreBoardColumn,
     prependOfflineTask,
     handleToggleComplete,

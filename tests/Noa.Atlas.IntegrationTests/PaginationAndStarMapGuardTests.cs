@@ -376,6 +376,86 @@ public sealed class PaginationAndStarMapGuardTests
         Assert.Equal("invalid_max_depth", (await badMaxDepth.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
     }
 
+    [Fact]
+    public async Task TasksList_DeferredJoinPagePagination_CoversPagesOutOfRangeAndValidation()
+    {
+        await using var fixture = await AtlasTestFixture.CreateAsync();
+        await using var factory = fixture.CreateFactory();
+
+        var anon = factory.CreateApiClient();
+        var adminSession = await AuthTestHelpers.LoginAsync(anon);
+        var client = factory.CreateApiClient();
+        AuthTestHelpers.SetBearer(client, adminSession.AccessToken);
+
+        var workspaces = await client.GetFromJsonAsync<JsonElement>("/api/workspaces");
+        var wsId = workspaces[0].GetProperty("id").GetGuid();
+
+        var projRes = await client.PostAsJsonAsync("/api/projects", new
+        {
+            workspaceId = wsId,
+            name = "Deferred Join Page Project",
+            keyPrefix = "DJP"
+        });
+        Assert.Equal(HttpStatusCode.Created, projRes.StatusCode);
+        var projId = (await projRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        // 创建 7 个任务，按 number desc 以 limit=3 分成 3 页（3, 3, 1）
+        var createdNumbers = new List<long>();
+        for (var i = 1; i <= 7; i++)
+        {
+            var t = await CreateTaskAsync(client, projId, $"Page Task {i}");
+            createdNumbers.Add(t.Number);
+        }
+
+        var expectedOrder = createdNumbers.OrderByDescending(n => n).ToList();
+        var collected = new List<long>();
+
+        for (var pageNum = 1; pageNum <= 3; pageNum++)
+        {
+            var res = await client.GetAsync($"/api/tasks?projectId={projId}&sortBy=number&sortDir=desc&limit=3&page={pageNum}");
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            var body = await res.Content.ReadFromJsonAsync<JsonElement>();
+
+            Assert.Equal(7, body.GetProperty("totalCount").GetInt32());
+            Assert.Equal(pageNum, body.GetProperty("page").GetInt32());
+            Assert.Equal(3, body.GetProperty("pageSize").GetInt32());
+            Assert.Equal(3, body.GetProperty("totalPages").GetInt32());
+            Assert.Equal(pageNum < 3, body.GetProperty("hasMore").GetBoolean());
+            Assert.True(
+                !body.TryGetProperty("nextCursor", out var nextCur) || nextCur.ValueKind == JsonValueKind.Null,
+                "page 模式下 nextCursor 应为 null");
+
+            var pageNumbers = body.GetProperty("items").EnumerateArray()
+                .Select(x => x.GetProperty("number").GetInt64())
+                .ToList();
+            Assert.Equal(pageNum < 3 ? 3 : 1, pageNumbers.Count);
+            collected.AddRange(pageNumbers);
+        }
+
+        Assert.Equal(expectedOrder, collected);
+
+        // 超出 totalPages 返回空列表但携带正确的 totalCount / totalPages
+        var outOfRangeRes = await client.GetAsync($"/api/tasks?projectId={projId}&sortBy=number&sortDir=desc&limit=3&page=4");
+        Assert.Equal(HttpStatusCode.OK, outOfRangeRes.StatusCode);
+        var outOfRange = await outOfRangeRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(0, outOfRange.GetProperty("items").GetArrayLength());
+        Assert.Equal(7, outOfRange.GetProperty("totalCount").GetInt32());
+        Assert.Equal(4, outOfRange.GetProperty("page").GetInt32());
+        Assert.Equal(3, outOfRange.GetProperty("pageSize").GetInt32());
+        Assert.Equal(3, outOfRange.GetProperty("totalPages").GetInt32());
+        Assert.False(outOfRange.GetProperty("hasMore").GetBoolean());
+
+        // page < 1 返回 400 invalid_page
+        var invalidPageRes = await client.GetAsync($"/api/tasks?projectId={projId}&page=0");
+        Assert.Equal(HttpStatusCode.BadRequest, invalidPageRes.StatusCode);
+        Assert.Equal("invalid_page", (await invalidPageRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+
+        // page 与 cursor 同时传入返回 400 invalid_pagination_mode
+        var conflictModeRes = await client.GetAsync($"/api/tasks?projectId={projId}&page=1&cursor=abc");
+        Assert.Equal(HttpStatusCode.BadRequest, conflictModeRes.StatusCode);
+        Assert.Equal("invalid_pagination_mode", (await conflictModeRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+    }
+
     private static async Task<(Guid Id, string Key, long Number)> CreateTaskAsync(
         HttpClient client,
         Guid projectId,

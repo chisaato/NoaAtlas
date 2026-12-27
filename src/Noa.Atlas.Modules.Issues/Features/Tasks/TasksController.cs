@@ -45,6 +45,7 @@ public sealed class TasksController(
         [FromQuery] string? sortBy = null,
         [FromQuery] string? sortDir = null,
         [FromQuery] bool? includeTotal = null,
+        [FromQuery] int? page = null,
         CancellationToken ct = default)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -55,7 +56,10 @@ public sealed class TasksController(
         }
         if (wsResult.Workspace is null)
         {
-            return Ok(new TaskListPageResponse([], null, false, includeTotal ?? string.IsNullOrWhiteSpace(cursor) ? 0 : null));
+            var effectiveLimit = limit ?? CursorPagination.DefaultTaskLimit;
+            return Ok(page.HasValue
+                ? new TaskListPageResponse([], null, false, 0, page.Value, effectiveLimit, 0)
+                : new TaskListPageResponse([], null, false, includeTotal ?? string.IsNullOrWhiteSpace(cursor) ? 0 : null));
         }
 
         var result = await taskQueryService.ListPageAsync(new TaskListQuery(
@@ -74,7 +78,8 @@ public sealed class TasksController(
             cursor,
             sortBy,
             sortDir,
-            includeTotal), ct);
+            includeTotal,
+            page), ct);
 
         return ToQueryActionResult(result);
     }

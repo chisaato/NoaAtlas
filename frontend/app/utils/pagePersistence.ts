@@ -28,6 +28,8 @@ export interface PersistedIndexSessionState {
   mobileSearchOpen: boolean
   showJqlEditor: boolean
   jqlInput: string
+  listPage?: number
+  listPageSize?: 20 | 50 | 100
 }
 
 export type TaskDetailDirtyField = 'title' | 'description' | 'comment' | 'childTitle'

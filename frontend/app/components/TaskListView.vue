@@ -1,77 +1,87 @@
 <script setup lang="ts">
 import { PRIORITY_META, type TaskItem } from '~/types/atlas'
+import {
+  clampPageNumber,
+  DEFAULT_LIST_PAGE_SIZE,
+  LIST_PAGE_SIZE_OPTIONS,
+  normalizeListPageSize,
+  type ListPageSize
+} from '~/api/tasks'
 import { sliceVisibleLabels } from '~/utils/taskLabels'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   tasks: TaskItem[]
   loading?: boolean
   showProjectBadge?: boolean
   compact?: boolean
-  hasMore?: boolean
-  loadingMore?: boolean
+  page?: number
+  pageSize?: ListPageSize
   totalCount?: number | null
-  loadedCount?: number
-  loadMoreError?: string | null
-  showPaginationFooter?: boolean
-}>()
+  totalPages?: number
+  showPagination?: boolean
+}>(), {
+  page: 1,
+  pageSize: DEFAULT_LIST_PAGE_SIZE,
+  totalCount: null,
+  totalPages: 0,
+  showPagination: false
+})
 
 const emit = defineEmits<{
   select: [task: TaskItem]
   toggleComplete: [task: TaskItem]
-  loadMore: []
+  'update:page': [page: number]
+  'update:pageSize': [size: ListPageSize]
 }>()
 
-const sentinelRef = ref<HTMLElement | null>(null)
-let observer: IntersectionObserver | null = null
+const jumpPageInput = ref('')
 
-const effectiveLoadedCount = computed(() => props.loadedCount ?? props.tasks.length)
-const shouldRenderFooter = computed(() =>
-  Boolean(
-    props.showPaginationFooter
-    || props.hasMore
-    || props.loadingMore
-    || props.loadMoreError
-  )
+const pageSizeItems = LIST_PAGE_SIZE_OPTIONS.map(size => ({
+  label: `${size} 条/页`,
+  value: size
+}))
+
+const effectiveTotal = computed(() => props.totalCount ?? props.tasks.length)
+const effectiveTotalPages = computed(() =>
+  props.totalPages > 0
+    ? props.totalPages
+    : (effectiveTotal.value === 0 ? 0 : Math.ceil(effectiveTotal.value / props.pageSize))
 )
 
-function triggerLoadMoreIfReady() {
-  if (!props.hasMore || props.loadingMore || props.loading || props.loadMoreError) return
-  emit('loadMore')
-}
-
-function setupObserver() {
-  if (observer) {
-    observer.disconnect()
-    observer = null
-  }
-  if (typeof IntersectionObserver === 'undefined' || !sentinelRef.value || !props.hasMore) {
-    return
-  }
-  observer = new IntersectionObserver(
-    (entries) => {
-      if (entries.some(e => e.isIntersecting)) {
-        triggerLoadMoreIfReady()
-      }
-    },
-    { rootMargin: '200px 0px' }
-  )
-  observer.observe(sentinelRef.value)
-}
-
-watch(
-  [sentinelRef, () => props.hasMore, () => props.loadingMore, () => props.loading],
-  () => {
-    setupObserver()
-  },
-  { flush: 'post' }
-)
-
-onBeforeUnmount(() => {
-  if (observer) {
-    observer.disconnect()
-    observer = null
-  }
+const rangeStart = computed(() => {
+  if (effectiveTotal.value === 0 || props.tasks.length === 0) return 0
+  return (props.page - 1) * props.pageSize + 1
 })
+
+const rangeEnd = computed(() => {
+  if (rangeStart.value === 0) return 0
+  return Math.min(effectiveTotal.value, rangeStart.value + props.tasks.length - 1)
+})
+
+const shouldRenderPagination = computed(() =>
+  props.showPagination && (effectiveTotal.value > 0 || effectiveTotalPages.value > 1)
+)
+
+function handlePageUpdate(nextPage: number) {
+  const clamped = clampPageNumber(nextPage, effectiveTotalPages.value || 1)
+  if (clamped !== props.page) {
+    emit('update:page', clamped)
+  }
+}
+
+function handlePageSizeUpdate(nextSize: number) {
+  emit('update:pageSize', normalizeListPageSize(nextSize))
+}
+
+function handleJumpSubmit() {
+  const parsed = Number.parseInt(jumpPageInput.value.trim(), 10)
+  if (Number.isNaN(parsed)) return
+  const clamped = clampPageNumber(parsed, effectiveTotalPages.value || 1)
+  jumpPageInput.value = ''
+  if (clamped !== props.page) {
+    emit('update:page', clamped)
+  }
+}
 </script>
 
 <template>
@@ -267,42 +277,59 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 底部游标分页触发器与状态区 -->
+      <!-- 底部真·页码分页器 -->
       <div
-        v-if="shouldRenderFooter && tasks.length > 0"
-        ref="sentinelRef"
-        class="flex flex-wrap items-center justify-between gap-2 bg-elevated/25 px-3 sm:px-4 py-2.5 text-xs text-muted"
+        v-if="shouldRenderPagination"
+        class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between bg-elevated/25 px-3 sm:px-4 py-2.5 text-xs text-muted"
       >
-        <div class="flex items-center gap-2">
-          <template v-if="loadingMore">
-            <UIcon name="i-lucide-loader-circle" class="size-3.5 animate-spin text-primary" />
-            <span>正在加载更多任务…</span>
-          </template>
-          <template v-else-if="loadMoreError">
-            <UIcon name="i-lucide-alert-circle" class="size-3.5 text-error" />
-            <span class="text-error">{{ loadMoreError }}</span>
-          </template>
-          <template v-else-if="hasMore">
-            <span class="tabular-nums">
-              已加载 {{ effectiveLoadedCount }}<template v-if="totalCount !== null && totalCount !== undefined"> / {{ totalCount }}</template> 条
-            </span>
-          </template>
-          <template v-else>
-            <span class="tabular-nums">
-              已显示全部 {{ totalCount ?? effectiveLoadedCount }} 条任务
-            </span>
-          </template>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="tabular-nums">
+            第 {{ rangeStart }}–{{ rangeEnd }} 条 / 共 {{ effectiveTotal }} 条
+          </span>
+          <USelect
+            :model-value="pageSize"
+            :items="pageSizeItems"
+            size="xs"
+            class="w-26"
+            aria-label="每页显示条数"
+            @update:model-value="handlePageSizeUpdate"
+          />
         </div>
 
-        <UButton
-          v-if="hasMore && !loadingMore"
-          size="xs"
-          color="neutral"
-          variant="soft"
-          :icon="loadMoreError ? 'i-lucide-rotate-cw' : 'i-lucide-chevrons-down'"
-          :label="loadMoreError ? '重试加载' : '加载更多'"
-          @click="emit('loadMore')"
-        />
+        <div v-if="effectiveTotalPages > 1" class="flex flex-wrap items-center gap-2 sm:gap-3">
+          <UPagination
+            :page="page"
+            :items-per-page="pageSize"
+            :total="effectiveTotal"
+            :sibling-count="1"
+            show-edges
+            size="xs"
+            @update:page="handlePageUpdate"
+          />
+
+          <form class="flex items-center gap-1.5 shrink-0" @submit.prevent="handleJumpSubmit">
+            <span class="whitespace-nowrap">跳至</span>
+            <UInput
+              v-model="jumpPageInput"
+              type="number"
+              :min="1"
+              :max="effectiveTotalPages"
+              size="xs"
+              :placeholder="String(page)"
+              aria-label="跳转页码"
+              class="w-14 font-mono tabular-nums"
+            />
+            <span class="whitespace-nowrap">页</span>
+            <UButton
+              type="submit"
+              size="xs"
+              color="neutral"
+              variant="soft"
+              label="跳转"
+              :disabled="!jumpPageInput.trim()"
+            />
+          </form>
+        </div>
       </div>
     </div>
   </div>

@@ -1113,7 +1113,10 @@ type TaskListPageResponse struct {
 	HasMore    bool                   `json:"hasMore"`
 	Items      []TaskListItemResponse `json:"items"`
 	NextCursor *string                `json:"nextCursor"`
+	Page       *int32                 `json:"page,omitempty"`
+	PageSize   *int32                 `json:"pageSize,omitempty"`
 	TotalCount *int32                 `json:"totalCount,omitempty"`
+	TotalPages *int32                 `json:"totalPages,omitempty"`
 }
 
 // TaskPriority defines model for TaskPriority.
@@ -1468,6 +1471,7 @@ type ListTasksParams struct {
 	SortBy          *string             `form:"sortBy,omitempty" json:"sortBy,omitempty"`
 	SortDir         *string             `form:"sortDir,omitempty" json:"sortDir,omitempty"`
 	IncludeTotal    *bool               `form:"includeTotal,omitempty" json:"includeTotal,omitempty"`
+	Page            *int32              `form:"page,omitempty" json:"page,omitempty"`
 }
 
 // CreateTaskParams defines parameters for CreateTask.
@@ -7534,6 +7538,18 @@ func NewListTasksRequest(server string, params *ListTasksParams) (*http.Request,
 		if params.IncludeTotal != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "includeTotal", *params.IncludeTotal, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page", *params.Page, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

@@ -104,14 +104,17 @@ const {
   forceRenderLargeGraph,
   loading,
   jqlError,
-  listHasMore,
+  listPage,
+  listPageSize,
   listTotalCount,
-  loadingMore,
-  loadMoreError,
+  listTotalPages,
   boardColumnPagination,
   headerCountText,
   loadWorkspaceData,
-  loadMoreListTasks,
+  goToListPage,
+  setListPageSize,
+  hydrateListPagination,
+  resetListPage,
   loadMoreBoardColumn,
   prependOfflineTask,
   handleToggleComplete,
@@ -152,6 +155,7 @@ const {
   onWorkspaceSwitched: async () => {
     jqlInput.value = ''
     jqlError.value = null
+    resetListPage()
     await loadWorkspaceData()
   }
 })
@@ -202,13 +206,12 @@ function hydrateIndexSessionState() {
   searchText.value = saved.searchText
   mobileSearchOpen.value = saved.mobileSearchOpen
   showJqlEditor.value = saved.showJqlEditor
-  if (saved.jqlInput) {
-    jqlInput.value = saved.jqlInput
-  }
+  if (saved.jqlInput) jqlInput.value = saved.jqlInput
+  hydrateListPagination(saved)
 }
 
 watch(
-  [searchText, mobileSearchOpen, showJqlEditor, jqlInput],
+  [searchText, mobileSearchOpen, showJqlEditor, jqlInput, listPage, listPageSize],
   () => {
     const ns = cache.resolveNamespace()
     if (!ns || !sessionStateHydrated.value) return
@@ -216,7 +219,9 @@ watch(
       searchText: searchText.value,
       mobileSearchOpen: mobileSearchOpen.value,
       showJqlEditor: showJqlEditor.value,
-      jqlInput: jqlInput.value
+      jqlInput: jqlInput.value,
+      listPage: listPage.value,
+      listPageSize: listPageSize.value
     })
   }
 )
@@ -249,15 +254,11 @@ function restoreIndexScroll() {
     const el = indexScrollEl ?? resolveIndexScrollEl()
     if (el) {
       el.scrollTop = pos.top
-      if (ws.displayMode.value !== 'board') {
-        el.scrollLeft = pos.left
-      }
+      if (ws.displayMode.value !== 'board') el.scrollLeft = pos.left
     }
     if (ws.displayMode.value === 'board') {
       const boardEl = resolveBoardHorizontalScrollEl()
-      if (boardEl) {
-        boardEl.scrollLeft = pos.left
-      }
+      if (boardEl) boardEl.scrollLeft = pos.left
     }
   })
 }
@@ -370,6 +371,7 @@ watch(
   [ws.scopeKind, ws.scopeId, ws.quickFilter, ws.readyOnly, ws.appliedJql, ws.displayMode, ws.sortField, ws.sortDir],
   () => {
     forceRenderLargeGraph.value = false
+    resetListPage()
     void loadWorkspaceData()
   }
 )
@@ -392,6 +394,7 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null
 watch(searchText, () => {
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(() => {
+    resetListPage()
     void loadWorkspaceData()
   }, 220)
 })
@@ -870,15 +873,15 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
               :loading="loading"
               :show-project-badge="ws.scopeKind.value === 'cycle'"
               :compact="ws.compactDensity.value"
-              :has-more="listHasMore"
-              :loading-more="loadingMore"
+              :page="listPage"
+              :page-size="listPageSize"
               :total-count="listTotalCount"
-              :loaded-count="tasks.length"
-              :load-more-error="loadMoreError"
-              :show-pagination-footer="tasks.length > 0"
+              :total-pages="listTotalPages"
+              :show-pagination="true"
               @select="openTaskPage"
               @toggle-complete="handleToggleComplete"
-              @load-more="loadMoreListTasks"
+              @update:page="goToListPage"
+              @update:page-size="setListPageSize"
             />
           </div>
 
@@ -941,15 +944,15 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
                       :loading="loading"
                       :show-project-badge="ws.scopeKind.value === 'cycle'"
                       :compact="ws.compactDensity.value"
-                      :has-more="groupIdx === groupedList.length - 1 ? listHasMore : false"
-                      :loading-more="groupIdx === groupedList.length - 1 ? loadingMore : false"
-                      :total-count="groupIdx === groupedList.length - 1 ? listTotalCount : null"
-                      :loaded-count="tasks.length"
-                      :load-more-error="groupIdx === groupedList.length - 1 ? loadMoreError : null"
-                      :show-pagination-footer="groupIdx === groupedList.length - 1 && tasks.length > 0"
+                      :page="listPage"
+                      :page-size="listPageSize"
+                      :total-count="listTotalCount"
+                      :total-pages="listTotalPages"
+                      :show-pagination="groupIdx === groupedList.length - 1"
                       @select="openTaskPage"
                       @toggle-complete="handleToggleComplete"
-                      @load-more="loadMoreListTasks"
+                      @update:page="goToListPage"
+                      @update:page-size="setListPageSize"
                     />
                   </div>
                 </div>

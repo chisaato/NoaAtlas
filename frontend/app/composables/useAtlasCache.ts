@@ -106,8 +106,10 @@ export function buildTaskQueryCacheKey(params: {
   displayMode?: string
   sortField?: string
   sortDir?: string
+  page?: number
+  limit?: number
 }): string {
-  const base = [
+  const base: Array<string | number | boolean> = [
     params.scopeKind,
     params.scopeId,
     params.quickFilter,
@@ -117,6 +119,9 @@ export function buildTaskQueryCacheKey(params: {
   ]
   if (params.displayMode || params.sortField || params.sortDir) {
     base.push(params.displayMode ?? '', params.sortField ?? '', params.sortDir ?? '')
+  }
+  if (params.page !== undefined || params.limit !== undefined) {
+    base.push(`page=${params.page ?? 1}&limit=${params.limit ?? 20}`)
   }
   return JSON.stringify(base)
 }

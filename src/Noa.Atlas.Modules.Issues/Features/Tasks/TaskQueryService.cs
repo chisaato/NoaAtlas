@@ -25,7 +25,8 @@ public sealed record TaskListQuery(
     string? Cursor = null,
     string? SortBy = null,
     string? SortDir = null,
-    bool? IncludeTotal = null);
+    bool? IncludeTotal = null,
+    int? Page = null);
 
 public sealed record TaskQueryResult<T>(
     T? Value = default,
@@ -50,6 +51,18 @@ public sealed class TaskQueryService(
         {
             return new TaskQueryResult<TaskListPageResponse>(
                 Error: new ApiErrorResponse("invalid_limit", $"limit 必须在 1 到 {CursorPagination.MaxTaskLimit} 之间。"));
+        }
+
+        if (req.Page.HasValue && !string.IsNullOrWhiteSpace(req.Cursor))
+        {
+            return new TaskQueryResult<TaskListPageResponse>(
+                Error: new ApiErrorResponse("invalid_pagination_mode", "page 与 cursor 分页参数不能同时传入。"));
+        }
+
+        if (req.Page.HasValue && req.Page.Value < 1)
+        {
+            return new TaskQueryResult<TaskListPageResponse>(
+                Error: new ApiErrorResponse("invalid_page", "page 必须为大于或等于 1 的整数。"));
         }
 
         var effectiveLimit = req.Limit ?? CursorPagination.DefaultTaskLimit;
@@ -202,8 +215,12 @@ public sealed class TaskQueryService(
             }
         }
 
-        var shouldComputeTotal = req.IncludeTotal ?? (parsedCursor is null);
+        var isPageMode = req.Page.HasValue;
+        var shouldComputeTotal = isPageMode || (req.IncludeTotal ?? (parsedCursor is null));
         int? totalCount = shouldComputeTotal ? await query.CountAsync(ct) : null;
+        int? totalPages = isPageMode && totalCount.HasValue
+            ? (totalCount.Value == 0 ? 0 : (int)Math.Ceiling(totalCount.Value / (double)effectiveLimit))
+            : null;
 
         if (parsedCursor is not null)
         {
@@ -241,53 +258,47 @@ public sealed class TaskQueryService(
             _ => query.OrderByDescending(t => t.UpdatedAt).ThenByDescending(t => t.Id)
         };
 
-        var items = await orderedQuery
-            .Take(effectiveLimit + 1)
-            .Select(t => new
-            {
-                t.Id,
-                t.Number,
-                t.ProjectId,
-                ProjectName = t.Project!.Name,
-                ProjectPrefix = t.Project.KeyPrefix,
-                IsImplicitProject = t.Project.IsImplicit,
-                t.NamespaceProjectId,
-                t.SeqNum,
-                t.ShortKey,
-                t.ParentTaskId,
-                ParentProjectId = t.ParentTask != null ? (Guid?)t.ParentTask.ProjectId : null,
-                ParentShortKey = t.ParentTask != null ? t.ParentTask.ShortKey : null,
-                ParentNumber = t.ParentTask != null ? (long?)t.ParentTask.Number : null,
-                t.StateId,
-                StateName = t.State!.Name,
-                StateCategory = t.State.Category,
-                StateColor = t.State.Color,
-                t.Resolution,
-                t.Title,
-                t.DescriptionMd,
-                t.Emoji,
-                t.Priority,
-                t.SortOrder,
-                t.AssigneePrincipalId,
-                AssigneeName = t.AssigneePrincipal != null ? t.AssigneePrincipal.DisplayName : null,
-                AssigneeKind = t.AssigneePrincipal != null && t.AssigneePrincipal.UserProfile != null
-                    ? t.AssigneePrincipal.UserProfile.Kind
-                    : (PrincipalKind?)null,
-                t.CreatorPrincipalId,
-                ChildTotal = t.ChildTasks.Count,
-                ChildDone = t.ChildTasks.Count(c => c.State!.Category == StateCategory.Closed),
-                CycleIds = t.CycleLinks.Select(cl => cl.CycleId).ToList(),
-                MountedProjectIds = t.ProjectLinks.Select(pl => pl.ProjectId).ToList(),
-                t.CreatedAt,
-                t.UpdatedAt,
-                t.ClosedAt
-            })
-            .ToListAsync(ct);
+        List<TaskListRowProjection> items;
+        bool hasMore;
 
-        var hasMore = items.Count > effectiveLimit;
-        if (hasMore)
+        if (isPageMode)
         {
-            items = items.Take(effectiveLimit).ToList();
+            // Deferred Join（两段延迟关联查询）：先仅按索引扫描当前页主键，再按 pageIds 回表水合完整字段
+            var offset = (req.Page!.Value - 1) * effectiveLimit;
+            var orderedPageIds = await orderedQuery
+                .Select(t => t.Id)
+                .Skip(offset)
+                .Take(effectiveLimit)
+                .ToListAsync(ct);
+
+            hasMore = totalPages.HasValue && req.Page.Value < totalPages.Value;
+            if (orderedPageIds.Count == 0)
+            {
+                return new TaskQueryResult<TaskListPageResponse>(
+                    Value: new TaskListPageResponse([], null, false, totalCount, req.Page.Value, effectiveLimit, totalPages));
+            }
+
+            var hydrated = await ProjectTaskRowsAsync(
+                db.Tasks.AsNoTracking().Where(t => orderedPageIds.Contains(t.Id)),
+                ct);
+            var byId = hydrated.ToDictionary(x => x.Id);
+            items = new List<TaskListRowProjection>(orderedPageIds.Count);
+            foreach (var id in orderedPageIds)
+            {
+                if (byId.TryGetValue(id, out var row))
+                {
+                    items.Add(row);
+                }
+            }
+        }
+        else
+        {
+            items = await ProjectTaskRowsAsync(orderedQuery.Take(effectiveLimit + 1), ct);
+            hasMore = items.Count > effectiveLimit;
+            if (hasMore)
+            {
+                items = items.Take(effectiveLimit).ToList();
+            }
         }
 
         var pageIds = items.Select(i => i.Id).ToHashSet();
@@ -352,7 +363,7 @@ public sealed class TaskQueryService(
             .ToList();
 
         string? nextCursor = null;
-        if (hasMore && projected.Count > 0)
+        if (!isPageMode && hasMore && projected.Count > 0)
         {
             var last = projected[^1];
             nextCursor = CursorPagination.Encode(new CursorPagination.TaskCursorPayload(
@@ -364,8 +375,94 @@ public sealed class TaskQueryService(
         }
 
         return new TaskQueryResult<TaskListPageResponse>(
-            Value: new TaskListPageResponse(projected, nextCursor, hasMore, totalCount));
+            Value: new TaskListPageResponse(
+                projected,
+                nextCursor,
+                hasMore,
+                totalCount,
+                isPageMode ? req.Page!.Value : null,
+                isPageMode ? effectiveLimit : null,
+                totalPages));
     }
+
+    private sealed record TaskListRowProjection(
+        Guid Id,
+        long Number,
+        Guid ProjectId,
+        string ProjectName,
+        string? ProjectPrefix,
+        bool IsImplicitProject,
+        Guid NamespaceProjectId,
+        int SeqNum,
+        string? ShortKey,
+        Guid? ParentTaskId,
+        Guid? ParentProjectId,
+        string? ParentShortKey,
+        long? ParentNumber,
+        Guid StateId,
+        string StateName,
+        StateCategory StateCategory,
+        string StateColor,
+        TaskResolution Resolution,
+        string Title,
+        string? DescriptionMd,
+        string? Emoji,
+        TaskPriority Priority,
+        double SortOrder,
+        Guid? AssigneePrincipalId,
+        string? AssigneeName,
+        PrincipalKind? AssigneeKind,
+        Guid CreatorPrincipalId,
+        int ChildTotal,
+        int ChildDone,
+        List<Guid> CycleIds,
+        List<Guid> MountedProjectIds,
+        DateTimeOffset CreatedAt,
+        DateTimeOffset UpdatedAt,
+        DateTimeOffset? ClosedAt);
+
+    private static Task<List<TaskListRowProjection>> ProjectTaskRowsAsync(
+        IQueryable<TaskItem> source,
+        CancellationToken ct) =>
+        source
+            .Select(t => new TaskListRowProjection(
+                t.Id,
+                t.Number,
+                t.ProjectId,
+                t.Project!.Name,
+                t.Project.KeyPrefix,
+                t.Project.IsImplicit,
+                t.NamespaceProjectId,
+                t.SeqNum,
+                t.ShortKey,
+                t.ParentTaskId,
+                t.ParentTask != null ? (Guid?)t.ParentTask.ProjectId : null,
+                t.ParentTask != null ? t.ParentTask.ShortKey : null,
+                t.ParentTask != null ? (long?)t.ParentTask.Number : null,
+                t.StateId,
+                t.State!.Name,
+                t.State.Category,
+                t.State.Color,
+                t.Resolution,
+                t.Title,
+                t.DescriptionMd,
+                t.Emoji,
+                t.Priority,
+                t.SortOrder,
+                t.AssigneePrincipalId,
+                t.AssigneePrincipal != null ? t.AssigneePrincipal.DisplayName : null,
+                t.AssigneePrincipal != null && t.AssigneePrincipal.UserProfile != null
+                    ? t.AssigneePrincipal.UserProfile.Kind
+                    : (PrincipalKind?)null,
+                t.CreatorPrincipalId,
+                t.ChildTasks.Count,
+                t.ChildTasks.Count(c => c.State!.Category == StateCategory.Closed),
+                t.CycleLinks.Select(cl => cl.CycleId).ToList(),
+                t.ProjectLinks.Select(pl => pl.ProjectId).ToList(),
+                t.CreatedAt,
+                t.UpdatedAt,
+                t.ClosedAt))
+            .ToListAsync(ct);
 
     public async Task<TaskQueryResult<TaskActivityPageResponse>> ListActivitiesAsync(
         string idOrKey,

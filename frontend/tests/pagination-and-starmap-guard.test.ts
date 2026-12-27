@@ -6,6 +6,12 @@ import {
   buildStarMapQuery,
   buildTaskActivitiesQuery
 } from '../app/composables/useAtlasApi'
+import {
+  clampPageNumber,
+  DEFAULT_LIST_PAGE_SIZE,
+  normalizeListPageSize
+} from '../app/api/tasks'
+import { buildTaskQueryCacheKey } from '../app/composables/useAtlasCache'
 import { createEmptyStarMapGraph, normalizeStarMapGraph } from '../app/types/atlas'
 import { mapSortFieldToServer } from '../app/utils/taskSorting'
 
@@ -33,6 +39,58 @@ describe('Cursor pagination API query builders & StarMap normalization', () => {
     expect(params.get('sortBy')).toBe('updatedAt')
     expect(params.get('sortDir')).toBe('desc')
     expect(params.get('includeTotal')).toBe('false')
+  })
+
+  it('builds /api/tasks page-mode query without cursor and clamps/normalizes page inputs', () => {
+    expect(DEFAULT_LIST_PAGE_SIZE).toBe(20)
+    expect(normalizeListPageSize(20)).toBe(20)
+    expect(normalizeListPageSize(50)).toBe(50)
+    expect(normalizeListPageSize(100)).toBe(100)
+    expect(normalizeListPageSize(35)).toBe(20)
+    expect(normalizeListPageSize(undefined)).toBe(20)
+
+    expect(clampPageNumber(0, 5)).toBe(1)
+    expect(clampPageNumber(3, 5)).toBe(3)
+    expect(clampPageNumber(99, 5)).toBe(5)
+    expect(clampPageNumber(Number.NaN, 5)).toBe(1)
+
+    const pageQuery = buildListTasksQuery({
+      projectId: 'p-1',
+      page: 2,
+      limit: 20,
+      cursor: 'should-be-ignored',
+      includeTotal: true
+    })
+    const params = new URLSearchParams(pageQuery)
+    expect(params.get('page')).toBe('2')
+    expect(params.get('limit')).toBe('20')
+    expect(params.get('cursor')).toBeNull()
+
+    const keyP1 = buildTaskQueryCacheKey({
+      scopeKind: 'project',
+      scopeId: 'p-1',
+      quickFilter: 'all',
+      readyOnly: false,
+      appliedJql: '',
+      searchText: '',
+      displayMode: 'list',
+      page: 1,
+      limit: 20
+    })
+    const keyP2 = buildTaskQueryCacheKey({
+      scopeKind: 'project',
+      scopeId: 'p-1',
+      quickFilter: 'all',
+      readyOnly: false,
+      appliedJql: '',
+      searchText: '',
+      displayMode: 'list',
+      page: 2,
+      limit: 20
+    })
+    expect(keyP1).toContain('page=1&limit=20')
+    expect(keyP2).toContain('page=2&limit=20')
+    expect(keyP1).not.toBe(keyP2)
   })
 
   it('builds /api/tasks/{id}/activities and /api/starmap query parameters', () => {
@@ -101,11 +159,13 @@ describe('Frontend views pagination, StarMap guard & style constraints', () => {
     }
   })
 
-  it('TaskListView supports IntersectionObserver infinite scroll and manual fallback', () => {
+  it('TaskListView uses UPagination page bar and removes IntersectionObserver infinite scroll', () => {
     const src = readSource('app/components/TaskListView.vue')
-    expect(src).toContain('IntersectionObserver')
-    expect(src).toContain("emit('loadMore')")
-    expect(src).toContain('加载更多')
+    expect(src).toContain('<UPagination')
+    expect(src).toContain('条/页')
+    expect(src).toContain('跳至')
+    expect(src).not.toContain('IntersectionObserver')
+    expect(src).not.toContain('加载更多')
   })
 
   it('TaskBoardView and useWorkspaceTaskFeed limit Closed column to 30 items with per-column pagination', () => {

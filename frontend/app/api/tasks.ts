@@ -11,6 +11,22 @@ import type {
 } from '../types/atlas'
 import type { AtlasTransport } from './transport'
 
+export const DEFAULT_LIST_PAGE_SIZE = 20 as const
+export const LIST_PAGE_SIZE_OPTIONS = [20, 50, 100] as const
+export type ListPageSize = (typeof LIST_PAGE_SIZE_OPTIONS)[number]
+
+export function normalizeListPageSize(raw: unknown): ListPageSize {
+  const num = Number(raw)
+  if (num === 20 || num === 50 || num === 100) return num
+  return DEFAULT_LIST_PAGE_SIZE
+}
+
+export function clampPageNumber(rawPage: number, totalPages: number): number {
+  const maxPage = Math.max(1, Math.floor(totalPages || 1))
+  if (!Number.isFinite(rawPage)) return 1
+  return Math.min(maxPage, Math.max(1, Math.floor(rawPage)))
+}
+
 export interface ListTasksParams {
   jql?: string
   projectId?: string
@@ -22,6 +38,7 @@ export interface ListTasksParams {
   includeImplicit?: boolean
   q?: string
   limit?: number
+  page?: number
   cursor?: string
   sortBy?: TaskServerSortBy
   sortDir?: TaskServerSortDir
@@ -40,7 +57,12 @@ export function buildListTasksQuery(params?: ListTasksParams): string {
   if (params?.includeImplicit !== undefined) qs.set('includeImplicit', String(params.includeImplicit))
   if (params?.q) qs.set('q', params.q)
   if (params?.limit !== undefined) qs.set('limit', String(params.limit))
-  if (params?.cursor) qs.set('cursor', params.cursor)
+  // page 与 cursor 模式互斥：传 page 时不传 cursor
+  if (params?.page !== undefined) {
+    qs.set('page', String(params.page))
+  } else if (params?.cursor) {
+    qs.set('cursor', params.cursor)
+  }
   if (params?.sortBy) qs.set('sortBy', params.sortBy)
   if (params?.sortDir) qs.set('sortDir', params.sortDir)
   if (params?.includeTotal !== undefined) qs.set('includeTotal', String(params.includeTotal))

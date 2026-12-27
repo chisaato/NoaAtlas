@@ -193,7 +193,10 @@ public sealed record TaskListPageResponse(
     IReadOnlyList<TaskListItemResponse> Items,
     string? NextCursor,
     bool HasMore,
-    int? TotalCount = null);
+    int? TotalCount = null,
+    int? Page = null,
+    int? PageSize = null,
+    int? TotalPages = null);
 
 public sealed record TaskActivityPageResponse(
     IReadOnlyList<TaskActivityResponse> Items,
