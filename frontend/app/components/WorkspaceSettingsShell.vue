@@ -5,6 +5,7 @@ import {
   SETTINGS_WORKSPACE_LABELS_PATH,
   SETTINGS_WORKSPACE_MEMBERS_PATH,
   SETTINGS_WORKSPACE_PATH,
+  SETTINGS_WORKSPACE_WORKFLOWS_PATH,
   type ScopedNavGroup
 } from '~/utils/settingsNav'
 
@@ -73,7 +74,12 @@ const navGroups = computed<ScopedNavGroup[]>(() => [
         badge: activeWorkspace.value?.memberCount
       },
       {
-        label: '标签管理',
+        label: '工作流模板',
+        to: SETTINGS_WORKSPACE_WORKFLOWS_PATH,
+        icon: 'i-lucide-git-branch'
+      },
+      {
+        label: '标签集模板',
         to: SETTINGS_WORKSPACE_LABELS_PATH,
         icon: 'i-lucide-tags'
       }

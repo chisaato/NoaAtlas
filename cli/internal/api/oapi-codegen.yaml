@@ -16,7 +16,22 @@ output-options:
     - listProjects
     - createProject
     - updateProject
+    - previewProjectWorkflowMigration
+    - applyProjectWorkflow
+    - previewProjectLabelSetMigration
+    - applyProjectLabelSet
     - listWorkflows
+    - createWorkflow
+    - cloneWorkflow
+    - updateWorkflow
+    - deleteWorkflow
+    - setDefaultWorkflow
+    - listLabelSets
+    - createLabelSet
+    - cloneLabelSet
+    - updateLabelSet
+    - deleteLabelSet
+    - setDefaultLabelSet
     - listTasks
     - getTask
     - createTask

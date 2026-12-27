@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"noa-atlas/cli/internal/api"
+	"noa-atlas/cli/internal/cli/render"
 	"noa-atlas/cli/internal/config"
 	"noa-atlas/cli/internal/output"
 )
@@ -18,7 +19,7 @@ func newLabelCmd(profileFlag *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "label",
 		Aliases: []string{"labels"},
-		Short:   "Manage workspace and project labels",
+		Short:   "Manage workspace label set labels",
 	}
 
 	cmd.AddCommand(newLabelListCmd(profileFlag))
@@ -29,13 +30,14 @@ func newLabelCmd(profileFlag *string) *cobra.Command {
 func newLabelListCmd(profileFlag *string) *cobra.Command {
 	var (
 		project      string
+		labelSet     string
 		outputFormat string
 	)
 
 	cmd := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "List workspace and optional project labels",
+		Short:   "List labels in a label set or effective for a project",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			format, err := output.ParseFormat(outputFormat)
@@ -56,22 +58,32 @@ func newLabelListCmd(profileFlag *string) *cobra.Command {
 				projectID = &pid
 			}
 
-			labels, err := client.ListLabels(cmd.Context(), projectID)
+			var labelSetID *openapi_types.UUID
+			if ls := strings.TrimSpace(labelSet); ls != "" {
+				lsid, err := resolveLabelSetID(cmd.Context(), client, ls)
+				if err != nil {
+					return err
+				}
+				labelSetID = &lsid
+			}
+
+			labels, err := client.ListLabelsFiltered(cmd.Context(), projectID, labelSetID)
 			if err != nil {
 				return err
 			}
-			return renderLabels(cmd, format, labels)
+			return render.RenderLabels(cmd.OutOrStdout(), format, labels)
 		},
 	}
 
-	cmd.Flags().StringVarP(&project, "project", "p", "", "Include project-scoped labels for the given project key prefix or ID")
+	cmd.Flags().StringVarP(&project, "project", "p", "", "List effective labels for the given project key prefix or ID")
+	cmd.Flags().StringVar(&labelSet, "label-set", "", "List labels in the given label set name or ID")
 	cmd.Flags().StringVarP(&outputFormat, "output", "o", string(output.FormatTable), "Output format: table|wide|json|yaml")
 	return cmd
 }
 
 func newLabelCreateCmd(profileFlag *string) *cobra.Command {
 	var (
-		project      string
+		labelSet     string
 		color        string
 		groupKey     string
 		groupName    string
@@ -81,7 +93,7 @@ func newLabelCreateCmd(profileFlag *string) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "create <name>",
-		Short: "Create a workspace or project label",
+		Short: "Create a label in a workspace label set",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := strings.TrimSpace(args[0])
@@ -111,12 +123,12 @@ func newLabelCreateCmd(profileFlag *string) *cobra.Command {
 			req := api.CreateLabelRequest{
 				Name: name,
 			}
-			if p := strings.TrimSpace(project); p != "" {
-				pid, err := resolveProjectID(cmd, client, p)
+			if ls := strings.TrimSpace(labelSet); ls != "" {
+				lsid, err := resolveLabelSetID(cmd.Context(), client, ls)
 				if err != nil {
 					return err
 				}
-				req.ProjectId = &pid
+				req.LabelSetId = &lsid
 			}
 			if c := strings.TrimSpace(color); c != "" {
 				req.Color = &c
@@ -144,18 +156,22 @@ func newLabelCreateCmd(profileFlag *string) *cobra.Command {
 			case "yaml":
 				return output.WriteYAML(out, created)
 			default:
-				groupLabel := formatLabelGroup(created.GroupKey, created.GroupName)
+				targetScope := render.FormatLabelScope(created.Scope)
+				if created.LabelSetName != nil && strings.TrimSpace(*created.LabelSetName) != "" {
+					targetScope = strings.TrimSpace(*created.LabelSetName)
+				}
+				groupLabel := render.FormatLabelGroup(created.GroupKey, created.GroupName)
 				if groupLabel != "-" {
-					_, err = fmt.Fprintf(out, "Created label %q (%s, %s, group: %s)\n", created.Name, created.Color, formatLabelScope(created.Scope), groupLabel)
+					_, err = fmt.Fprintf(out, "Created label %q (%s, %s, group: %s)\n", created.Name, created.Color, targetScope, groupLabel)
 					return err
 				}
-				_, err = fmt.Fprintf(out, "Created label %q (%s, %s)\n", created.Name, created.Color, formatLabelScope(created.Scope))
+				_, err = fmt.Fprintf(out, "Created label %q (%s, %s)\n", created.Name, created.Color, targetScope)
 				return err
 			}
 		},
 	}
 
-	cmd.Flags().StringVarP(&project, "project", "p", "", "Create as a project-scoped label (project key prefix or ID)")
+	cmd.Flags().StringVar(&labelSet, "label-set", "", "Target label set name or ID (defaults to workspace default label set)")
 	cmd.Flags().StringVar(&color, "color", "", "Hex or semantic color (e.g. #ef4444)")
 	cmd.Flags().StringVar(&groupKey, "group", "", "Mutually exclusive group key (e.g. type)")
 	cmd.Flags().StringVar(&groupName, "group-name", "", "Display name for the mutually exclusive group")
@@ -164,79 +180,7 @@ func newLabelCreateCmd(profileFlag *string) *cobra.Command {
 	return cmd
 }
 
-func renderLabels(cmd *cobra.Command, format output.Format, labels []api.TaskLabelResponse) error {
-	out := cmd.OutOrStdout()
-	switch format {
-	case output.FormatJSON:
-		return output.WriteJSON(out, labels)
-	case output.FormatYAML:
-		return output.WriteYAML(out, labels)
-	case output.FormatWide:
-		headers := []string{"ID", "NAME", "COLOR", "SCOPE", "GROUP", "DESCRIPTION"}
-		rows := make([][]string, 0, len(labels))
-		for _, l := range labels {
-			rows = append(rows, []string{
-				l.Id.String(),
-				l.Name,
-				l.Color,
-				formatLabelScope(l.Scope),
-				formatLabelGroup(l.GroupKey, l.GroupName),
-				derefOr(l.Description, "-"),
-			})
-		}
-		return output.WriteTable(out, headers, rows)
-	default:
-		headers := []string{"NAME", "COLOR", "SCOPE", "GROUP", "DESCRIPTION"}
-		rows := make([][]string, 0, len(labels))
-		for _, l := range labels {
-			rows = append(rows, []string{
-				l.Name,
-				l.Color,
-				formatLabelScope(l.Scope),
-				formatLabelGroup(l.GroupKey, l.GroupName),
-				derefOr(l.Description, "-"),
-			})
-		}
-		return output.WriteTable(out, headers, rows)
-	}
-}
-
-func formatLabelScope(scope string) string {
-	switch strings.ToLower(strings.TrimSpace(scope)) {
-	case "project":
-		return "Project"
-	case "workspace":
-		return "Workspace"
-	default:
-		if strings.TrimSpace(scope) == "" {
-			return "Workspace"
-		}
-		return scope
-	}
-}
-
-func formatLabelGroup(groupKey, groupName *string) string {
-	key := ""
-	if groupKey != nil {
-		key = strings.TrimSpace(*groupKey)
-	}
-	name := ""
-	if groupName != nil {
-		name = strings.TrimSpace(*groupName)
-	}
-	switch {
-	case key != "" && name != "" && !strings.EqualFold(key, name):
-		return fmt.Sprintf("%s (%s)", name, key)
-	case name != "":
-		return name
-	case key != "":
-		return key
-	default:
-		return "-"
-	}
-}
-
-// resolveLabelIDs 按 UUID 或大小写不敏感的名称将标签解析为 ID 列表（优先匹配项目专属标签）。
+// resolveLabelIDs 按 UUID 或大小写不敏感的名称将标签解析为 ID 列表。
 func resolveLabelIDs(ctx context.Context, client *api.AtlasClient, projectID *openapi_types.UUID, rawNames []string) ([]openapi_types.UUID, error) {
 	cleaned := make([]string, 0, len(rawNames))
 	for _, r := range rawNames {
@@ -259,7 +203,7 @@ func resolveLabelIDs(ctx context.Context, client *api.AtlasClient, projectID *op
 	for _, l := range available {
 		byID[l.Id] = l
 		key := strings.ToLower(strings.TrimSpace(l.Name))
-		if existing, exists := byLowerName[key]; !exists || (existing.ProjectId == nil && l.ProjectId != nil) {
+		if _, exists := byLowerName[key]; !exists {
 			byLowerName[key] = l
 		}
 	}

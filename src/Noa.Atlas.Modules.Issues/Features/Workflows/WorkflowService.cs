@@ -5,13 +5,18 @@ using Noa.Atlas.Modules.Issues.Domain;
 
 namespace Noa.Atlas.Modules.Issues.Features.Workflows;
 
+public sealed record TransitionValidationResult(
+    bool Allowed,
+    string? ErrorMessage,
+    IReadOnlyList<string> AllowedTargetNames);
+
 public sealed class WorkflowService(IssuesDbContext db)
 {
     public async Task<Workflow> ResolveProjectWorkflowAsync(Guid projectId, CancellationToken ct = default)
     {
         var projects = await db.Projects
             .AsNoTracking()
-            .Select(p => new { p.Id, p.ParentId, p.WorkflowId, p.IsImplicit })
+            .Select(p => new { p.Id, p.WorkspaceId, p.ParentId, p.WorkflowId, p.IsImplicit })
             .ToListAsync(ct);
 
         var map = projects.ToDictionary(p => p.Id);
@@ -22,10 +27,7 @@ public sealed class WorkflowService(IssuesDbContext db)
         {
             if (node.WorkflowId.HasValue)
             {
-                var wf = await db.Workflows
-                    .AsNoTracking()
-                    .Include(w => w.States.OrderBy(s => s.SortOrder))
-                    .FirstOrDefaultAsync(w => w.Id == node.WorkflowId.Value, ct);
+                var wf = await LoadWorkflowByIdAsync(node.WorkflowId.Value, ct);
                 if (wf is not null)
                 {
                     return wf;
@@ -35,11 +37,39 @@ public sealed class WorkflowService(IssuesDbContext db)
             cursor = node.ParentId;
         }
 
-        var fallbackKey = map.TryGetValue(projectId, out var target) && target.IsImplicit ? "todo" : "simple";
+        if (map.TryGetValue(projectId, out var target))
+        {
+            if (!target.IsImplicit)
+            {
+                var wsDefaultWorkflowId = await db.Workspaces
+                    .AsNoTracking()
+                    .Where(w => w.Id == target.WorkspaceId)
+                    .Select(w => w.DefaultWorkflowId)
+                    .FirstOrDefaultAsync(ct);
+
+                if (wsDefaultWorkflowId.HasValue)
+                {
+                    var wsDefault = await LoadWorkflowByIdAsync(wsDefaultWorkflowId.Value, ct);
+                    if (wsDefault is not null)
+                    {
+                        return wsDefault;
+                    }
+                }
+            }
+
+            var fallbackKey = target.IsImplicit ? "todo" : "simple";
+            return await db.Workflows
+                .AsNoTracking()
+                .Include(w => w.States.OrderBy(s => s.SortOrder))
+                .Include(w => w.Transitions)
+                .FirstAsync(w => w.WorkspaceId == null && w.Key == fallbackKey, ct);
+        }
+
         return await db.Workflows
             .AsNoTracking()
             .Include(w => w.States.OrderBy(s => s.SortOrder))
-            .FirstAsync(w => w.WorkspaceId == null && w.Key == fallbackKey, ct);
+            .Include(w => w.Transitions)
+            .FirstAsync(w => w.WorkspaceId == null && w.Key == "simple", ct);
     }
 
     public async Task<WorkflowState> GetDefaultStateForCategoryAsync(
@@ -58,4 +88,61 @@ public sealed class WorkflowService(IssuesDbContext db)
             ?? states.FirstOrDefault(s => s.IsDefault)
             ?? states.First();
     }
+
+    public static IReadOnlyList<WorkflowState> GetAllowedNextStates(Workflow workflow, Guid fromStateId)
+    {
+        var ordered = workflow.States.OrderBy(s => s.SortOrder).ToList();
+        if (!workflow.StrictTransitions)
+        {
+            return ordered.Where(s => s.Id != fromStateId).ToList();
+        }
+
+        var allowedIds = workflow.Transitions
+            .Where(t => t.FromStateId == fromStateId)
+            .Select(t => t.ToStateId)
+            .ToHashSet();
+
+        return ordered.Where(s => allowedIds.Contains(s.Id)).ToList();
+    }
+
+    public static TransitionValidationResult ValidateTransition(Workflow workflow, Guid fromStateId, Guid toStateId)
+    {
+        if (fromStateId == toStateId || !workflow.StrictTransitions)
+        {
+            return new TransitionValidationResult(true, null, []);
+        }
+
+        var allowedNext = GetAllowedNextStates(workflow, fromStateId);
+        if (allowedNext.Any(s => s.Id == toStateId))
+        {
+            return new TransitionValidationResult(true, null, allowedNext.Select(s => s.Name).ToList());
+        }
+
+        var fromName = workflow.States.FirstOrDefault(s => s.Id == fromStateId)?.Name ?? fromStateId.ToString();
+        var toName = workflow.States.FirstOrDefault(s => s.Id == toStateId)?.Name ?? toStateId.ToString();
+        var allowedNames = allowedNext.Select(s => s.Name).ToList();
+        var allowedText = allowedNames.Count > 0 ? string.Join("、", allowedNames) : "无";
+
+        return new TransitionValidationResult(
+            false,
+            $"工作流「{workflow.Name}」已启用严格流转，不能从「{fromName}」直接流转到「{toName}」。允许的目标状态：{allowedText}。",
+            allowedNames);
+    }
+
+    public async Task<TransitionValidationResult> ValidateTransitionAsync(
+        Guid projectId,
+        Guid fromStateId,
+        Guid toStateId,
+        CancellationToken ct = default)
+    {
+        var wf = await ResolveProjectWorkflowAsync(projectId, ct);
+        return ValidateTransition(wf, fromStateId, toStateId);
+    }
+
+    private Task<Workflow?> LoadWorkflowByIdAsync(Guid workflowId, CancellationToken ct) =>
+        db.Workflows
+            .AsNoTracking()
+            .Include(w => w.States.OrderBy(s => s.SortOrder))
+            .Include(w => w.Transitions)
+            .FirstOrDefaultAsync(w => w.Id == workflowId, ct);
 }

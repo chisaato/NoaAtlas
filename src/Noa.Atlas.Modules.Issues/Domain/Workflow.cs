@@ -15,6 +15,7 @@ public sealed class Workflow
 
     public Workspace? Workspace { get; set; }
     public List<WorkflowState> States { get; set; } = [];
+    public List<WorkflowTransition> Transitions { get; set; } = [];
 }
 
 public sealed class WorkflowState
@@ -28,4 +29,17 @@ public sealed class WorkflowState
     public bool IsDefault { get; set; }
 
     public Workflow? Workflow { get; set; }
+}
+
+public sealed class WorkflowTransition
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkflowId { get; set; }
+    public Guid FromStateId { get; set; }
+    public Guid ToStateId { get; set; }
+    public string? Name { get; set; }
+
+    public Workflow? Workflow { get; set; }
+    public WorkflowState? FromState { get; set; }
+    public WorkflowState? ToState { get; set; }
 }

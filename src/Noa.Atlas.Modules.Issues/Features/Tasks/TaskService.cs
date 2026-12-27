@@ -305,11 +305,12 @@ public sealed class TaskService(
         }
 
         // 3. 状态流转（支持直接指定 StateId 或按 Category 切换，兼容二态/三态/多态预设）
+        Workflow? resolvedWorkflow = null;
         WorkflowState? targetState = null;
         if (input.StateId.HasValue && input.StateId.Value != task.StateId)
         {
-            var wf = await workflowService.ResolveProjectWorkflowAsync(task.ProjectId, ct);
-            targetState = wf.States.FirstOrDefault(s => s.Id == input.StateId.Value);
+            resolvedWorkflow = await workflowService.ResolveProjectWorkflowAsync(task.ProjectId, ct);
+            targetState = resolvedWorkflow.States.FirstOrDefault(s => s.Id == input.StateId.Value);
             if (targetState is null)
             {
                 return (false, "目标状态不属于当前项目的工作流方案。", null);
@@ -317,12 +318,18 @@ public sealed class TaskService(
         }
         else if (input.TargetCategory.HasValue && input.TargetCategory.Value != currentState.Category)
         {
-            var wf = await workflowService.ResolveProjectWorkflowAsync(task.ProjectId, ct);
-            targetState = await workflowService.GetDefaultStateForCategoryAsync(wf.Id, input.TargetCategory.Value, ct);
+            resolvedWorkflow = await workflowService.ResolveProjectWorkflowAsync(task.ProjectId, ct);
+            targetState = await workflowService.GetDefaultStateForCategoryAsync(resolvedWorkflow.Id, input.TargetCategory.Value, ct);
         }
 
         if (targetState is not null && targetState.Id != task.StateId)
         {
+            resolvedWorkflow ??= await workflowService.ResolveProjectWorkflowAsync(task.ProjectId, ct);
+            var transitionCheck = WorkflowService.ValidateTransition(resolvedWorkflow, currentState.Id, targetState.Id);
+            if (!transitionCheck.Allowed)
+            {
+                return (false, $"invalid_state_transition:{transitionCheck.ErrorMessage}", null);
+            }
             var unresolvedBlockers = await db.TaskLinks
                 .AsNoTracking()
                 .Where(l => l.TargetTaskId == task.Id && l.LinkTypeDefinition!.Semantics == TaskLinkSemantics.Blocking)

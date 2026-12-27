@@ -6,10 +6,11 @@ import type {
   PrincipalItem,
   ProjectAclItem,
   ProjectItem,
+  ProjectLabelSetMigrationPreview,
   ProjectVisibility,
+  ProjectWorkflowMigrationPreview,
   SavedViewItem,
   ViewDisplayType,
-  WorkflowItem,
   WorkspaceItem,
   WorkspaceMemberItem,
   WorkspaceRole
@@ -71,10 +72,9 @@ export function createWorkspacesApi(transport: AtlasTransport) {
         }
       ),
 
-    // --- 成员、工作流与项目 ---
+    // --- 成员与项目 ---
     getMe: () => request<PrincipalContext>('/api/me'),
     listPrincipals: () => request<PrincipalItem[]>('/api/principals'),
-    listWorkflows: () => request<WorkflowItem[]>('/api/workflows'),
 
     listProjects: () => request<ProjectItem[]>('/api/projects'),
     createProject: (payload: {
@@ -116,6 +116,46 @@ export function createWorkspacesApi(transport: AtlasTransport) {
     deleteProjectAcl: (projectId: string, principalId: string) =>
       request<void>(`/api/projects/${projectId}/acl/${principalId}`, {
         method: 'DELETE'
+      }),
+
+    // --- 项目模板切换预览与 Jira 式原子迁移 ---
+    previewProjectWorkflowMigration: (projectId: string, targetWorkflowId?: string | null) => {
+      const qs = new URLSearchParams()
+      if (targetWorkflowId) qs.set('targetWorkflowId', targetWorkflowId)
+      const query = qs.toString()
+      return request<ProjectWorkflowMigrationPreview>(
+        `/api/projects/${encodeURIComponent(projectId)}/workflow-migration-preview${query ? `?${query}` : ''}`
+      )
+    },
+    applyProjectWorkflow: (
+      projectId: string,
+      payload: { targetWorkflowId?: string | null; stateMappings?: Record<string, string> | null }
+    ) =>
+      request<ProjectItem>(`/api/projects/${encodeURIComponent(projectId)}/workflow`, {
+        method: 'POST',
+        body: JSON.stringify({
+          targetWorkflowId: payload.targetWorkflowId ?? null,
+          stateMappings: payload.stateMappings ?? null
+        })
+      }),
+    previewProjectLabelSetMigration: (projectId: string, targetLabelSetId?: string | null) => {
+      const qs = new URLSearchParams()
+      if (targetLabelSetId) qs.set('targetLabelSetId', targetLabelSetId)
+      const query = qs.toString()
+      return request<ProjectLabelSetMigrationPreview>(
+        `/api/projects/${encodeURIComponent(projectId)}/label-set-migration-preview${query ? `?${query}` : ''}`
+      )
+    },
+    applyProjectLabelSet: (
+      projectId: string,
+      payload: { targetLabelSetId?: string | null; labelMappings?: Record<string, string | null> | null }
+    ) =>
+      request<ProjectItem>(`/api/projects/${encodeURIComponent(projectId)}/label-set`, {
+        method: 'POST',
+        body: JSON.stringify({
+          targetLabelSetId: payload.targetLabelSetId ?? null,
+          labelMappings: payload.labelMappings ?? null
+        })
       }),
 
     // --- Cycle 与 SavedView ---

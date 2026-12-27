@@ -13,10 +13,15 @@ public sealed class WorkspaceConfiguration : IEntityTypeConfiguration<Workspace>
         e.Property(x => x.Name).HasMaxLength(128).IsRequired();
         e.Property(x => x.Description).HasMaxLength(512);
         e.HasIndex(x => x.OwnerPrincipalId);
+        e.HasIndex(x => x.DefaultWorkflowId);
         e.HasOne(x => x.OwnerPrincipal)
             .WithMany()
             .HasForeignKey(x => x.OwnerPrincipalId)
             .OnDelete(DeleteBehavior.Restrict);
+        e.HasOne(x => x.DefaultWorkflow)
+            .WithMany()
+            .HasForeignKey(x => x.DefaultWorkflowId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }
 
@@ -88,6 +93,30 @@ public sealed class WorkflowStateConfiguration : IEntityTypeConfiguration<Workfl
     }
 }
 
+public sealed class WorkflowTransitionConfiguration : IEntityTypeConfiguration<WorkflowTransition>
+{
+    public void Configure(EntityTypeBuilder<WorkflowTransition> e)
+    {
+        e.ToTable("workflow_transitions", t =>
+            t.HasCheckConstraint("ck_workflow_transitions_not_self", "from_state_id <> to_state_id"));
+        e.HasKey(x => x.Id);
+        e.Property(x => x.Name).HasMaxLength(64);
+        e.HasIndex(x => new { x.WorkflowId, x.FromStateId, x.ToStateId }).IsUnique();
+        e.HasOne(x => x.Workflow)
+            .WithMany(x => x.Transitions)
+            .HasForeignKey(x => x.WorkflowId)
+            .OnDelete(DeleteBehavior.Cascade);
+        e.HasOne(x => x.FromState)
+            .WithMany()
+            .HasForeignKey(x => x.FromStateId)
+            .OnDelete(DeleteBehavior.Cascade);
+        e.HasOne(x => x.ToState)
+            .WithMany()
+            .HasForeignKey(x => x.ToStateId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
 {
     public void Configure(EntityTypeBuilder<Project> e)
@@ -104,6 +133,7 @@ public sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
         e.HasIndex(x => x.KeyPrefix).IsUnique().HasFilter("key_prefix IS NOT NULL");
         e.HasIndex(x => x.OwnerPrincipalId);
         e.HasIndex(x => x.WorkspaceId);
+        e.HasIndex(x => x.LabelSetId);
 
         e.HasOne(x => x.Workspace)
             .WithMany(x => x.Projects)
@@ -118,6 +148,11 @@ public sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
         e.HasOne(x => x.Workflow)
             .WithMany()
             .HasForeignKey(x => x.WorkflowId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        e.HasOne(x => x.LabelSet)
+            .WithMany()
+            .HasForeignKey(x => x.LabelSetId)
             .OnDelete(DeleteBehavior.SetNull);
 
         e.HasOne(x => x.OwnerPrincipal)

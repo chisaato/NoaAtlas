@@ -88,10 +88,13 @@ public sealed class Startup : StartupBase
         services.AddScoped<WorkspaceContextAccessor>();
         services.AddScoped<ProjectAccessService>();
         services.AddScoped<WorkflowService>();
+        services.AddScoped<WorkflowTemplateService>();
         services.AddScoped<ProjectsService>();
+        services.AddScoped<ProjectTemplateMigrationService>();
         services.AddScoped<TaskIdentifierResolver>();
         services.AddScoped<TaskService>();
         services.AddScoped<TaskQueryService>();
+        services.AddScoped<LabelSetService>();
         services.AddScoped<TaskLabelsService>();
         services.AddScoped<TaskLinkTypesService>();
         services.AddScoped<TaskLinkService>();

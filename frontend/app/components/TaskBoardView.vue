@@ -9,6 +9,12 @@ import {
 } from '~/types/atlas'
 import { groupTasksByAxis, type TaskGroupAxis, type TaskGroupBucket } from '~/utils/taskGrouping'
 import { sliceVisibleLabels } from '~/utils/taskLabels'
+import {
+  canTransitionState,
+  formatStrictTransitionHint,
+  getAllowedTargetStates,
+  resolveFullWorkflowForProject
+} from '~/utils/workflowTransitions'
 
 export type ColumnAxis = 'category' | 'state' | 'priority'
 export type SwimlaneAxis = TaskGroupAxis
@@ -113,6 +119,14 @@ function formatColumnCount(laneTasks: TaskItem[], col: ColumnDef): string {
 
 const draggingTask = ref<TaskItem | null>(null)
 const dragOverKey = ref<string | null>(null)
+const toast = useToast()
+const ws = useAtlasWorkspace()
+
+function resolveTaskFullWorkflow(task: TaskItem) {
+  const proj = props.projects.find(p => p.id === task.projectId) ?? props.activeProject
+  const wfId = proj?.effectiveWorkflowId ?? proj?.effectiveWorkflow.id
+  return resolveFullWorkflowForProject(wfId, ws.meta.value.workflows)
+}
 
 function onDragStart(task: TaskItem) {
   draggingTask.value = task
@@ -131,10 +145,34 @@ function onDrop(col: ColumnDef) {
   if (!task) return
 
   if (props.columnAxis === 'state' && col.stateId && task.stateId !== col.stateId) {
+    const fullWorkflow = resolveTaskFullWorkflow(task)
+    if (fullWorkflow?.strictTransitions && !canTransitionState(fullWorkflow, task.stateId, col.stateId)) {
+      toast.add({
+        title: '严格流转模式已拦截',
+        description: formatStrictTransitionHint(fullWorkflow, task.stateId, col.label),
+        color: 'warning'
+      })
+      return
+    }
     emit('moveTask', task, { stateId: col.stateId })
   } else if (props.columnAxis === 'priority' && col.priority && task.priority !== col.priority) {
     emit('moveTask', task, { priority: col.priority })
   } else if (props.columnAxis === 'category' && col.category && task.stateCategory !== col.category) {
+    const fullWorkflow = resolveTaskFullWorkflow(task)
+    if (fullWorkflow?.strictTransitions) {
+      const allowedNext = getAllowedTargetStates(fullWorkflow, task.stateId)
+        .filter(s => s.id !== task.stateId && s.category === col.category)
+      if (allowedNext.length === 0) {
+        toast.add({
+          title: '严格流转模式已拦截',
+          description: formatStrictTransitionHint(fullWorkflow, task.stateId, col.label),
+          color: 'warning'
+        })
+        return
+      }
+      emit('moveTask', task, { stateId: allowedNext[0]!.id })
+      return
+    }
     emit('moveTask', task, { category: col.category })
   }
 }

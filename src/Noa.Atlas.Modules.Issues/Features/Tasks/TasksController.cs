@@ -311,6 +311,11 @@ public sealed class TasksController(
 
         if (!ok || updated is null)
         {
+            const string transitionPrefix = "invalid_state_transition:";
+            if (error is not null && error.StartsWith(transitionPrefix, StringComparison.Ordinal))
+            {
+                return BadRequest(new ApiErrorResponse("invalid_state_transition", error[transitionPrefix.Length..]));
+            }
             return BadRequest(new ApiErrorResponse("invalid_request", error ?? "更新任务失败。"));
         }
 

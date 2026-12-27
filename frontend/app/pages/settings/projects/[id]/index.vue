@@ -2,11 +2,11 @@
 import {
   PROJECT_VISIBILITY_META,
   PROJECT_VISIBILITY_OPTIONS,
-  PROJECT_WORKFLOW_INHERIT_VALUE,
   type ProjectVisibility
 } from '~/types/atlas'
 import {
   getProjectSettingsPath,
+  getProjectWorkflowSettingsPath,
   isProjectPrefixOverridden,
   isProjectWorkflowOverridden,
   resolveProjectByParam
@@ -29,14 +29,13 @@ const routeParam = computed(() => String(route.params.id ?? ''))
 const project = computed(() => resolveProjectByParam(ws.meta.value.projects, routeParam.value))
 
 useHead({
-  title: () => (project.value ? `常规与工作流 · ${project.value.name} · Noa.Atlas` : '项目设置 · Noa.Atlas')
+  title: () => (project.value ? `常规设置 · ${project.value.name} · Noa.Atlas` : '项目设置 · Noa.Atlas')
 })
 
 const form = reactive({
   name: '',
   keyPrefix: '',
   description: '',
-  workflowId: PROJECT_WORKFLOW_INHERIT_VALUE as string,
   isImplicit: false,
   visibility: 'Private' as ProjectVisibility
 })
@@ -59,7 +58,6 @@ function syncFormFromProject(restoreDraft = false) {
       form.name = typeof saved.fields.name === 'string' ? saved.fields.name : current.name
       form.keyPrefix = typeof saved.fields.keyPrefix === 'string' ? saved.fields.keyPrefix : (current.keyPrefix ?? '')
       form.description = typeof saved.fields.description === 'string' ? saved.fields.description : (current.description ?? '')
-      form.workflowId = typeof saved.fields.workflowId === 'string' ? saved.fields.workflowId : (current.workflowId ?? PROJECT_WORKFLOW_INHERIT_VALUE)
       form.isImplicit = typeof saved.fields.isImplicit === 'boolean' ? saved.fields.isImplicit : current.isImplicit
       form.visibility = (saved.fields.visibility as ProjectVisibility) ?? current.visibility
       return
@@ -68,7 +66,6 @@ function syncFormFromProject(restoreDraft = false) {
   form.name = current.name
   form.keyPrefix = current.keyPrefix ?? ''
   form.description = current.description ?? ''
-  form.workflowId = current.workflowId ?? PROJECT_WORKFLOW_INHERIT_VALUE
   form.isImplicit = current.isImplicit
   form.visibility = current.visibility
 }
@@ -92,13 +89,12 @@ const isDirty = computed(() => {
   return form.name.trim() !== current.name
     || form.keyPrefix.trim().toUpperCase() !== (current.keyPrefix ?? '').toUpperCase()
     || form.description.trim() !== (current.description ?? '')
-    || form.workflowId !== (current.workflowId ?? PROJECT_WORKFLOW_INHERIT_VALUE)
     || form.isImplicit !== current.isImplicit
     || form.visibility !== current.visibility
 })
 
 watch(
-  [() => form.name, () => form.keyPrefix, () => form.description, () => form.workflowId, () => form.isImplicit, () => form.visibility],
+  [() => form.name, () => form.keyPrefix, () => form.description, () => form.isImplicit, () => form.visibility],
   () => {
     const current = project.value
     const ns = cache.resolveNamespace()
@@ -109,7 +105,6 @@ watch(
         name: form.name,
         keyPrefix: form.keyPrefix,
         description: form.description,
-        workflowId: form.workflowId,
         isImplicit: form.isImplicit,
         visibility: form.visibility
       })
@@ -124,34 +119,10 @@ const prefixIsOverridden = computed(() =>
 )
 
 const workflowIsOverridden = computed(() =>
-  isProjectWorkflowOverridden({
-    workflowId: form.workflowId === PROJECT_WORKFLOW_INHERIT_VALUE ? null : form.workflowId
-  })
+  isProjectWorkflowOverridden(project.value)
 )
 
-const workflowItems = computed(() => [
-  {
-    label: project.value?.parentId ? '继承父级项目工作流' : '继承工作区默认方案',
-    value: PROJECT_WORKFLOW_INHERIT_VALUE
-  },
-  ...ws.meta.value.workflows.map(w => ({
-    label: w.name,
-    value: w.id
-  }))
-])
-
-const effectivePreviewWorkflow = computed(() => {
-  if (form.workflowId !== PROJECT_WORKFLOW_INHERIT_VALUE) {
-    return ws.meta.value.workflows.find(w => w.id === form.workflowId) ?? null
-  }
-  if (parentProject.value?.effectiveWorkflow) {
-    return parentProject.value.effectiveWorkflow
-  }
-  const fallbackKey = form.isImplicit ? 'todo' : 'simple'
-  return ws.meta.value.workflows.find(w => w.key === fallbackKey)
-    ?? project.value?.effectiveWorkflow
-    ?? null
-})
+const effectivePreviewWorkflow = computed(() => project.value?.effectiveWorkflow ?? null)
 
 const visibilityItems = PROJECT_VISIBILITY_OPTIONS
 
@@ -177,16 +148,13 @@ async function handleSave() {
   saving.value = true
   try {
     const trimmedPrefix = form.keyPrefix.trim().toUpperCase()
-    const isInheritWorkflow = form.workflowId === PROJECT_WORKFLOW_INHERIT_VALUE
     await api.updateProject(current.id, {
       name: form.name.trim(),
       description: form.description.trim(),
       keyPrefix: trimmedPrefix || undefined,
       clearKeyPrefix: !trimmedPrefix,
       isImplicit: form.isImplicit,
-      visibility: form.visibility,
-      workflowId: isInheritWorkflow ? undefined : form.workflowId,
-      clearWorkflowId: isInheritWorkflow
+      visibility: form.visibility
     })
     const ns = cache.resolveNamespace()
     if (ns) {
@@ -207,7 +175,7 @@ async function handleSave() {
 </script>
 
 <template>
-  <ProjectSettingsShell :project="project" title="常规与工作流">
+  <ProjectSettingsShell :project="project" title="常规">
     <form v-if="project" class="space-y-6" @submit.prevent="handleSave">
       <!-- 基本信息 -->
       <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
@@ -275,53 +243,33 @@ async function handleSave() {
         />
       </section>
 
-      <!-- 工作流方案与继承/覆写语义 -->
+      <!-- 可见范围与当前工作流指引 -->
       <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
-        <div class="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h2 class="text-sm font-semibold text-default">工作流与状态流转</h2>
-            <p class="mt-0.5 text-xs text-muted">
-              默认沿用工作区或父级项目方案；需要特殊流程时可在此为当前项目独立覆写。
-            </p>
+        <UFormField label="可见范围" :help="visibilityHint">
+          <USelect v-model="form.visibility" :items="visibilityItems" class="w-full sm:max-w-md" />
+        </UFormField>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-default px-3.5 py-2.5">
+          <div class="flex flex-wrap items-center gap-2 min-w-0">
+            <span class="text-xs font-medium text-default">
+              当前工作流：{{ effectivePreviewWorkflow?.name || '默认方案' }}
+            </span>
+            <UBadge :color="workflowIsOverridden ? 'primary' : 'neutral'" variant="subtle" size="xs">
+              {{ workflowIsOverridden ? '已套用模板' : '继承默认' }}
+            </UBadge>
+            <UBadge v-if="effectivePreviewWorkflow?.strictTransitions" color="warning" variant="subtle" size="xs">
+              严格流转
+            </UBadge>
           </div>
-          <UBadge
-            :color="workflowIsOverridden ? 'primary' : 'neutral'"
-            variant="subtle"
+          <UButton
             size="xs"
-          >
-            {{ workflowIsOverridden ? '项目级覆写' : '继承工作区 / 父级默认' }}
-          </UBadge>
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-git-branch"
+            label="切换工作流模板"
+            :to="getProjectWorkflowSettingsPath(project.id)"
+          />
         </div>
-
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <UFormField label="工作流方案">
-            <USelect v-model="form.workflowId" :items="workflowItems" class="w-full" />
-          </UFormField>
-
-          <UFormField label="可见范围" :help="visibilityHint">
-            <USelect v-model="form.visibility" :items="visibilityItems" class="w-full" />
-          </UFormField>
-        </div>
-
-        <div
-          v-if="effectivePreviewWorkflow && effectivePreviewWorkflow.states.length > 0"
-          class="flex flex-wrap items-center gap-2 rounded-lg border border-default bg-default px-3 py-2.5"
-        >
-          <span class="text-xs text-muted">
-            {{ workflowIsOverridden ? '当前生效（项目覆写）' : (parentProject ? '当前生效（继承父级）' : '当前生效（默认方案）') }}：{{ effectivePreviewWorkflow.name }}
-          </span>
-          <div
-            v-for="st in effectivePreviewWorkflow.states"
-            :key="st.id"
-            class="inline-flex items-center gap-1.5 rounded-full border border-default bg-elevated/40 px-2.5 py-0.5 text-xs text-default"
-          >
-            <span class="size-2 shrink-0 rounded-full" :style="{ backgroundColor: st.color }" />
-            <span>{{ st.name }}</span>
-          </div>
-        </div>
-        <p v-else class="rounded-lg border border-default bg-default px-3 py-2.5 text-xs text-muted">
-          当前项目沿用工作区 / 父级默认工作流方案；选择具体方案后即可在此处覆写并预览状态流转。
-        </p>
 
         <div class="flex flex-wrap items-center justify-end gap-2 border-t border-default pt-4">
           <UButton

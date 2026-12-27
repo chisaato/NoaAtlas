@@ -6,6 +6,7 @@ import { createLabelsApi } from '../api/labels'
 import { buildStarMapQuery, createStarMapApi, type StarMapParams } from '../api/starmap'
 import { buildListTasksQuery, buildTaskActivitiesQuery, createTasksApi, type ListTasksParams } from '../api/tasks'
 import type { AtlasTransport } from '../api/transport'
+import { createWorkflowsApi } from '../api/workflows'
 import { createWorkspacesApi, type JqlValidationResult } from '../api/workspaces'
 import type { AuthSessionResponse } from '../types/atlas'
 
@@ -86,6 +87,7 @@ export function useAtlasApi() {
       }
     }),
     ...createWorkspacesApi(transport),
+    ...createWorkflowsApi(transport),
     ...createTasksApi(transport),
     ...createLabelsApi(transport),
     ...createStarMapApi(transport),

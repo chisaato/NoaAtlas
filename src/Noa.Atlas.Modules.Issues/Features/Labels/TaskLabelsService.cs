@@ -25,12 +25,14 @@ public sealed record TaskLabelResponse(
     int SortOrder,
     string Scope,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    Guid? LabelSetId = null,
+    string? LabelSetName = null);
 
-public sealed partial class TaskLabelsService(IssuesDbContext db)
+public sealed partial class TaskLabelsService(IssuesDbContext db, LabelSetService labelSetService)
 {
     public const string WorkspaceScope = "workspace";
-    public const string ProjectScope = "project";
+    public const string TemplateScope = "template";
 
     private static readonly HashSet<string> AllowedSemanticColors = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -41,13 +43,13 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
         "pink", "rose"
     };
 
-    public static IReadOnlyList<TaskLabel> CreateDefaultSeedLabels(Guid workspaceId, DateTimeOffset now) =>
+    public static IReadOnlyList<TaskLabel> CreateDefaultSeedLabels(Guid workspaceId, Guid labelSetId, DateTimeOffset now) =>
     [
         new TaskLabel
         {
             Id = Guid.CreateVersion7(),
             WorkspaceId = workspaceId,
-            ProjectId = null,
+            LabelSetId = labelSetId,
             Name = "Epic",
             Color = "#8b5cf6",
             Description = "大型特性或跨周期目标",
@@ -61,7 +63,7 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
         {
             Id = Guid.CreateVersion7(),
             WorkspaceId = workspaceId,
-            ProjectId = null,
+            LabelSetId = labelSetId,
             Name = "Story",
             Color = "#3b82f6",
             Description = "用户故事或可独立交付的需求切片",
@@ -75,7 +77,7 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
         {
             Id = Guid.CreateVersion7(),
             WorkspaceId = workspaceId,
-            ProjectId = null,
+            LabelSetId = labelSetId,
             Name = "Feature",
             Color = "#10b981",
             Description = "新增功能与产品能力",
@@ -89,7 +91,7 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
         {
             Id = Guid.CreateVersion7(),
             WorkspaceId = workspaceId,
-            ProjectId = null,
+            LabelSetId = labelSetId,
             Name = "Bug",
             Color = "#ef4444",
             Description = "缺陷与异常修复",
@@ -103,7 +105,7 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
         {
             Id = Guid.CreateVersion7(),
             WorkspaceId = workspaceId,
-            ProjectId = null,
+            LabelSetId = labelSetId,
             Name = "Chore",
             Color = "#64748b",
             Description = "工程杂项、依赖升级与维护",
@@ -117,7 +119,7 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
         {
             Id = Guid.CreateVersion7(),
             WorkspaceId = workspaceId,
-            ProjectId = null,
+            LabelSetId = labelSetId,
             Name = "needs-info",
             Color = "#f59e0b",
             Description = "需要补充上下文或澄清需求",
@@ -131,7 +133,7 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
         {
             Id = Guid.CreateVersion7(),
             WorkspaceId = workspaceId,
-            ProjectId = null,
+            LabelSetId = labelSetId,
             Name = "ready",
             Color = "#14b8a6",
             Description = "已分诊就绪，可直接认领执行",
@@ -145,7 +147,7 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
         {
             Id = Guid.CreateVersion7(),
             WorkspaceId = workspaceId,
-            ProjectId = null,
+            LabelSetId = labelSetId,
             Name = "tech-debt",
             Color = "#f97316",
             Description = "技术债清理与架构重构",
@@ -157,48 +159,18 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
         }
     ];
 
-    public static async Task EnsureDefaultWorkspaceLabelsAsync(
+    public static Task EnsureDefaultWorkspaceLabelsAsync(
         IssuesDbContext db,
         Guid workspaceId,
         DateTimeOffset now,
-        CancellationToken ct = default)
-    {
-        if (db.TaskLabels.Local.Any(l => l.WorkspaceId == workspaceId && l.ProjectId == null))
-        {
-            return;
-        }
-
-        var exists = await db.TaskLabels
-            .AsNoTracking()
-            .AnyAsync(l => l.WorkspaceId == workspaceId && l.ProjectId == null, ct);
-        if (exists)
-        {
-            return;
-        }
-
-        db.TaskLabels.AddRange(CreateDefaultSeedLabels(workspaceId, now));
-    }
+        CancellationToken ct = default) =>
+        LabelSetService.EnsureDefaultLabelSetAsync(db, workspaceId, now, ct);
 
     public static void EnsureDefaultWorkspaceLabelsSync(
         IssuesDbContext db,
         Guid workspaceId,
-        DateTimeOffset now)
-    {
-        if (db.TaskLabels.Local.Any(l => l.WorkspaceId == workspaceId && l.ProjectId == null))
-        {
-            return;
-        }
-
-        var exists = db.TaskLabels
-            .AsNoTracking()
-            .Any(l => l.WorkspaceId == workspaceId && l.ProjectId == null);
-        if (exists)
-        {
-            return;
-        }
-
-        db.TaskLabels.AddRange(CreateDefaultSeedLabels(workspaceId, now));
-    }
+        DateTimeOffset now) =>
+        LabelSetService.EnsureDefaultLabelSetSync(db, workspaceId, now);
 
     public static TaskLabelBadgeDto ToBadge(TaskLabel label) =>
         new(
@@ -207,22 +179,24 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
             label.Color,
             label.GroupKey,
             label.GroupName,
-            label.ProjectId.HasValue ? ProjectScope : WorkspaceScope);
+            WorkspaceScope);
 
-    public static TaskLabelResponse ToResponse(TaskLabel label) =>
+    public static TaskLabelResponse ToResponse(TaskLabel label, string? labelSetName = null) =>
         new(
             label.Id,
             label.WorkspaceId,
-            label.ProjectId,
+            null,
             label.Name,
             label.Color,
             label.Description,
             label.GroupKey,
             label.GroupName,
             label.SortOrder,
-            label.ProjectId.HasValue ? ProjectScope : WorkspaceScope,
+            WorkspaceScope,
             label.CreatedAt,
-            label.UpdatedAt);
+            label.UpdatedAt,
+            label.LabelSetId,
+            labelSetName ?? label.LabelSet?.Name);
 
     public static bool IsValidColor(string? color)
     {
@@ -276,11 +250,9 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
                 tl.Label.Color,
                 tl.Label.GroupKey,
                 tl.Label.GroupName,
-                tl.Label.ProjectId,
                 tl.Label.SortOrder
             })
-            .OrderBy(x => x.ProjectId.HasValue ? 1 : 0)
-            .ThenBy(x => x.SortOrder)
+            .OrderBy(x => x.SortOrder)
             .ThenBy(x => x.Name)
             .ToListAsync(ct);
 
@@ -295,7 +267,7 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
                         x.Color,
                         x.GroupKey,
                         x.GroupName,
-                        x.ProjectId.HasValue ? ProjectScope : WorkspaceScope))
+                        WorkspaceScope))
                     .ToList());
     }
 
@@ -310,6 +282,7 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
             return (true, null);
         }
 
+        var effectiveSet = await labelSetService.ResolveProjectLabelSetAsync(task.ProjectId, ct);
         var distinctIds = labelIds.Distinct().ToList();
         var candidates = await db.TaskLabels
             .AsNoTracking()
@@ -323,13 +296,12 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
 
         foreach (var label in candidates)
         {
-            if (label.WorkspaceId != workspaceId || (label.ProjectId.HasValue && label.ProjectId.Value != task.ProjectId))
+            if (label.WorkspaceId != workspaceId || (effectiveSet is not null && label.LabelSetId != effectiveSet.Id))
             {
-                return (false, $"标签 '{label.Name}' 不属于当前任务所属工作空间或项目。");
+                return (false, $"标签 '{label.Name}' 不属于当前项目生效的标签集模板。");
             }
         }
 
-        // 按输入顺序应用互斥组规则：同一 GroupKey 后者覆盖前者
         var byId = candidates.ToDictionary(l => l.Id);
         var resolved = new List<TaskLabel>();
         foreach (var id in distinctIds)
@@ -392,6 +364,7 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
         Dictionary<Guid, TaskLabel> resolvedLookup = [];
         if (referencedIds.Count > 0)
         {
+            var effectiveSet = await labelSetService.ResolveProjectLabelSetAsync(task.ProjectId, ct);
             var fetched = await db.TaskLabels
                 .AsNoTracking()
                 .Where(l => referencedIds.Contains(l.Id))
@@ -404,9 +377,9 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
 
             foreach (var label in fetched)
             {
-                if (label.WorkspaceId != workspaceId || (label.ProjectId.HasValue && label.ProjectId.Value != task.ProjectId))
+                if (label.WorkspaceId != workspaceId || (effectiveSet is not null && label.LabelSetId != effectiveSet.Id))
                 {
-                    return (false, $"标签 '{label.Name}' 不属于当前任务所属工作空间或项目。");
+                    return (false, $"标签 '{label.Name}' 不属于当前项目生效的标签集模板。");
                 }
             }
 
@@ -505,6 +478,12 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
         Guid actorPrincipalId,
         CancellationToken ct = default)
     {
+        var targetSet = await labelSetService.ResolveProjectLabelSetAsync(targetProjectId, ct);
+        if (targetSet is null)
+        {
+            return;
+        }
+
         var existingLinks = (await db.TaskItemLabels
             .Include(tl => tl.Label)
             .Where(tl => tl.TaskItemId == task.Id)
@@ -513,7 +492,7 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
             .ToList();
 
         var staleLinks = existingLinks
-            .Where(tl => tl.Label is not null && tl.Label.ProjectId.HasValue && tl.Label.ProjectId.Value != targetProjectId)
+            .Where(tl => tl.Label is not null && tl.Label.LabelSetId != targetSet.Id)
             .ToList();
 
         if (staleLinks.Count == 0)
@@ -528,17 +507,42 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
             .Select(tl => tl.Label!.Name)
             .ToList();
 
+        var targetByName = targetSet.Labels
+            .ToDictionary(l => l.Name, l => l, StringComparer.OrdinalIgnoreCase);
+
+        var nextLabels = existingLinks
+            .Except(staleLinks)
+            .Where(tl => tl.Label is not null)
+            .Select(tl => tl.Label!)
+            .ToList();
+
         foreach (var stale in staleLinks)
         {
             db.TaskItemLabels.Remove(stale);
+            if (stale.Label is not null && targetByName.TryGetValue(stale.Label.Name, out var matched))
+            {
+                if (!string.IsNullOrWhiteSpace(matched.GroupKey) &&
+                    nextLabels.Any(x => string.Equals(x.GroupKey, matched.GroupKey, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+                if (nextLabels.All(x => x.Id != matched.Id))
+                {
+                    nextLabels.Add(matched);
+                    db.TaskItemLabels.Add(new TaskItemLabel
+                    {
+                        TaskItemId = task.Id,
+                        LabelId = matched.Id,
+                        CreatedAt = DateTimeOffset.UtcNow
+                    });
+                }
+            }
         }
 
-        var keptNames = existingLinks
-            .Except(staleLinks)
-            .Where(tl => tl.Label is not null)
-            .OrderBy(tl => tl.Label!.SortOrder)
-            .ThenBy(tl => tl.Label!.Name, StringComparer.Ordinal)
-            .Select(tl => tl.Label!.Name)
+        var newNames = nextLabels
+            .OrderBy(l => l.SortOrder)
+            .ThenBy(l => l.Name, StringComparer.Ordinal)
+            .Select(l => l.Name)
             .ToList();
 
         db.TaskActivities.Add(new TaskActivity
@@ -548,7 +552,7 @@ public sealed partial class TaskLabelsService(IssuesDbContext db)
             Action = "LABELS_CHANGED",
             Field = "labels",
             OldValue = oldNames.Count == 0 ? null : string.Join(", ", oldNames),
-            NewValue = keptNames.Count == 0 ? null : string.Join(", ", keptNames)
+            NewValue = newNames.Count == 0 ? null : string.Join(", ", newNames)
         });
     }
 

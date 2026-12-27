@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -242,13 +243,25 @@ func newMvCmd(profileFlag *string) *cobra.Command {
 
 			updated, err := client.PatchTask(cmd.Context(), task.DisplayKey, patch)
 			if err != nil {
-				return err
+				return formatStateTransitionError(err)
 			}
 			notifyWrite(eff.ProfileName, "tasks")
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Moved %s -> %s\n", updated.DisplayKey, label)
 			return err
 		},
 	}
+}
+
+func formatStateTransitionError(err error) error {
+	var apiErr *api.APIError
+	if errors.As(err, &apiErr) && apiErr.Code == "invalid_state_transition" {
+		msg := strings.TrimSpace(apiErr.Message)
+		if msg == "" {
+			msg = "当前工作流处于严格流转模式，不允许流转到目标状态。"
+		}
+		return fmt.Errorf("状态流转受限 (%s): %s\n提示: 可运行 `atlas workflow view <key>` 查看当前工作流允许的流转路径", apiErr.Code, msg)
+	}
+	return err
 }
 
 func newAssignCmd(profileFlag *string) *cobra.Command {
@@ -488,7 +501,7 @@ func newPatchCmd(profileFlag *string) *cobra.Command {
 			if len(patch) > 0 {
 				updated, err = client.PatchTask(cmd.Context(), task.DisplayKey, patch)
 				if err != nil {
-					return err
+					return formatStateTransitionError(err)
 				}
 			}
 			if cycleChange != nil {

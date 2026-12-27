@@ -89,21 +89,6 @@ func (c *AtlasClient) ListProjects(ctx context.Context) ([]ProjectResponse, erro
 	return *resp.JSON200, nil
 }
 
-// ListWorkflows 获取工作流定义列表。
-func (c *AtlasClient) ListWorkflows(ctx context.Context) ([]WorkflowResponse, error) {
-	resp, err := c.raw.ListWorkflowsWithResponse(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode() < 200 || resp.StatusCode() >= 300 {
-		return nil, parseAPIError(resp.StatusCode(), resp.Body)
-	}
-	if resp.JSON200 == nil {
-		return []WorkflowResponse{}, nil
-	}
-	return *resp.JSON200, nil
-}
-
 // ListPrincipals 获取可选的指派主体（用户/Agent/组）列表。
 func (c *AtlasClient) ListPrincipals(ctx context.Context) ([]PrincipalItemResponse, error) {
 	resp, err := c.raw.ListPrincipalsWithResponse(ctx)

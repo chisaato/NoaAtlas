@@ -18,9 +18,12 @@ cmd.get.workflows.short: 列出工作流定义
 cmd.graph.short: 查看任务依赖 DAG（星图 Constellation）
 cmd.help.short: 查看任意命令的帮助信息
 cmd.jql.short: 查看 JQL 语法模式或校验 JQL 查询语句
-cmd.label.create.short: 创建工作区或项目级标签
-cmd.label.list.short: 列出工作区及可选项目级标签
-cmd.label.short: 管理工作区与项目标签
+cmd.label.create.short: 在工作区标签集中创建标签
+cmd.label.list.short: 列出指定标签集或项目生效的标签
+cmd.label.short: 管理工作区标签集内的标签
+cmd.labelset.create.short: 创建工作区标签集模板
+cmd.labelset.list.short: 列出工作区标签集模板
+cmd.labelset.short: 管理标签集模板
 cmd.link.short: 在两个任务间建立带类型的关联关系
 cmd.mv.short: 将任务流转到指定工作流状态
 cmd.patch.short: 通过 key=value 参数或 Markdown 文件增量更新任务
@@ -32,6 +35,10 @@ cmd.unlink.short: 移除两个任务之间的关联关系
 cmd.upload.short: 为任务上传附件
 cmd.version.short: 输出 atlas CLI 及可选的服务端版本信息
 cmd.view.short: 查看单个任务的完整详情
+cmd.workflow.clone.short: 复制已有工作流为工作区自定义工作流模板
+cmd.workflow.list.short: 列出工作流模板
+cmd.workflow.short: 管理工作流模板
+cmd.workflow.view.short: 查看工作流模板的状态清单与允许流转边
 cmd.workspace.short: 管理工作空间并切换当前工作空间上下文
 flag.compat.output: "输出格式：table|json|yaml"
 flag.create.assignee: 初始负责人用户名或 ID
@@ -60,12 +67,22 @@ flag.label.create.color: "标签颜色（如 #ef4444）"
 flag.label.create.description: 可选标签说明
 flag.label.create.group: "互斥标签组标识（如 type）"
 flag.label.create.group-name: 互斥标签组显示名
+flag.label.create.label-set: 目标标签集名称或 ID（不传默认指向工作区默认标签集）
 flag.label.create.output: "输出格式：table|json|yaml"
-flag.label.create.project: 创建为指定项目的专属标签（项目前缀或 ID）
+flag.label.list.label-set: 列出指定标签集（名称或 ID）内的标签
 flag.label.list.output: "输出格式：table|wide|json|yaml"
-flag.label.list.project: 一并列出指定项目的专属标签（项目前缀或 ID）
+flag.label.list.project: 列出指定项目（前缀或 ID）当前生效标签集的标签
+flag.labelset.create.description: 可选标签集说明
+flag.labelset.create.output: "输出格式：table|json|yaml"
+flag.labelset.list.output: "输出格式：table|wide|json|yaml"
 flag.version.output: "输出格式：text|json|yaml"
 flag.version.server: 同时探测已配置服务端的 /api/meta 版本信息
+flag.workflow.clone.description: 可选的新工作流说明
+flag.workflow.clone.key: 可选的新工作流唯一标识（Key）
+flag.workflow.clone.name: 复制后新工作流模板的名称（必填）
+flag.workflow.clone.output: "输出格式：table|json|yaml"
+flag.workflow.list.output: "输出格式：table|wide|json|yaml"
+flag.workflow.view.output: "输出格式：table|json|yaml"
 usage.footer.more_info: 使用 "{{.CommandPath}} [command] --help" 查看子命令的详细帮助。
 usage.heading.additional_commands: 附加命令
 usage.heading.aliases: 别名

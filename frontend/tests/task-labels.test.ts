@@ -101,18 +101,19 @@ describe('Label settings routes, components & full-view wiring guards', () => {
     expect(getProjectLabelsSettingsPath('a/b')).toBe('/settings/projects/a%2Fb/labels')
   })
 
-  it('wires Workspace and Project label management pages with inheritance layout and no raw fetch', () => {
+  it('wires Workspace label set library and Project Template-First label set view with no raw fetch', () => {
     const wsPage = readSource('app/pages/settings/workspace/labels.vue')
     const projPage = readSource('app/pages/settings/projects/[id]/labels.vue')
     const badge = readSource('app/components/TaskLabelBadge.vue')
     const picker = readSource('app/components/TaskLabelPicker.vue')
 
     expect(wsPage).toContain('<WorkspaceSettingsShell')
-    expect(wsPage).toContain('工作区共享标签')
+    expect(wsPage).toContain('标签集模板')
     expect(projPage).toContain('<ProjectSettingsShell')
-    expect(projPage).toContain('继承自工作区')
-    expect(projPage).toContain('本项目专属标签')
+    expect(projPage).toContain('套用标签集模板')
+    expect(projPage).toContain('<TemplateMigrationModal')
     expect(projPage).toContain('SETTINGS_WORKSPACE_LABELS_PATH')
+    expect(projPage).not.toContain('api.createLabel(')
 
     for (const src of [wsPage, projPage, badge, picker]) {
       expect(src).not.toMatch(/\bfetch\s*\(/)

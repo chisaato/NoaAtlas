@@ -19,8 +19,11 @@ public sealed class Project
     public string? KeyPrefix { get; set; }
     public int SeqCounter { get; set; }
 
-    // 可空：留空时沿 ltree 向上继承最近祖先的工作流方案
+    // 可空：留空时沿 ltree 向上继承最近祖先的工作流方案（或工作区默认工作流）
     public Guid? WorkflowId { get; set; }
+
+    // 可空：留空时沿 ltree 向上继承最近祖先或工作区默认标签集
+    public Guid? LabelSetId { get; set; }
 
     // 隐性轻量项目：用于个人杂事、速记板默认落点
     public bool IsImplicit { get; set; }
@@ -32,6 +35,7 @@ public sealed class Project
     public Project? Parent { get; set; }
     public List<Project> Children { get; set; } = [];
     public Workflow? Workflow { get; set; }
+    public LabelSet? LabelSet { get; set; }
     public Principal? OwnerPrincipal { get; set; }
     public List<TaskItem> OwnedTasks { get; set; } = [];
     public List<ProjectTask> MountedTasks { get; set; } = [];

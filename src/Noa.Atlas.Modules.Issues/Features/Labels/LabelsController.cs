@@ -16,6 +16,7 @@ namespace Noa.Atlas.Modules.Issues.Features.Labels;
 [Route("api/labels")]
 public sealed class LabelsController(
     IssuesDbContext db,
+    LabelSetService labelSetService,
     ICurrentPrincipalAccessor principalAccessor,
     WorkspaceContextAccessor workspaceContext,
     WorkspaceAccessService workspaceAccess,
@@ -23,13 +24,13 @@ public sealed class LabelsController(
     TimeProvider timeProvider) : ControllerBase
 {
     public sealed record CreateLabelRequest(
-        Guid? ProjectId,
         string Name,
         string? Color = "#64748b",
         string? Description = null,
         string? GroupKey = null,
         string? GroupName = null,
-        int SortOrder = 50);
+        int SortOrder = 50,
+        Guid? LabelSetId = null);
 
     public sealed record UpdateLabelRequest(
         string? Name = null,
@@ -50,6 +51,7 @@ public sealed class LabelsController(
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<TaskLabelResponse>>> List(
         [FromQuery] Guid? projectId = null,
+        [FromQuery] Guid? labelSetId = null,
         CancellationToken ct = default)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -64,7 +66,21 @@ public sealed class LabelsController(
         }
 
         var workspaceId = wsResult.Workspace.Id;
-        if (projectId.HasValue)
+        LabelSet? resolvedSet;
+
+        if (labelSetId.HasValue)
+        {
+            resolvedSet = await db.LabelSets
+                .AsNoTracking()
+                .Include(ls => ls.Labels.OrderBy(l => l.SortOrder).ThenBy(l => l.Name))
+                .FirstOrDefaultAsync(ls => ls.Id == labelSetId.Value && ls.WorkspaceId == workspaceId, ct);
+
+            if (resolvedSet is null)
+            {
+                return NotFound(new ApiErrorResponse("label_set_not_found", "未找到指定的标签集。"));
+            }
+        }
+        else if (projectId.HasValue)
         {
             var project = await db.Projects
                 .AsNoTracking()
@@ -81,20 +97,26 @@ public sealed class LabelsController(
             {
                 return Forbid();
             }
+
+            resolvedSet = await labelSetService.ResolveProjectLabelSetAsync(projectId.Value, ct);
+        }
+        else
+        {
+            resolvedSet = await labelSetService.ResolveWorkspaceDefaultLabelSetAsync(workspaceId, ct);
         }
 
-        var query = db.TaskLabels
-            .AsNoTracking()
-            .Where(l => l.WorkspaceId == workspaceId &&
-                        (l.ProjectId == null || (projectId.HasValue && l.ProjectId == projectId.Value)));
+        if (resolvedSet is null)
+        {
+            return Ok(Array.Empty<TaskLabelResponse>());
+        }
 
-        var items = await query
-            .OrderBy(l => l.ProjectId.HasValue ? 1 : 0)
-            .ThenBy(l => l.SortOrder)
-            .ThenBy(l => l.Name)
-            .ToListAsync(ct);
+        var items = resolvedSet.Labels
+            .OrderBy(l => l.SortOrder)
+            .ThenBy(l => l.Name, StringComparer.Ordinal)
+            .Select(l => TaskLabelsService.ToResponse(l, resolvedSet.Name))
+            .ToList();
 
-        return Ok(items.Select(TaskLabelsService.ToResponse).ToList());
+        return Ok(items);
     }
 
     [HttpPost]
@@ -156,41 +178,36 @@ public sealed class LabelsController(
         }
 
         var workspaceId = wsResult.Workspace.Id;
-        if (req.ProjectId.HasValue)
+        if (!await workspaceAccess.HasWorkspaceAccessAsync(current.PrincipalId, workspaceId, WorkspaceRole.Admin, ct))
         {
-            var project = await db.Projects
-                .AsNoTracking()
-                .Where(p => p.Id == req.ProjectId.Value)
-                .Select(p => new { p.Id, p.WorkspaceId })
-                .FirstOrDefaultAsync(ct);
-            if (project is null || project.WorkspaceId != workspaceId)
-            {
-                return NotFound(new ApiErrorResponse("project_not_found", "未找到指定的项目。"));
-            }
+            return Forbid();
+        }
 
-            if (!await projectAccess.HasProjectAccessAsync(current.PrincipalId, req.ProjectId.Value, AclRole.Admin, ct))
+        LabelSet? targetSet;
+        if (req.LabelSetId.HasValue)
+        {
+            targetSet = await db.LabelSets
+                .AsNoTracking()
+                .FirstOrDefaultAsync(ls => ls.Id == req.LabelSetId.Value && ls.WorkspaceId == workspaceId, ct);
+            if (targetSet is null)
             {
-                return Forbid();
+                return NotFound(new ApiErrorResponse("label_set_not_found", "未找到指定的标签集。"));
             }
         }
         else
         {
-            if (!await workspaceAccess.HasWorkspaceAccessAsync(current.PrincipalId, workspaceId, WorkspaceRole.Admin, ct))
+            targetSet = await labelSetService.ResolveWorkspaceDefaultLabelSetAsync(workspaceId, ct);
+            if (targetSet is null)
             {
-                return Forbid();
+                targetSet = await LabelSetService.EnsureDefaultLabelSetAsync(db, workspaceId, timeProvider.GetUtcNow(), ct);
+                await db.SaveChangesAsync(ct);
             }
         }
 
         var lowerName = name.ToLowerInvariant();
-        var duplicateExists = req.ProjectId.HasValue
-            ? await db.TaskLabels.AnyAsync(
-                l => l.ProjectId == req.ProjectId.Value && l.Name.ToLower() == lowerName, ct)
-            : await db.TaskLabels.AnyAsync(
-                l => l.WorkspaceId == workspaceId && l.ProjectId == null && l.Name.ToLower() == lowerName, ct);
-
-        if (duplicateExists)
+        if (await db.TaskLabels.AnyAsync(l => l.LabelSetId == targetSet.Id && l.Name.ToLower() == lowerName, ct))
         {
-            return Conflict(new ApiErrorResponse("label_already_exists", $"同一作用域下已存在名为 '{name}' 的标签。"));
+            return Conflict(new ApiErrorResponse("label_already_exists", $"标签集「{targetSet.Name}」中已存在名为 '{name}' 的标签。"));
         }
 
         var now = timeProvider.GetUtcNow();
@@ -198,7 +215,7 @@ public sealed class LabelsController(
         {
             Id = Guid.CreateVersion7(),
             WorkspaceId = workspaceId,
-            ProjectId = req.ProjectId,
+            LabelSetId = targetSet.Id,
             Name = name,
             Color = color,
             Description = description,
@@ -216,10 +233,10 @@ public sealed class LabelsController(
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg && pg.SqlState == PostgresErrorCodes.UniqueViolation)
         {
-            return Conflict(new ApiErrorResponse("label_already_exists", $"同一作用域下已存在名为 '{name}' 的标签。"));
+            return Conflict(new ApiErrorResponse("label_already_exists", $"标签集「{targetSet.Name}」中已存在名为 '{name}' 的标签。"));
         }
 
-        return Created($"/api/labels/{entity.Id}", TaskLabelsService.ToResponse(entity));
+        return Created($"/api/labels/{entity.Id}", TaskLabelsService.ToResponse(entity, targetSet.Name));
     }
 
     [HttpPatch("{id:guid}")]
@@ -233,13 +250,15 @@ public sealed class LabelsController(
     public async Task<ActionResult<TaskLabelResponse>> Update(Guid id, [FromBody] UpdateLabelRequest req, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        var entity = await db.TaskLabels.FirstOrDefaultAsync(l => l.Id == id, ct);
+        var entity = await db.TaskLabels
+            .Include(l => l.LabelSet)
+            .FirstOrDefaultAsync(l => l.Id == id, ct);
         if (entity is null)
         {
             return NotFound(new ApiErrorResponse("label_not_found", "未找到指定的标签。"));
         }
 
-        if (!await CanManageLabelAsync(current.PrincipalId, entity, ct))
+        if (!await workspaceAccess.HasWorkspaceAccessAsync(current.PrincipalId, entity.WorkspaceId, WorkspaceRole.Admin, ct))
         {
             return Forbid();
         }
@@ -253,14 +272,9 @@ public sealed class LabelsController(
             }
 
             var lowerName = nextName.ToLowerInvariant();
-            var dup = entity.ProjectId.HasValue
-                ? await db.TaskLabels.AnyAsync(
-                    l => l.Id != entity.Id && l.ProjectId == entity.ProjectId.Value && l.Name.ToLower() == lowerName, ct)
-                : await db.TaskLabels.AnyAsync(
-                    l => l.Id != entity.Id && l.WorkspaceId == entity.WorkspaceId && l.ProjectId == null && l.Name.ToLower() == lowerName, ct);
-            if (dup)
+            if (await db.TaskLabels.AnyAsync(l => l.Id != entity.Id && l.LabelSetId == entity.LabelSetId && l.Name.ToLower() == lowerName, ct))
             {
-                return Conflict(new ApiErrorResponse("label_already_exists", $"同一作用域下已存在名为 '{nextName}' 的标签。"));
+                return Conflict(new ApiErrorResponse("label_already_exists", $"同一标签集内已存在名为 '{nextName}' 的标签。"));
             }
 
             entity.Name = nextName;
@@ -334,10 +348,10 @@ public sealed class LabelsController(
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg && pg.SqlState == PostgresErrorCodes.UniqueViolation)
         {
-            return Conflict(new ApiErrorResponse("label_already_exists", $"同一作用域下已存在名为 '{entity.Name}' 的标签。"));
+            return Conflict(new ApiErrorResponse("label_already_exists", $"同一标签集内已存在名为 '{entity.Name}' 的标签。"));
         }
 
-        return Ok(TaskLabelsService.ToResponse(entity));
+        return Ok(TaskLabelsService.ToResponse(entity, entity.LabelSet?.Name));
     }
 
     [HttpDelete("{id:guid}")]
@@ -355,7 +369,7 @@ public sealed class LabelsController(
             return NotFound(new ApiErrorResponse("label_not_found", "未找到指定的标签。"));
         }
 
-        if (!await CanManageLabelAsync(current.PrincipalId, entity, ct))
+        if (!await workspaceAccess.HasWorkspaceAccessAsync(current.PrincipalId, entity.WorkspaceId, WorkspaceRole.Admin, ct))
         {
             return Forbid();
         }
@@ -363,12 +377,5 @@ public sealed class LabelsController(
         db.TaskLabels.Remove(entity);
         await db.SaveChangesAsync(ct);
         return NoContent();
-    }
-
-    private Task<bool> CanManageLabelAsync(Guid principalId, TaskLabel label, CancellationToken ct)
-    {
-        return label.ProjectId.HasValue
-            ? projectAccess.HasProjectAccessAsync(principalId, label.ProjectId.Value, AclRole.Admin, ct)
-            : workspaceAccess.HasWorkspaceAccessAsync(principalId, label.WorkspaceId, WorkspaceRole.Admin, ct);
     }
 }

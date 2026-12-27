@@ -8,15 +8,18 @@ public sealed class Workspace
     public required string Name { get; set; }
     public string? Description { get; set; }
     public Guid OwnerPrincipalId { get; set; }
+    public Guid? DefaultWorkflowId { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public Principal? OwnerPrincipal { get; set; }
+    public Workflow? DefaultWorkflow { get; set; }
     public List<WorkspaceMember> Members { get; set; } = [];
     public List<Project> Projects { get; set; } = [];
     public List<Cycle> Cycles { get; set; } = [];
     public List<SavedView> SavedViews { get; set; } = [];
     public List<Workflow> Workflows { get; set; } = [];
+    public List<LabelSet> LabelSets { get; set; } = [];
 }
 
 public sealed class WorkspaceMember

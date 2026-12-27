@@ -300,6 +300,18 @@ type ApiTokenItemResponse struct {
 	TokenPrefix string             `json:"tokenPrefix"`
 }
 
+// ApplyProjectLabelSetRequest defines model for ApplyProjectLabelSetRequest.
+type ApplyProjectLabelSetRequest struct {
+	LabelMappings    *map[string]*openapi_types.UUID `json:"labelMappings"`
+	TargetLabelSetId *openapi_types.UUID             `json:"targetLabelSetId"`
+}
+
+// ApplyProjectWorkflowRequest defines model for ApplyProjectWorkflowRequest.
+type ApplyProjectWorkflowRequest struct {
+	StateMappings    *map[string]openapi_types.UUID `json:"stateMappings"`
+	TargetWorkflowId *openapi_types.UUID            `json:"targetWorkflowId"`
+}
+
 // ApproveCliAuthRequestDto defines model for ApproveCliAuthRequestDto.
 type ApproveCliAuthRequestDto struct {
 	CoAuthorName *string `json:"coAuthorName"`
@@ -376,6 +388,19 @@ type CliTokenExchangeRequestDto struct {
 	CodeVerifier string `json:"codeVerifier"`
 }
 
+// CloneLabelSetRequest defines model for CloneLabelSetRequest.
+type CloneLabelSetRequest struct {
+	Description *string `json:"description"`
+	Name        *string `json:"name"`
+}
+
+// CloneWorkflowRequest defines model for CloneWorkflowRequest.
+type CloneWorkflowRequest struct {
+	Description *string `json:"description"`
+	Key         *string `json:"key"`
+	Name        *string `json:"name"`
+}
+
 // CreateAgentRequest defines model for CreateAgentRequest.
 type CreateAgentRequest struct {
 	DisplayName string  `json:"displayName"`
@@ -408,9 +433,15 @@ type CreateLabelRequest struct {
 	Description *string             `json:"description"`
 	GroupKey    *string             `json:"groupKey"`
 	GroupName   *string             `json:"groupName"`
+	LabelSetId  *openapi_types.UUID `json:"labelSetId"`
 	Name        string              `json:"name"`
-	ProjectId   *openapi_types.UUID `json:"projectId"`
 	SortOrder   *int32              `json:"sortOrder,omitempty"`
+}
+
+// CreateLabelSetRequest defines model for CreateLabelSetRequest.
+type CreateLabelSetRequest struct {
+	Description *string `json:"description"`
+	Name        string  `json:"name"`
 }
 
 // CreateLinkRequest defines model for CreateLinkRequest.
@@ -442,6 +473,7 @@ type CreateProjectRequest struct {
 	Description *string             `json:"description"`
 	IsImplicit  *bool               `json:"isImplicit,omitempty"`
 	KeyPrefix   *string             `json:"keyPrefix"`
+	LabelSetId  *openapi_types.UUID `json:"labelSetId"`
 	Name        string              `json:"name"`
 	ParentId    *openapi_types.UUID `json:"parentId"`
 	Visibility  *ProjectVisibility  `json:"visibility,omitempty"`
@@ -477,6 +509,16 @@ type CreateTokenRequest struct {
 	ExpiresInDays int32               `json:"expiresInDays"`
 	Name          string              `json:"name"`
 	PrincipalId   *openapi_types.UUID `json:"principalId"`
+}
+
+// CreateWorkflowRequest defines model for CreateWorkflowRequest.
+type CreateWorkflowRequest struct {
+	Description       *string                    `json:"description"`
+	Key               *string                    `json:"key"`
+	Name              string                     `json:"name"`
+	States            *[]WorkflowStateInput      `json:"states"`
+	StrictTransitions *bool                      `json:"strictTransitions,omitempty"`
+	Transitions       *[]WorkflowTransitionInput `json:"transitions"`
 }
 
 // CreateWorkspaceRequest defines model for CreateWorkspaceRequest.
@@ -534,6 +576,29 @@ type JqlValidationErrorResponse struct {
 type JqlValidationResponse struct {
 	Fields []string `json:"fields"`
 	Valid  bool     `json:"valid"`
+}
+
+// LabelMigrationPreviewItem defines model for LabelMigrationPreviewItem.
+type LabelMigrationPreviewItem struct {
+	OldColor               string              `json:"oldColor"`
+	OldGroupKey            *string             `json:"oldGroupKey"`
+	OldLabelId             openapi_types.UUID  `json:"oldLabelId"`
+	OldLabelName           string              `json:"oldLabelName"`
+	SuggestedTargetLabelId *openapi_types.UUID `json:"suggestedTargetLabelId"`
+	TaskCount              int32               `json:"taskCount"`
+}
+
+// LabelSetResponse defines model for LabelSetResponse.
+type LabelSetResponse struct {
+	CreatedAt   time.Time           `json:"createdAt"`
+	Description *string             `json:"description"`
+	Id          openapi_types.UUID  `json:"id"`
+	IsDefault   bool                `json:"isDefault"`
+	Labels      []TaskLabelResponse `json:"labels"`
+	Name        string              `json:"name"`
+	UpdatedAt   time.Time           `json:"updatedAt"`
+	UsageCount  int32               `json:"usageCount"`
+	WorkspaceId openapi_types.UUID  `json:"workspaceId"`
 }
 
 // LogoutRequest defines model for LogoutRequest.
@@ -602,29 +667,58 @@ type PrincipalKind string
 // PrincipalType defines model for PrincipalType.
 type PrincipalType string
 
+// ProjectLabelSetMigrationPreviewResponse defines model for ProjectLabelSetMigrationPreviewResponse.
+type ProjectLabelSetMigrationPreviewResponse struct {
+	AffectedProjectIds  []openapi_types.UUID        `json:"affectedProjectIds"`
+	CurrentLabelSetId   *openapi_types.UUID         `json:"currentLabelSetId"`
+	CurrentLabelSetName *string                     `json:"currentLabelSetName"`
+	Items               []LabelMigrationPreviewItem `json:"items"`
+	ProjectId           openapi_types.UUID          `json:"projectId"`
+	TargetLabelSetId    openapi_types.UUID          `json:"targetLabelSetId"`
+	TargetLabelSetName  string                      `json:"targetLabelSetName"`
+	TargetLabels        []TaskLabelResponse         `json:"targetLabels"`
+	TotalAffectedTasks  int32                       `json:"totalAffectedTasks"`
+}
+
 // ProjectResponse defines model for ProjectResponse.
 type ProjectResponse struct {
-	CreatedAt          time.Time                      `json:"createdAt"`
-	Description        *string                        `json:"description"`
-	EffectivePrefix    *string                        `json:"effectivePrefix"`
-	EffectiveWorkflow  ProjectWorkflowSummaryResponse `json:"effectiveWorkflow"`
-	Id                 openapi_types.UUID             `json:"id"`
-	IsImplicit         bool                           `json:"isImplicit"`
-	KeyPrefix          *string                        `json:"keyPrefix"`
-	Name               string                         `json:"name"`
-	NamespaceProjectId *openapi_types.UUID            `json:"namespaceProjectId"`
-	OwnerPrincipalId   openapi_types.UUID             `json:"ownerPrincipalId"`
-	ParentId           *openapi_types.UUID            `json:"parentId"`
-	Path               string                         `json:"path"`
-	SeqCounter         int32                          `json:"seqCounter"`
-	TaskCount          int32                          `json:"taskCount"`
-	Visibility         ProjectVisibility              `json:"visibility"`
-	WorkflowId         *openapi_types.UUID            `json:"workflowId"`
-	WorkspaceId        openapi_types.UUID             `json:"workspaceId"`
+	CreatedAt           time.Time                      `json:"createdAt"`
+	Description         *string                        `json:"description"`
+	EffectiveLabelSetId *openapi_types.UUID            `json:"effectiveLabelSetId"`
+	EffectivePrefix     *string                        `json:"effectivePrefix"`
+	EffectiveWorkflow   ProjectWorkflowSummaryResponse `json:"effectiveWorkflow"`
+	EffectiveWorkflowId *openapi_types.UUID            `json:"effectiveWorkflowId"`
+	Id                  openapi_types.UUID             `json:"id"`
+	IsImplicit          bool                           `json:"isImplicit"`
+	KeyPrefix           *string                        `json:"keyPrefix"`
+	LabelSetId          *openapi_types.UUID            `json:"labelSetId"`
+	Name                string                         `json:"name"`
+	NamespaceProjectId  *openapi_types.UUID            `json:"namespaceProjectId"`
+	OwnerPrincipalId    openapi_types.UUID             `json:"ownerPrincipalId"`
+	ParentId            *openapi_types.UUID            `json:"parentId"`
+	Path                string                         `json:"path"`
+	SeqCounter          int32                          `json:"seqCounter"`
+	TaskCount           int32                          `json:"taskCount"`
+	Visibility          ProjectVisibility              `json:"visibility"`
+	WorkflowId          *openapi_types.UUID            `json:"workflowId"`
+	WorkspaceId         openapi_types.UUID             `json:"workspaceId"`
 }
 
 // ProjectVisibility defines model for ProjectVisibility.
 type ProjectVisibility string
+
+// ProjectWorkflowMigrationPreviewResponse defines model for ProjectWorkflowMigrationPreviewResponse.
+type ProjectWorkflowMigrationPreviewResponse struct {
+	AffectedProjectIds  []openapi_types.UUID                `json:"affectedProjectIds"`
+	CurrentWorkflowId   openapi_types.UUID                  `json:"currentWorkflowId"`
+	CurrentWorkflowName string                              `json:"currentWorkflowName"`
+	Items               []WorkflowStateMigrationPreviewItem `json:"items"`
+	ProjectId           openapi_types.UUID                  `json:"projectId"`
+	TargetStates        []WorkflowStateResponse             `json:"targetStates"`
+	TargetWorkflowId    openapi_types.UUID                  `json:"targetWorkflowId"`
+	TargetWorkflowName  string                              `json:"targetWorkflowName"`
+	TotalAffectedTasks  int32                               `json:"totalAffectedTasks"`
+}
 
 // ProjectWorkflowStateResponse defines model for ProjectWorkflowStateResponse.
 type ProjectWorkflowStateResponse struct {
@@ -886,18 +980,20 @@ type TaskLabelBadgeDto struct {
 
 // TaskLabelResponse defines model for TaskLabelResponse.
 type TaskLabelResponse struct {
-	Color       string              `json:"color"`
-	CreatedAt   time.Time           `json:"createdAt"`
-	Description *string             `json:"description"`
-	GroupKey    *string             `json:"groupKey"`
-	GroupName   *string             `json:"groupName"`
-	Id          openapi_types.UUID  `json:"id"`
-	Name        string              `json:"name"`
-	ProjectId   *openapi_types.UUID `json:"projectId"`
-	Scope       string              `json:"scope"`
-	SortOrder   int32               `json:"sortOrder"`
-	UpdatedAt   time.Time           `json:"updatedAt"`
-	WorkspaceId openapi_types.UUID  `json:"workspaceId"`
+	Color        string              `json:"color"`
+	CreatedAt    time.Time           `json:"createdAt"`
+	Description  *string             `json:"description"`
+	GroupKey     *string             `json:"groupKey"`
+	GroupName    *string             `json:"groupName"`
+	Id           openapi_types.UUID  `json:"id"`
+	LabelSetId   *openapi_types.UUID `json:"labelSetId"`
+	LabelSetName *string             `json:"labelSetName"`
+	Name         string              `json:"name"`
+	ProjectId    *openapi_types.UUID `json:"projectId"`
+	Scope        string              `json:"scope"`
+	SortOrder    int32               `json:"sortOrder"`
+	UpdatedAt    time.Time           `json:"updatedAt"`
+	WorkspaceId  openapi_types.UUID  `json:"workspaceId"`
 }
 
 // TaskLinkDetailResponse defines model for TaskLinkDetailResponse.
@@ -1038,6 +1134,13 @@ type UpdateLabelRequest struct {
 	SortOrder        *int32  `json:"sortOrder,omitempty"`
 }
 
+// UpdateLabelSetRequest defines model for UpdateLabelSetRequest.
+type UpdateLabelSetRequest struct {
+	ClearDescription *bool   `json:"clearDescription,omitempty"`
+	Description      *string `json:"description"`
+	Name             *string `json:"name"`
+}
+
 // UpdateProjectRequest defines model for UpdateProjectRequest.
 type UpdateProjectRequest struct {
 	ClearKeyPrefix  *bool                            `json:"clearKeyPrefix,omitempty"`
@@ -1106,6 +1209,17 @@ type UpdateTaskRequest_TargetCategory struct {
 	union json.RawMessage
 }
 
+// UpdateWorkflowRequest defines model for UpdateWorkflowRequest.
+type UpdateWorkflowRequest struct {
+	ClearDescription     *bool                          `json:"clearDescription,omitempty"`
+	Description          *string                        `json:"description"`
+	Name                 *string                        `json:"name"`
+	RemovedStateMappings *map[string]openapi_types.UUID `json:"removedStateMappings"`
+	States               *[]WorkflowStateInput          `json:"states"`
+	StrictTransitions    *bool                          `json:"strictTransitions"`
+	Transitions          *[]WorkflowTransitionInput     `json:"transitions"`
+}
+
 // UpdateWorkspaceRequest defines model for UpdateWorkspaceRequest.
 type UpdateWorkspaceRequest struct {
 	Description *string `json:"description"`
@@ -1138,14 +1252,52 @@ type ViewDisplayType string
 
 // WorkflowResponse defines model for WorkflowResponse.
 type WorkflowResponse struct {
-	Description       *string                 `json:"description"`
-	Id                openapi_types.UUID      `json:"id"`
-	IsSystem          bool                    `json:"isSystem"`
-	Key               string                  `json:"key"`
-	Name              string                  `json:"name"`
-	States            []WorkflowStateResponse `json:"states"`
-	StrictTransitions bool                    `json:"strictTransitions"`
-	WorkspaceId       *openapi_types.UUID     `json:"workspaceId"`
+	Description        *string                       `json:"description"`
+	Id                 openapi_types.UUID            `json:"id"`
+	IsSystem           bool                          `json:"isSystem"`
+	IsWorkspaceDefault *bool                         `json:"isWorkspaceDefault,omitempty"`
+	Key                string                        `json:"key"`
+	Name               string                        `json:"name"`
+	States             []WorkflowStateResponse       `json:"states"`
+	StrictTransitions  bool                          `json:"strictTransitions"`
+	Transitions        *[]WorkflowTransitionResponse `json:"transitions"`
+	UsageCount         *int32                        `json:"usageCount,omitempty"`
+	WorkspaceId        *openapi_types.UUID           `json:"workspaceId"`
+}
+
+// WorkflowStateInUseConflictResponse defines model for WorkflowStateInUseConflictResponse.
+type WorkflowStateInUseConflictResponse struct {
+	AffectedStates []WorkflowStateInUseItem `json:"affectedStates"`
+	Code           string                   `json:"code"`
+	Error          string                   `json:"error"`
+}
+
+// WorkflowStateInUseItem defines model for WorkflowStateInUseItem.
+type WorkflowStateInUseItem struct {
+	StateId   openapi_types.UUID `json:"stateId"`
+	StateName string             `json:"stateName"`
+	TaskCount int32              `json:"taskCount"`
+}
+
+// WorkflowStateInput defines model for WorkflowStateInput.
+type WorkflowStateInput struct {
+	Category  StateCategory       `json:"category"`
+	Color     *string             `json:"color"`
+	Id        *openapi_types.UUID `json:"id"`
+	IsDefault *bool               `json:"isDefault,omitempty"`
+	Name      string              `json:"name"`
+	SortOrder *int32              `json:"sortOrder,omitempty"`
+	TempKey   *string             `json:"tempKey"`
+}
+
+// WorkflowStateMigrationPreviewItem defines model for WorkflowStateMigrationPreviewItem.
+type WorkflowStateMigrationPreviewItem struct {
+	OldCategory            StateCategory      `json:"oldCategory"`
+	OldColor               string             `json:"oldColor"`
+	OldStateId             openapi_types.UUID `json:"oldStateId"`
+	OldStateName           string             `json:"oldStateName"`
+	SuggestedTargetStateId openapi_types.UUID `json:"suggestedTargetStateId"`
+	TaskCount              int32              `json:"taskCount"`
 }
 
 // WorkflowStateResponse defines model for WorkflowStateResponse.
@@ -1156,6 +1308,23 @@ type WorkflowStateResponse struct {
 	IsDefault bool               `json:"isDefault"`
 	Name      string             `json:"name"`
 	SortOrder int32              `json:"sortOrder"`
+}
+
+// WorkflowTransitionInput defines model for WorkflowTransitionInput.
+type WorkflowTransitionInput struct {
+	FromStateId *openapi_types.UUID `json:"fromStateId"`
+	FromTempKey *string             `json:"fromTempKey"`
+	Name        *string             `json:"name"`
+	ToStateId   *openapi_types.UUID `json:"toStateId"`
+	ToTempKey   *string             `json:"toTempKey"`
+}
+
+// WorkflowTransitionResponse defines model for WorkflowTransitionResponse.
+type WorkflowTransitionResponse struct {
+	FromStateId openapi_types.UUID `json:"fromStateId"`
+	Id          openapi_types.UUID `json:"id"`
+	Name        *string            `json:"name"`
+	ToStateId   openapi_types.UUID `json:"toStateId"`
 }
 
 // WorkspaceMemberResponse defines model for WorkspaceMemberResponse.
@@ -1236,14 +1405,41 @@ type LogoutSessionApplicationWildcardPlusJSONBody0 = any
 // LogoutSessionJSONBody0 defines model for LogoutSessionJSONBody.0.
 type LogoutSessionJSONBody0 = any
 
+// CloneLabelSetApplicationWildcardPlusJSONBody defines body for CloneLabelSet for application/*+json ContentType.
+type CloneLabelSetApplicationWildcardPlusJSONBody struct {
+	union json.RawMessage
+}
+
+// CloneLabelSetJSONBody defines body for CloneLabelSet for application/json ContentType.
+type CloneLabelSetJSONBody struct {
+	union json.RawMessage
+}
+
+// CloneLabelSetApplicationWildcardPlusJSONBody0 defines model for CloneLabelSetApplicationWildcardPlusJSONBody.0.
+type CloneLabelSetApplicationWildcardPlusJSONBody0 = any
+
+// CloneLabelSetJSONBody0 defines model for CloneLabelSetJSONBody.0.
+type CloneLabelSetJSONBody0 = any
+
 // ListLabelsParams defines parameters for ListLabels.
 type ListLabelsParams struct {
-	ProjectId *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
+	ProjectId  *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
+	LabelSetId *openapi_types.UUID `form:"labelSetId,omitempty" json:"labelSetId,omitempty"`
 }
 
 // ListLinkTypesParams defines parameters for ListLinkTypes.
 type ListLinkTypesParams struct {
 	IncludeDisabled *bool `form:"includeDisabled,omitempty" json:"includeDisabled,omitempty"`
+}
+
+// PreviewProjectLabelSetMigrationParams defines parameters for PreviewProjectLabelSetMigration.
+type PreviewProjectLabelSetMigrationParams struct {
+	TargetLabelSetId *openapi_types.UUID `form:"targetLabelSetId,omitempty" json:"targetLabelSetId,omitempty"`
+}
+
+// PreviewProjectWorkflowMigrationParams defines parameters for PreviewProjectWorkflowMigration.
+type PreviewProjectWorkflowMigrationParams struct {
+	TargetWorkflowId *openapi_types.UUID `form:"targetWorkflowId,omitempty" json:"targetWorkflowId,omitempty"`
 }
 
 // GetStarMapConstellationParams defines parameters for GetStarMapConstellation.
@@ -1296,6 +1492,22 @@ type RemoveTaskLinkParams struct {
 type ListTokensParams struct {
 	PrincipalId *openapi_types.UUID `form:"principalId,omitempty" json:"principalId,omitempty"`
 }
+
+// CloneWorkflowApplicationWildcardPlusJSONBody defines body for CloneWorkflow for application/*+json ContentType.
+type CloneWorkflowApplicationWildcardPlusJSONBody struct {
+	union json.RawMessage
+}
+
+// CloneWorkflowJSONBody defines body for CloneWorkflow for application/json ContentType.
+type CloneWorkflowJSONBody struct {
+	union json.RawMessage
+}
+
+// CloneWorkflowApplicationWildcardPlusJSONBody0 defines model for CloneWorkflowApplicationWildcardPlusJSONBody.0.
+type CloneWorkflowApplicationWildcardPlusJSONBody0 = any
+
+// CloneWorkflowJSONBody0 defines model for CloneWorkflowJSONBody.0.
+type CloneWorkflowJSONBody0 = any
 
 // CreateCliAuthRequestApplicationWildcardPlusJSONRequestBody defines body for CreateCliAuthRequest for application/*+json ContentType.
 type CreateCliAuthRequestApplicationWildcardPlusJSONRequestBody = CreateCliAuthRequestDto
@@ -1377,6 +1589,40 @@ type ValidateJqlApplicationWildcardPlusJSONRequestBody = ValidateJqlRequest
 // ValidateJqlJSONRequestBody defines body for ValidateJql for application/json ContentType.
 type ValidateJqlJSONRequestBody = ValidateJqlRequest
 
+// CreateLabelSetApplicationWildcardPlusJSONRequestBody defines body for CreateLabelSet for application/*+json ContentType.
+type CreateLabelSetApplicationWildcardPlusJSONRequestBody = CreateLabelSetRequest
+
+// CreateLabelSetJSONRequestBody defines body for CreateLabelSet for application/json ContentType.
+type CreateLabelSetJSONRequestBody = CreateLabelSetRequest
+
+// UpdateLabelSetApplicationWildcardPlusJSONRequestBody defines body for UpdateLabelSet for application/*+json ContentType.
+type UpdateLabelSetApplicationWildcardPlusJSONRequestBody = UpdateLabelSetRequest
+
+// UpdateLabelSetJSONRequestBody defines body for UpdateLabelSet for application/json ContentType.
+type UpdateLabelSetJSONRequestBody = UpdateLabelSetRequest
+
+// CloneLabelSetApplicationWildcardPlusJSONRequestBody defines body for CloneLabelSet for application/*+json ContentType.
+type CloneLabelSetApplicationWildcardPlusJSONRequestBody CloneLabelSetApplicationWildcardPlusJSONBody
+
+func (t CloneLabelSetApplicationWildcardPlusJSONRequestBody) MarshalJSON() ([]byte, error) {
+	return CloneLabelSetApplicationWildcardPlusJSONBody(t).MarshalJSON()
+}
+
+func (t *CloneLabelSetApplicationWildcardPlusJSONRequestBody) UnmarshalJSON(b []byte) error {
+	return (*CloneLabelSetApplicationWildcardPlusJSONBody)(t).UnmarshalJSON(b)
+}
+
+// CloneLabelSetJSONRequestBody defines body for CloneLabelSet for application/json ContentType.
+type CloneLabelSetJSONRequestBody CloneLabelSetJSONBody
+
+func (t CloneLabelSetJSONRequestBody) MarshalJSON() ([]byte, error) {
+	return CloneLabelSetJSONBody(t).MarshalJSON()
+}
+
+func (t *CloneLabelSetJSONRequestBody) UnmarshalJSON(b []byte) error {
+	return (*CloneLabelSetJSONBody)(t).UnmarshalJSON(b)
+}
+
 // CreateLabelApplicationWildcardPlusJSONRequestBody defines body for CreateLabel for application/*+json ContentType.
 type CreateLabelApplicationWildcardPlusJSONRequestBody = CreateLabelRequest
 
@@ -1406,6 +1652,18 @@ type UpdateProjectApplicationWildcardPlusJSONRequestBody = UpdateProjectRequest
 
 // UpdateProjectJSONRequestBody defines body for UpdateProject for application/json ContentType.
 type UpdateProjectJSONRequestBody = UpdateProjectRequest
+
+// ApplyProjectLabelSetApplicationWildcardPlusJSONRequestBody defines body for ApplyProjectLabelSet for application/*+json ContentType.
+type ApplyProjectLabelSetApplicationWildcardPlusJSONRequestBody = ApplyProjectLabelSetRequest
+
+// ApplyProjectLabelSetJSONRequestBody defines body for ApplyProjectLabelSet for application/json ContentType.
+type ApplyProjectLabelSetJSONRequestBody = ApplyProjectLabelSetRequest
+
+// ApplyProjectWorkflowApplicationWildcardPlusJSONRequestBody defines body for ApplyProjectWorkflow for application/*+json ContentType.
+type ApplyProjectWorkflowApplicationWildcardPlusJSONRequestBody = ApplyProjectWorkflowRequest
+
+// ApplyProjectWorkflowJSONRequestBody defines body for ApplyProjectWorkflow for application/json ContentType.
+type ApplyProjectWorkflowJSONRequestBody = ApplyProjectWorkflowRequest
 
 // CreateTaskApplicationWildcardPlusJSONRequestBody defines body for CreateTask for application/*+json ContentType.
 type CreateTaskApplicationWildcardPlusJSONRequestBody = CreateTaskRequest
@@ -1442,6 +1700,40 @@ type CreateViewApplicationWildcardPlusJSONRequestBody = UpsertViewRequest
 
 // CreateViewJSONRequestBody defines body for CreateView for application/json ContentType.
 type CreateViewJSONRequestBody = UpsertViewRequest
+
+// CreateWorkflowApplicationWildcardPlusJSONRequestBody defines body for CreateWorkflow for application/*+json ContentType.
+type CreateWorkflowApplicationWildcardPlusJSONRequestBody = CreateWorkflowRequest
+
+// CreateWorkflowJSONRequestBody defines body for CreateWorkflow for application/json ContentType.
+type CreateWorkflowJSONRequestBody = CreateWorkflowRequest
+
+// UpdateWorkflowApplicationWildcardPlusJSONRequestBody defines body for UpdateWorkflow for application/*+json ContentType.
+type UpdateWorkflowApplicationWildcardPlusJSONRequestBody = UpdateWorkflowRequest
+
+// UpdateWorkflowJSONRequestBody defines body for UpdateWorkflow for application/json ContentType.
+type UpdateWorkflowJSONRequestBody = UpdateWorkflowRequest
+
+// CloneWorkflowApplicationWildcardPlusJSONRequestBody defines body for CloneWorkflow for application/*+json ContentType.
+type CloneWorkflowApplicationWildcardPlusJSONRequestBody CloneWorkflowApplicationWildcardPlusJSONBody
+
+func (t CloneWorkflowApplicationWildcardPlusJSONRequestBody) MarshalJSON() ([]byte, error) {
+	return CloneWorkflowApplicationWildcardPlusJSONBody(t).MarshalJSON()
+}
+
+func (t *CloneWorkflowApplicationWildcardPlusJSONRequestBody) UnmarshalJSON(b []byte) error {
+	return (*CloneWorkflowApplicationWildcardPlusJSONBody)(t).UnmarshalJSON(b)
+}
+
+// CloneWorkflowJSONRequestBody defines body for CloneWorkflow for application/json ContentType.
+type CloneWorkflowJSONRequestBody CloneWorkflowJSONBody
+
+func (t CloneWorkflowJSONRequestBody) MarshalJSON() ([]byte, error) {
+	return CloneWorkflowJSONBody(t).MarshalJSON()
+}
+
+func (t *CloneWorkflowJSONRequestBody) UnmarshalJSON(b []byte) error {
+	return (*CloneWorkflowJSONBody)(t).UnmarshalJSON(b)
+}
 
 // CreateWorkspaceApplicationWildcardPlusJSONRequestBody defines body for CreateWorkspace for application/*+json ContentType.
 type CreateWorkspaceApplicationWildcardPlusJSONRequestBody = CreateWorkspaceRequest
@@ -2701,6 +2993,254 @@ func (t *LogoutSessionJSONBody) UnmarshalJSON(b []byte) error {
 	return err
 }
 
+// AsCloneLabelSetApplicationWildcardPlusJSONBody0 returns the union data inside the CloneLabelSetApplicationWildcardPlusJSONBody as a CloneLabelSetApplicationWildcardPlusJSONBody0
+func (t CloneLabelSetApplicationWildcardPlusJSONBody) AsCloneLabelSetApplicationWildcardPlusJSONBody0() (CloneLabelSetApplicationWildcardPlusJSONBody0, error) {
+	var body CloneLabelSetApplicationWildcardPlusJSONBody0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCloneLabelSetApplicationWildcardPlusJSONBody0 overwrites any union data inside the CloneLabelSetApplicationWildcardPlusJSONBody as the provided CloneLabelSetApplicationWildcardPlusJSONBody0
+func (t *CloneLabelSetApplicationWildcardPlusJSONBody) FromCloneLabelSetApplicationWildcardPlusJSONBody0(v CloneLabelSetApplicationWildcardPlusJSONBody0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCloneLabelSetApplicationWildcardPlusJSONBody0 performs a merge with any union data inside the CloneLabelSetApplicationWildcardPlusJSONBody, using the provided CloneLabelSetApplicationWildcardPlusJSONBody0
+func (t *CloneLabelSetApplicationWildcardPlusJSONBody) MergeCloneLabelSetApplicationWildcardPlusJSONBody0(v CloneLabelSetApplicationWildcardPlusJSONBody0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCloneLabelSetRequest returns the union data inside the CloneLabelSetApplicationWildcardPlusJSONBody as a CloneLabelSetRequest
+func (t CloneLabelSetApplicationWildcardPlusJSONBody) AsCloneLabelSetRequest() (CloneLabelSetRequest, error) {
+	var body CloneLabelSetRequest
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCloneLabelSetRequest overwrites any union data inside the CloneLabelSetApplicationWildcardPlusJSONBody as the provided CloneLabelSetRequest
+func (t *CloneLabelSetApplicationWildcardPlusJSONBody) FromCloneLabelSetRequest(v CloneLabelSetRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCloneLabelSetRequest performs a merge with any union data inside the CloneLabelSetApplicationWildcardPlusJSONBody, using the provided CloneLabelSetRequest
+func (t *CloneLabelSetApplicationWildcardPlusJSONBody) MergeCloneLabelSetRequest(v CloneLabelSetRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CloneLabelSetApplicationWildcardPlusJSONBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CloneLabelSetApplicationWildcardPlusJSONBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCloneLabelSetJSONBody0 returns the union data inside the CloneLabelSetJSONBody as a CloneLabelSetJSONBody0
+func (t CloneLabelSetJSONBody) AsCloneLabelSetJSONBody0() (CloneLabelSetJSONBody0, error) {
+	var body CloneLabelSetJSONBody0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCloneLabelSetJSONBody0 overwrites any union data inside the CloneLabelSetJSONBody as the provided CloneLabelSetJSONBody0
+func (t *CloneLabelSetJSONBody) FromCloneLabelSetJSONBody0(v CloneLabelSetJSONBody0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCloneLabelSetJSONBody0 performs a merge with any union data inside the CloneLabelSetJSONBody, using the provided CloneLabelSetJSONBody0
+func (t *CloneLabelSetJSONBody) MergeCloneLabelSetJSONBody0(v CloneLabelSetJSONBody0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCloneLabelSetRequest returns the union data inside the CloneLabelSetJSONBody as a CloneLabelSetRequest
+func (t CloneLabelSetJSONBody) AsCloneLabelSetRequest() (CloneLabelSetRequest, error) {
+	var body CloneLabelSetRequest
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCloneLabelSetRequest overwrites any union data inside the CloneLabelSetJSONBody as the provided CloneLabelSetRequest
+func (t *CloneLabelSetJSONBody) FromCloneLabelSetRequest(v CloneLabelSetRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCloneLabelSetRequest performs a merge with any union data inside the CloneLabelSetJSONBody, using the provided CloneLabelSetRequest
+func (t *CloneLabelSetJSONBody) MergeCloneLabelSetRequest(v CloneLabelSetRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CloneLabelSetJSONBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CloneLabelSetJSONBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCloneWorkflowApplicationWildcardPlusJSONBody0 returns the union data inside the CloneWorkflowApplicationWildcardPlusJSONBody as a CloneWorkflowApplicationWildcardPlusJSONBody0
+func (t CloneWorkflowApplicationWildcardPlusJSONBody) AsCloneWorkflowApplicationWildcardPlusJSONBody0() (CloneWorkflowApplicationWildcardPlusJSONBody0, error) {
+	var body CloneWorkflowApplicationWildcardPlusJSONBody0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCloneWorkflowApplicationWildcardPlusJSONBody0 overwrites any union data inside the CloneWorkflowApplicationWildcardPlusJSONBody as the provided CloneWorkflowApplicationWildcardPlusJSONBody0
+func (t *CloneWorkflowApplicationWildcardPlusJSONBody) FromCloneWorkflowApplicationWildcardPlusJSONBody0(v CloneWorkflowApplicationWildcardPlusJSONBody0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCloneWorkflowApplicationWildcardPlusJSONBody0 performs a merge with any union data inside the CloneWorkflowApplicationWildcardPlusJSONBody, using the provided CloneWorkflowApplicationWildcardPlusJSONBody0
+func (t *CloneWorkflowApplicationWildcardPlusJSONBody) MergeCloneWorkflowApplicationWildcardPlusJSONBody0(v CloneWorkflowApplicationWildcardPlusJSONBody0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCloneWorkflowRequest returns the union data inside the CloneWorkflowApplicationWildcardPlusJSONBody as a CloneWorkflowRequest
+func (t CloneWorkflowApplicationWildcardPlusJSONBody) AsCloneWorkflowRequest() (CloneWorkflowRequest, error) {
+	var body CloneWorkflowRequest
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCloneWorkflowRequest overwrites any union data inside the CloneWorkflowApplicationWildcardPlusJSONBody as the provided CloneWorkflowRequest
+func (t *CloneWorkflowApplicationWildcardPlusJSONBody) FromCloneWorkflowRequest(v CloneWorkflowRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCloneWorkflowRequest performs a merge with any union data inside the CloneWorkflowApplicationWildcardPlusJSONBody, using the provided CloneWorkflowRequest
+func (t *CloneWorkflowApplicationWildcardPlusJSONBody) MergeCloneWorkflowRequest(v CloneWorkflowRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CloneWorkflowApplicationWildcardPlusJSONBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CloneWorkflowApplicationWildcardPlusJSONBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCloneWorkflowJSONBody0 returns the union data inside the CloneWorkflowJSONBody as a CloneWorkflowJSONBody0
+func (t CloneWorkflowJSONBody) AsCloneWorkflowJSONBody0() (CloneWorkflowJSONBody0, error) {
+	var body CloneWorkflowJSONBody0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCloneWorkflowJSONBody0 overwrites any union data inside the CloneWorkflowJSONBody as the provided CloneWorkflowJSONBody0
+func (t *CloneWorkflowJSONBody) FromCloneWorkflowJSONBody0(v CloneWorkflowJSONBody0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCloneWorkflowJSONBody0 performs a merge with any union data inside the CloneWorkflowJSONBody, using the provided CloneWorkflowJSONBody0
+func (t *CloneWorkflowJSONBody) MergeCloneWorkflowJSONBody0(v CloneWorkflowJSONBody0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCloneWorkflowRequest returns the union data inside the CloneWorkflowJSONBody as a CloneWorkflowRequest
+func (t CloneWorkflowJSONBody) AsCloneWorkflowRequest() (CloneWorkflowRequest, error) {
+	var body CloneWorkflowRequest
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCloneWorkflowRequest overwrites any union data inside the CloneWorkflowJSONBody as the provided CloneWorkflowRequest
+func (t *CloneWorkflowJSONBody) FromCloneWorkflowRequest(v CloneWorkflowRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCloneWorkflowRequest performs a merge with any union data inside the CloneWorkflowJSONBody, using the provided CloneWorkflowRequest
+func (t *CloneWorkflowJSONBody) MergeCloneWorkflowRequest(v CloneWorkflowRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CloneWorkflowJSONBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CloneWorkflowJSONBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
 
@@ -2889,6 +3429,51 @@ type ClientInterface interface {
 	// Takes a body of the `application/json` content type.
 	ValidateJql(ctx context.Context, body ValidateJqlJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListLabelSets performs a GET /api/label-sets (the `ListLabelSets` operationId) request.
+	ListLabelSets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateLabelSetWithBody performs a POST /api/label-sets (the `CreateLabelSet` operationId) request,
+	// with any type of body and a specified content type.
+	CreateLabelSetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateLabelSetWithApplicationWildcardPlusJSONBody performs a POST /api/label-sets (the `CreateLabelSet` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	CreateLabelSetWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateLabelSetApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateLabelSet performs a POST /api/label-sets (the `CreateLabelSet` operationId) request.
+	// Takes a body of the `application/json` content type.
+	CreateLabelSet(ctx context.Context, body CreateLabelSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteLabelSet performs a DELETE /api/label-sets/{id} (the `DeleteLabelSet` operationId) request.
+	DeleteLabelSet(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateLabelSetWithBody performs a PATCH /api/label-sets/{id} (the `UpdateLabelSet` operationId) request,
+	// with any type of body and a specified content type.
+	UpdateLabelSetWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateLabelSetWithApplicationWildcardPlusJSONBody performs a PATCH /api/label-sets/{id} (the `UpdateLabelSet` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	UpdateLabelSetWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, body UpdateLabelSetApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateLabelSet performs a PATCH /api/label-sets/{id} (the `UpdateLabelSet` operationId) request.
+	// Takes a body of the `application/json` content type.
+	UpdateLabelSet(ctx context.Context, id openapi_types.UUID, body UpdateLabelSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CloneLabelSetWithBody performs a POST /api/label-sets/{id}/clone (the `CloneLabelSet` operationId) request,
+	// with any type of body and a specified content type.
+	CloneLabelSetWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CloneLabelSetWithApplicationWildcardPlusJSONBody performs a POST /api/label-sets/{id}/clone (the `CloneLabelSet` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	CloneLabelSetWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, body CloneLabelSetApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CloneLabelSet performs a POST /api/label-sets/{id}/clone (the `CloneLabelSet` operationId) request.
+	// Takes a body of the `application/json` content type.
+	CloneLabelSet(ctx context.Context, id openapi_types.UUID, body CloneLabelSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetDefaultLabelSet performs a POST /api/label-sets/{id}/set-default (the `SetDefaultLabelSet` operationId) request.
+	SetDefaultLabelSet(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListLabels performs a GET /api/labels (the `ListLabels` operationId) request.
 	ListLabels(ctx context.Context, params *ListLabelsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -2969,6 +3554,36 @@ type ClientInterface interface {
 	// UpdateProject performs a PATCH /api/projects/{id} (the `UpdateProject` operationId) request.
 	// Takes a body of the `application/json` content type.
 	UpdateProject(ctx context.Context, id openapi_types.UUID, body UpdateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApplyProjectLabelSetWithBody performs a POST /api/projects/{id}/label-set (the `ApplyProjectLabelSet` operationId) request,
+	// with any type of body and a specified content type.
+	ApplyProjectLabelSetWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApplyProjectLabelSetWithApplicationWildcardPlusJSONBody performs a POST /api/projects/{id}/label-set (the `ApplyProjectLabelSet` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	ApplyProjectLabelSetWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, body ApplyProjectLabelSetApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApplyProjectLabelSet performs a POST /api/projects/{id}/label-set (the `ApplyProjectLabelSet` operationId) request.
+	// Takes a body of the `application/json` content type.
+	ApplyProjectLabelSet(ctx context.Context, id openapi_types.UUID, body ApplyProjectLabelSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PreviewProjectLabelSetMigration performs a GET /api/projects/{id}/label-set-migration-preview (the `PreviewProjectLabelSetMigration` operationId) request.
+	PreviewProjectLabelSetMigration(ctx context.Context, id openapi_types.UUID, params *PreviewProjectLabelSetMigrationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApplyProjectWorkflowWithBody performs a POST /api/projects/{id}/workflow (the `ApplyProjectWorkflow` operationId) request,
+	// with any type of body and a specified content type.
+	ApplyProjectWorkflowWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApplyProjectWorkflowWithApplicationWildcardPlusJSONBody performs a POST /api/projects/{id}/workflow (the `ApplyProjectWorkflow` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	ApplyProjectWorkflowWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, body ApplyProjectWorkflowApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApplyProjectWorkflow performs a POST /api/projects/{id}/workflow (the `ApplyProjectWorkflow` operationId) request.
+	// Takes a body of the `application/json` content type.
+	ApplyProjectWorkflow(ctx context.Context, id openapi_types.UUID, body ApplyProjectWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PreviewProjectWorkflowMigration performs a GET /api/projects/{id}/workflow-migration-preview (the `PreviewProjectWorkflowMigration` operationId) request.
+	PreviewProjectWorkflowMigration(ctx context.Context, id openapi_types.UUID, params *PreviewProjectWorkflowMigrationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetStarMapConstellation performs a GET /api/starmap (the `GetStarMapConstellation` operationId) request.
 	GetStarMapConstellation(ctx context.Context, params *GetStarMapConstellationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3077,6 +3692,48 @@ type ClientInterface interface {
 
 	// ListWorkflows performs a GET /api/workflows (the `ListWorkflows` operationId) request.
 	ListWorkflows(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWorkflowWithBody performs a POST /api/workflows (the `CreateWorkflow` operationId) request,
+	// with any type of body and a specified content type.
+	CreateWorkflowWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWorkflowWithApplicationWildcardPlusJSONBody performs a POST /api/workflows (the `CreateWorkflow` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	CreateWorkflowWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateWorkflowApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWorkflow performs a POST /api/workflows (the `CreateWorkflow` operationId) request.
+	// Takes a body of the `application/json` content type.
+	CreateWorkflow(ctx context.Context, body CreateWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteWorkflow performs a DELETE /api/workflows/{id} (the `DeleteWorkflow` operationId) request.
+	DeleteWorkflow(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateWorkflowWithBody performs a PATCH /api/workflows/{id} (the `UpdateWorkflow` operationId) request,
+	// with any type of body and a specified content type.
+	UpdateWorkflowWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateWorkflowWithApplicationWildcardPlusJSONBody performs a PATCH /api/workflows/{id} (the `UpdateWorkflow` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	UpdateWorkflowWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, body UpdateWorkflowApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateWorkflow performs a PATCH /api/workflows/{id} (the `UpdateWorkflow` operationId) request.
+	// Takes a body of the `application/json` content type.
+	UpdateWorkflow(ctx context.Context, id openapi_types.UUID, body UpdateWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CloneWorkflowWithBody performs a POST /api/workflows/{id}/clone (the `CloneWorkflow` operationId) request,
+	// with any type of body and a specified content type.
+	CloneWorkflowWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CloneWorkflowWithApplicationWildcardPlusJSONBody performs a POST /api/workflows/{id}/clone (the `CloneWorkflow` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	CloneWorkflowWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, body CloneWorkflowApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CloneWorkflow performs a POST /api/workflows/{id}/clone (the `CloneWorkflow` operationId) request.
+	// Takes a body of the `application/json` content type.
+	CloneWorkflow(ctx context.Context, id openapi_types.UUID, body CloneWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetDefaultWorkflow performs a POST /api/workflows/{id}/set-default (the `SetDefaultWorkflow` operationId) request.
+	SetDefaultWorkflow(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListWorkspaces performs a GET /api/workspaces (the `ListWorkspaces` operationId) request.
 	ListWorkspaces(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3547,6 +4204,171 @@ func (c *Client) ValidateJql(ctx context.Context, body ValidateJqlJSONRequestBod
 	return c.Client.Do(req)
 }
 
+// ListLabelSets performs a GET /api/label-sets (the `ListLabelSets` operationId) request.
+func (c *Client) ListLabelSets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListLabelSetsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateLabelSetWithBody performs a POST /api/label-sets (the `CreateLabelSet` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) CreateLabelSetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateLabelSetRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateLabelSetWithApplicationWildcardPlusJSONBody performs a POST /api/label-sets (the `CreateLabelSet` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) CreateLabelSetWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateLabelSetApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateLabelSetRequestWithApplicationWildcardPlusJSONBody(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateLabelSet performs a POST /api/label-sets (the `CreateLabelSet` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) CreateLabelSet(ctx context.Context, body CreateLabelSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateLabelSetRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteLabelSet performs a DELETE /api/label-sets/{id} (the `DeleteLabelSet` operationId) request.
+func (c *Client) DeleteLabelSet(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteLabelSetRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateLabelSetWithBody performs a PATCH /api/label-sets/{id} (the `UpdateLabelSet` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) UpdateLabelSetWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateLabelSetRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateLabelSetWithApplicationWildcardPlusJSONBody performs a PATCH /api/label-sets/{id} (the `UpdateLabelSet` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) UpdateLabelSetWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, body UpdateLabelSetApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateLabelSetRequestWithApplicationWildcardPlusJSONBody(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateLabelSet performs a PATCH /api/label-sets/{id} (the `UpdateLabelSet` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) UpdateLabelSet(ctx context.Context, id openapi_types.UUID, body UpdateLabelSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateLabelSetRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CloneLabelSetWithBody performs a POST /api/label-sets/{id}/clone (the `CloneLabelSet` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) CloneLabelSetWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCloneLabelSetRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CloneLabelSetWithApplicationWildcardPlusJSONBody performs a POST /api/label-sets/{id}/clone (the `CloneLabelSet` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) CloneLabelSetWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, body CloneLabelSetApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCloneLabelSetRequestWithApplicationWildcardPlusJSONBody(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CloneLabelSet performs a POST /api/label-sets/{id}/clone (the `CloneLabelSet` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) CloneLabelSet(ctx context.Context, id openapi_types.UUID, body CloneLabelSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCloneLabelSetRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetDefaultLabelSet performs a POST /api/label-sets/{id}/set-default (the `SetDefaultLabelSet` operationId) request.
+func (c *Client) SetDefaultLabelSet(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetDefaultLabelSetRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListLabels performs a GET /api/labels (the `ListLabels` operationId) request.
 func (c *Client) ListLabels(ctx context.Context, params *ListLabelsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListLabelsRequest(c.Server, params)
@@ -3838,6 +4660,116 @@ func (c *Client) UpdateProjectWithApplicationWildcardPlusJSONBody(ctx context.Co
 // Takes a body of the `application/json` content type.
 func (c *Client) UpdateProject(ctx context.Context, id openapi_types.UUID, body UpdateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateProjectRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApplyProjectLabelSetWithBody performs a POST /api/projects/{id}/label-set (the `ApplyProjectLabelSet` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) ApplyProjectLabelSetWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyProjectLabelSetRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApplyProjectLabelSetWithApplicationWildcardPlusJSONBody performs a POST /api/projects/{id}/label-set (the `ApplyProjectLabelSet` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) ApplyProjectLabelSetWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, body ApplyProjectLabelSetApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyProjectLabelSetRequestWithApplicationWildcardPlusJSONBody(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApplyProjectLabelSet performs a POST /api/projects/{id}/label-set (the `ApplyProjectLabelSet` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) ApplyProjectLabelSet(ctx context.Context, id openapi_types.UUID, body ApplyProjectLabelSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyProjectLabelSetRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PreviewProjectLabelSetMigration performs a GET /api/projects/{id}/label-set-migration-preview (the `PreviewProjectLabelSetMigration` operationId) request.
+func (c *Client) PreviewProjectLabelSetMigration(ctx context.Context, id openapi_types.UUID, params *PreviewProjectLabelSetMigrationParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPreviewProjectLabelSetMigrationRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApplyProjectWorkflowWithBody performs a POST /api/projects/{id}/workflow (the `ApplyProjectWorkflow` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) ApplyProjectWorkflowWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyProjectWorkflowRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApplyProjectWorkflowWithApplicationWildcardPlusJSONBody performs a POST /api/projects/{id}/workflow (the `ApplyProjectWorkflow` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) ApplyProjectWorkflowWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, body ApplyProjectWorkflowApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyProjectWorkflowRequestWithApplicationWildcardPlusJSONBody(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApplyProjectWorkflow performs a POST /api/projects/{id}/workflow (the `ApplyProjectWorkflow` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) ApplyProjectWorkflow(ctx context.Context, id openapi_types.UUID, body ApplyProjectWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyProjectWorkflowRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PreviewProjectWorkflowMigration performs a GET /api/projects/{id}/workflow-migration-preview (the `PreviewProjectWorkflowMigration` operationId) request.
+func (c *Client) PreviewProjectWorkflowMigration(ctx context.Context, id openapi_types.UUID, params *PreviewProjectWorkflowMigrationParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPreviewProjectWorkflowMigrationRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -4246,6 +5178,158 @@ func (c *Client) DeleteView(ctx context.Context, id openapi_types.UUID, reqEdito
 // ListWorkflows performs a GET /api/workflows (the `ListWorkflows` operationId) request.
 func (c *Client) ListWorkflows(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListWorkflowsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWorkflowWithBody performs a POST /api/workflows (the `CreateWorkflow` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) CreateWorkflowWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWorkflowRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWorkflowWithApplicationWildcardPlusJSONBody performs a POST /api/workflows (the `CreateWorkflow` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) CreateWorkflowWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateWorkflowApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWorkflowRequestWithApplicationWildcardPlusJSONBody(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWorkflow performs a POST /api/workflows (the `CreateWorkflow` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) CreateWorkflow(ctx context.Context, body CreateWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWorkflowRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteWorkflow performs a DELETE /api/workflows/{id} (the `DeleteWorkflow` operationId) request.
+func (c *Client) DeleteWorkflow(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteWorkflowRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateWorkflowWithBody performs a PATCH /api/workflows/{id} (the `UpdateWorkflow` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) UpdateWorkflowWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateWorkflowRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateWorkflowWithApplicationWildcardPlusJSONBody performs a PATCH /api/workflows/{id} (the `UpdateWorkflow` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) UpdateWorkflowWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, body UpdateWorkflowApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateWorkflowRequestWithApplicationWildcardPlusJSONBody(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateWorkflow performs a PATCH /api/workflows/{id} (the `UpdateWorkflow` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) UpdateWorkflow(ctx context.Context, id openapi_types.UUID, body UpdateWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateWorkflowRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CloneWorkflowWithBody performs a POST /api/workflows/{id}/clone (the `CloneWorkflow` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) CloneWorkflowWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCloneWorkflowRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CloneWorkflowWithApplicationWildcardPlusJSONBody performs a POST /api/workflows/{id}/clone (the `CloneWorkflow` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) CloneWorkflowWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, body CloneWorkflowApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCloneWorkflowRequestWithApplicationWildcardPlusJSONBody(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CloneWorkflow performs a POST /api/workflows/{id}/clone (the `CloneWorkflow` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) CloneWorkflow(ctx context.Context, id openapi_types.UUID, body CloneWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCloneWorkflowRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetDefaultWorkflow performs a POST /api/workflows/{id}/set-default (the `SetDefaultWorkflow` operationId) request.
+func (c *Client) SetDefaultWorkflow(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetDefaultWorkflowRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -5118,6 +6202,268 @@ func NewValidateJqlRequestWithBody(server string, contentType string, body io.Re
 	return req, nil
 }
 
+// NewListLabelSetsRequest constructs an http.Request for the ListLabelSets method
+func NewListLabelSetsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/label-sets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateLabelSetRequestWithApplicationWildcardPlusJSONBody calls the generic CreateLabelSet builder with application/*+json body
+func NewCreateLabelSetRequestWithApplicationWildcardPlusJSONBody(server string, body CreateLabelSetApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateLabelSetRequestWithBody(server, "application/*+json", bodyReader)
+}
+
+// NewCreateLabelSetRequest calls the generic CreateLabelSet builder with application/json body
+func NewCreateLabelSetRequest(server string, body CreateLabelSetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateLabelSetRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateLabelSetRequestWithBody constructs an http.Request for the CreateLabelSet method, with any body, and a specified content type
+func NewCreateLabelSetRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/label-sets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteLabelSetRequest constructs an http.Request for the DeleteLabelSet method
+func NewDeleteLabelSetRequest(server string, id openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/label-sets/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateLabelSetRequestWithApplicationWildcardPlusJSONBody calls the generic UpdateLabelSet builder with application/*+json body
+func NewUpdateLabelSetRequestWithApplicationWildcardPlusJSONBody(server string, id openapi_types.UUID, body UpdateLabelSetApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateLabelSetRequestWithBody(server, id, "application/*+json", bodyReader)
+}
+
+// NewUpdateLabelSetRequest calls the generic UpdateLabelSet builder with application/json body
+func NewUpdateLabelSetRequest(server string, id openapi_types.UUID, body UpdateLabelSetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateLabelSetRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewUpdateLabelSetRequestWithBody constructs an http.Request for the UpdateLabelSet method, with any body, and a specified content type
+func NewUpdateLabelSetRequestWithBody(server string, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/label-sets/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCloneLabelSetRequestWithApplicationWildcardPlusJSONBody calls the generic CloneLabelSet builder with application/*+json body
+func NewCloneLabelSetRequestWithApplicationWildcardPlusJSONBody(server string, id openapi_types.UUID, body CloneLabelSetApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCloneLabelSetRequestWithBody(server, id, "application/*+json", bodyReader)
+}
+
+// NewCloneLabelSetRequest calls the generic CloneLabelSet builder with application/json body
+func NewCloneLabelSetRequest(server string, id openapi_types.UUID, body CloneLabelSetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCloneLabelSetRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewCloneLabelSetRequestWithBody constructs an http.Request for the CloneLabelSet method, with any body, and a specified content type
+func NewCloneLabelSetRequestWithBody(server string, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/label-sets/" + pathParam0 + "/clone"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewSetDefaultLabelSetRequest constructs an http.Request for the SetDefaultLabelSet method
+func NewSetDefaultLabelSetRequest(server string, id openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/label-sets/" + pathParam0 + "/set-default"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListLabelsRequest constructs an http.Request for the ListLabels method
 func NewListLabelsRequest(server string, params *ListLabelsParams) (*http.Request, error) {
 	var err error
@@ -5149,6 +6495,18 @@ func NewListLabelsRequest(server string, params *ListLabelsParams) (*http.Reques
 		if params.ProjectId != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "projectId", *params.ProjectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.LabelSetId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "labelSetId", *params.LabelSetId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -5633,6 +6991,244 @@ func NewUpdateProjectRequestWithBody(server string, id openapi_types.UUID, conte
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewApplyProjectLabelSetRequestWithApplicationWildcardPlusJSONBody calls the generic ApplyProjectLabelSet builder with application/*+json body
+func NewApplyProjectLabelSetRequestWithApplicationWildcardPlusJSONBody(server string, id openapi_types.UUID, body ApplyProjectLabelSetApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApplyProjectLabelSetRequestWithBody(server, id, "application/*+json", bodyReader)
+}
+
+// NewApplyProjectLabelSetRequest calls the generic ApplyProjectLabelSet builder with application/json body
+func NewApplyProjectLabelSetRequest(server string, id openapi_types.UUID, body ApplyProjectLabelSetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApplyProjectLabelSetRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewApplyProjectLabelSetRequestWithBody constructs an http.Request for the ApplyProjectLabelSet method, with any body, and a specified content type
+func NewApplyProjectLabelSetRequestWithBody(server string, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/projects/" + pathParam0 + "/label-set"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPreviewProjectLabelSetMigrationRequest constructs an http.Request for the PreviewProjectLabelSetMigration method
+func NewPreviewProjectLabelSetMigrationRequest(server string, id openapi_types.UUID, params *PreviewProjectLabelSetMigrationParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/projects/" + pathParam0 + "/label-set-migration-preview"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.TargetLabelSetId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "targetLabelSetId", *params.TargetLabelSetId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewApplyProjectWorkflowRequestWithApplicationWildcardPlusJSONBody calls the generic ApplyProjectWorkflow builder with application/*+json body
+func NewApplyProjectWorkflowRequestWithApplicationWildcardPlusJSONBody(server string, id openapi_types.UUID, body ApplyProjectWorkflowApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApplyProjectWorkflowRequestWithBody(server, id, "application/*+json", bodyReader)
+}
+
+// NewApplyProjectWorkflowRequest calls the generic ApplyProjectWorkflow builder with application/json body
+func NewApplyProjectWorkflowRequest(server string, id openapi_types.UUID, body ApplyProjectWorkflowJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApplyProjectWorkflowRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewApplyProjectWorkflowRequestWithBody constructs an http.Request for the ApplyProjectWorkflow method, with any body, and a specified content type
+func NewApplyProjectWorkflowRequestWithBody(server string, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/projects/" + pathParam0 + "/workflow"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPreviewProjectWorkflowMigrationRequest constructs an http.Request for the PreviewProjectWorkflowMigration method
+func NewPreviewProjectWorkflowMigrationRequest(server string, id openapi_types.UUID, params *PreviewProjectWorkflowMigrationParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/projects/" + pathParam0 + "/workflow-migration-preview"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.TargetWorkflowId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "targetWorkflowId", *params.TargetWorkflowId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -6741,6 +8337,241 @@ func NewListWorkflowsRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewCreateWorkflowRequestWithApplicationWildcardPlusJSONBody calls the generic CreateWorkflow builder with application/*+json body
+func NewCreateWorkflowRequestWithApplicationWildcardPlusJSONBody(server string, body CreateWorkflowApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateWorkflowRequestWithBody(server, "application/*+json", bodyReader)
+}
+
+// NewCreateWorkflowRequest calls the generic CreateWorkflow builder with application/json body
+func NewCreateWorkflowRequest(server string, body CreateWorkflowJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateWorkflowRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateWorkflowRequestWithBody constructs an http.Request for the CreateWorkflow method, with any body, and a specified content type
+func NewCreateWorkflowRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/workflows"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteWorkflowRequest constructs an http.Request for the DeleteWorkflow method
+func NewDeleteWorkflowRequest(server string, id openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/workflows/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateWorkflowRequestWithApplicationWildcardPlusJSONBody calls the generic UpdateWorkflow builder with application/*+json body
+func NewUpdateWorkflowRequestWithApplicationWildcardPlusJSONBody(server string, id openapi_types.UUID, body UpdateWorkflowApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateWorkflowRequestWithBody(server, id, "application/*+json", bodyReader)
+}
+
+// NewUpdateWorkflowRequest calls the generic UpdateWorkflow builder with application/json body
+func NewUpdateWorkflowRequest(server string, id openapi_types.UUID, body UpdateWorkflowJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateWorkflowRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewUpdateWorkflowRequestWithBody constructs an http.Request for the UpdateWorkflow method, with any body, and a specified content type
+func NewUpdateWorkflowRequestWithBody(server string, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/workflows/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCloneWorkflowRequestWithApplicationWildcardPlusJSONBody calls the generic CloneWorkflow builder with application/*+json body
+func NewCloneWorkflowRequestWithApplicationWildcardPlusJSONBody(server string, id openapi_types.UUID, body CloneWorkflowApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCloneWorkflowRequestWithBody(server, id, "application/*+json", bodyReader)
+}
+
+// NewCloneWorkflowRequest calls the generic CloneWorkflow builder with application/json body
+func NewCloneWorkflowRequest(server string, id openapi_types.UUID, body CloneWorkflowJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCloneWorkflowRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewCloneWorkflowRequestWithBody constructs an http.Request for the CloneWorkflow method, with any body, and a specified content type
+func NewCloneWorkflowRequestWithBody(server string, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/workflows/" + pathParam0 + "/clone"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewSetDefaultWorkflowRequest constructs an http.Request for the SetDefaultWorkflow method
+func NewSetDefaultWorkflowRequest(server string, id openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/workflows/" + pathParam0 + "/set-default"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListWorkspacesRequest constructs an http.Request for the ListWorkspaces method
 func NewListWorkspacesRequest(server string) (*http.Request, error) {
 	var err error
@@ -7305,6 +9136,63 @@ type ClientWithResponsesInterface interface {
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	ValidateJqlWithResponse(ctx context.Context, body ValidateJqlJSONRequestBody, reqEditors ...RequestEditorFn) (*ValidateJqlResponse, error)
 
+	// ListLabelSetsWithResponse performs a GET /api/label-sets (the `ListLabelSets` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ListLabelSetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListLabelSetsResponse, error)
+
+	// CreateLabelSetWithBodyWithResponse performs a POST /api/label-sets (the `CreateLabelSet` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	CreateLabelSetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLabelSetResponse, error)
+
+	// CreateLabelSetWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/label-sets (the `CreateLabelSet` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	CreateLabelSetWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateLabelSetApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLabelSetResponse, error)
+
+	// CreateLabelSetWithResponse performs a POST /api/label-sets (the `CreateLabelSet` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	CreateLabelSetWithResponse(ctx context.Context, body CreateLabelSetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLabelSetResponse, error)
+
+	// DeleteLabelSetWithResponse performs a DELETE /api/label-sets/{id} (the `DeleteLabelSet` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	DeleteLabelSetWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteLabelSetResponse, error)
+
+	// UpdateLabelSetWithBodyWithResponse performs a PATCH /api/label-sets/{id} (the `UpdateLabelSet` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	UpdateLabelSetWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateLabelSetResponse, error)
+
+	// UpdateLabelSetWithApplicationWildcardPlusJSONBodyWithResponse performs a PATCH /api/label-sets/{id} (the `UpdateLabelSet` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	UpdateLabelSetWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateLabelSetApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLabelSetResponse, error)
+
+	// UpdateLabelSetWithResponse performs a PATCH /api/label-sets/{id} (the `UpdateLabelSet` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	UpdateLabelSetWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateLabelSetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLabelSetResponse, error)
+
+	// CloneLabelSetWithBodyWithResponse performs a POST /api/label-sets/{id}/clone (the `CloneLabelSet` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	CloneLabelSetWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CloneLabelSetResponse, error)
+
+	// CloneLabelSetWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/label-sets/{id}/clone (the `CloneLabelSet` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	CloneLabelSetWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, body CloneLabelSetApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CloneLabelSetResponse, error)
+
+	// CloneLabelSetWithResponse performs a POST /api/label-sets/{id}/clone (the `CloneLabelSet` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	CloneLabelSetWithResponse(ctx context.Context, id openapi_types.UUID, body CloneLabelSetJSONRequestBody, reqEditors ...RequestEditorFn) (*CloneLabelSetResponse, error)
+
+	// SetDefaultLabelSetWithResponse performs a POST /api/label-sets/{id}/set-default (the `SetDefaultLabelSet` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	SetDefaultLabelSetWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*SetDefaultLabelSetResponse, error)
+
 	// ListLabelsWithResponse performs a GET /api/labels (the `ListLabels` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -7409,6 +9297,44 @@ type ClientWithResponsesInterface interface {
 	// UpdateProjectWithResponse performs a PATCH /api/projects/{id} (the `UpdateProject` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	UpdateProjectWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProjectResponse, error)
+
+	// ApplyProjectLabelSetWithBodyWithResponse performs a POST /api/projects/{id}/label-set (the `ApplyProjectLabelSet` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ApplyProjectLabelSetWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyProjectLabelSetResponse, error)
+
+	// ApplyProjectLabelSetWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/projects/{id}/label-set (the `ApplyProjectLabelSet` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	ApplyProjectLabelSetWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, body ApplyProjectLabelSetApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyProjectLabelSetResponse, error)
+
+	// ApplyProjectLabelSetWithResponse performs a POST /api/projects/{id}/label-set (the `ApplyProjectLabelSet` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	ApplyProjectLabelSetWithResponse(ctx context.Context, id openapi_types.UUID, body ApplyProjectLabelSetJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyProjectLabelSetResponse, error)
+
+	// PreviewProjectLabelSetMigrationWithResponse performs a GET /api/projects/{id}/label-set-migration-preview (the `PreviewProjectLabelSetMigration` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	PreviewProjectLabelSetMigrationWithResponse(ctx context.Context, id openapi_types.UUID, params *PreviewProjectLabelSetMigrationParams, reqEditors ...RequestEditorFn) (*PreviewProjectLabelSetMigrationResponse, error)
+
+	// ApplyProjectWorkflowWithBodyWithResponse performs a POST /api/projects/{id}/workflow (the `ApplyProjectWorkflow` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ApplyProjectWorkflowWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyProjectWorkflowResponse, error)
+
+	// ApplyProjectWorkflowWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/projects/{id}/workflow (the `ApplyProjectWorkflow` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	ApplyProjectWorkflowWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, body ApplyProjectWorkflowApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyProjectWorkflowResponse, error)
+
+	// ApplyProjectWorkflowWithResponse performs a POST /api/projects/{id}/workflow (the `ApplyProjectWorkflow` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	ApplyProjectWorkflowWithResponse(ctx context.Context, id openapi_types.UUID, body ApplyProjectWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyProjectWorkflowResponse, error)
+
+	// PreviewProjectWorkflowMigrationWithResponse performs a GET /api/projects/{id}/workflow-migration-preview (the `PreviewProjectWorkflowMigration` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	PreviewProjectWorkflowMigrationWithResponse(ctx context.Context, id openapi_types.UUID, params *PreviewProjectWorkflowMigrationParams, reqEditors ...RequestEditorFn) (*PreviewProjectWorkflowMigrationResponse, error)
 
 	// GetStarMapConstellationWithResponse performs a GET /api/starmap (the `GetStarMapConstellation` operationId) request.
 	//
@@ -7553,6 +9479,58 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	ListWorkflowsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListWorkflowsResponse, error)
+
+	// CreateWorkflowWithBodyWithResponse performs a POST /api/workflows (the `CreateWorkflow` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	CreateWorkflowWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWorkflowResponse, error)
+
+	// CreateWorkflowWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/workflows (the `CreateWorkflow` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	CreateWorkflowWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateWorkflowApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkflowResponse, error)
+
+	// CreateWorkflowWithResponse performs a POST /api/workflows (the `CreateWorkflow` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	CreateWorkflowWithResponse(ctx context.Context, body CreateWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkflowResponse, error)
+
+	// DeleteWorkflowWithResponse performs a DELETE /api/workflows/{id} (the `DeleteWorkflow` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	DeleteWorkflowWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteWorkflowResponse, error)
+
+	// UpdateWorkflowWithBodyWithResponse performs a PATCH /api/workflows/{id} (the `UpdateWorkflow` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	UpdateWorkflowWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateWorkflowResponse, error)
+
+	// UpdateWorkflowWithApplicationWildcardPlusJSONBodyWithResponse performs a PATCH /api/workflows/{id} (the `UpdateWorkflow` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	UpdateWorkflowWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateWorkflowApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkflowResponse, error)
+
+	// UpdateWorkflowWithResponse performs a PATCH /api/workflows/{id} (the `UpdateWorkflow` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	UpdateWorkflowWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkflowResponse, error)
+
+	// CloneWorkflowWithBodyWithResponse performs a POST /api/workflows/{id}/clone (the `CloneWorkflow` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	CloneWorkflowWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CloneWorkflowResponse, error)
+
+	// CloneWorkflowWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/workflows/{id}/clone (the `CloneWorkflow` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	CloneWorkflowWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, body CloneWorkflowApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CloneWorkflowResponse, error)
+
+	// CloneWorkflowWithResponse performs a POST /api/workflows/{id}/clone (the `CloneWorkflow` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	CloneWorkflowWithResponse(ctx context.Context, id openapi_types.UUID, body CloneWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*CloneWorkflowResponse, error)
+
+	// SetDefaultWorkflowWithResponse performs a POST /api/workflows/{id}/set-default (the `SetDefaultWorkflow` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	SetDefaultWorkflowWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*SetDefaultWorkflowResponse, error)
 
 	// ListWorkspacesWithResponse performs a GET /api/workspaces (the `ListWorkspaces` operationId) request.
 	//
@@ -8453,6 +10431,413 @@ func (r ValidateJqlResponse) ContentType() string {
 	return ""
 }
 
+type ListLabelSetsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]LabelSetResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListLabelSetsResponse) GetJSON200() *[]LabelSetResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ListLabelSetsResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListLabelSetsResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListLabelSetsResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ListLabelSetsResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r ListLabelSetsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListLabelSetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListLabelSetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListLabelSetsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateLabelSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *LabelSetResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateLabelSetResponse) GetJSON201() *LabelSetResponse {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CreateLabelSetResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateLabelSetResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateLabelSetResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CreateLabelSetResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateLabelSetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateLabelSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateLabelSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateLabelSetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteLabelSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteLabelSetResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r DeleteLabelSetResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r DeleteLabelSetResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r DeleteLabelSetResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteLabelSetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteLabelSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteLabelSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteLabelSetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateLabelSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LabelSetResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateLabelSetResponse) GetJSON200() *LabelSetResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r UpdateLabelSetResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r UpdateLabelSetResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r UpdateLabelSetResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r UpdateLabelSetResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r UpdateLabelSetResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateLabelSetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateLabelSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateLabelSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateLabelSetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CloneLabelSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *LabelSetResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CloneLabelSetResponse) GetJSON201() *LabelSetResponse {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CloneLabelSetResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CloneLabelSetResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CloneLabelSetResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r CloneLabelSetResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r CloneLabelSetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CloneLabelSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CloneLabelSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CloneLabelSetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetDefaultLabelSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LabelSetResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetDefaultLabelSetResponse) GetJSON200() *LabelSetResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r SetDefaultLabelSetResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r SetDefaultLabelSetResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r SetDefaultLabelSetResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r SetDefaultLabelSetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetDefaultLabelSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetDefaultLabelSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetDefaultLabelSetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListLabelsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -9226,6 +11611,268 @@ func (r UpdateProjectResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateProjectResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ApplyProjectLabelSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProjectResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ApplyProjectLabelSetResponse) GetJSON200() *ProjectResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ApplyProjectLabelSetResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ApplyProjectLabelSetResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ApplyProjectLabelSetResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ApplyProjectLabelSetResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r ApplyProjectLabelSetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ApplyProjectLabelSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApplyProjectLabelSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ApplyProjectLabelSetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PreviewProjectLabelSetMigrationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProjectLabelSetMigrationPreviewResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PreviewProjectLabelSetMigrationResponse) GetJSON200() *ProjectLabelSetMigrationPreviewResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r PreviewProjectLabelSetMigrationResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r PreviewProjectLabelSetMigrationResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PreviewProjectLabelSetMigrationResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r PreviewProjectLabelSetMigrationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PreviewProjectLabelSetMigrationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PreviewProjectLabelSetMigrationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PreviewProjectLabelSetMigrationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ApplyProjectWorkflowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProjectResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ApplyProjectWorkflowResponse) GetJSON200() *ProjectResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ApplyProjectWorkflowResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ApplyProjectWorkflowResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ApplyProjectWorkflowResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ApplyProjectWorkflowResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r ApplyProjectWorkflowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ApplyProjectWorkflowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApplyProjectWorkflowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ApplyProjectWorkflowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PreviewProjectWorkflowMigrationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProjectWorkflowMigrationPreviewResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PreviewProjectWorkflowMigrationResponse) GetJSON200() *ProjectWorkflowMigrationPreviewResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r PreviewProjectWorkflowMigrationResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r PreviewProjectWorkflowMigrationResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PreviewProjectWorkflowMigrationResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r PreviewProjectWorkflowMigrationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PreviewProjectWorkflowMigrationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PreviewProjectWorkflowMigrationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PreviewProjectWorkflowMigrationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -10383,6 +13030,351 @@ func (r ListWorkflowsResponse) ContentType() string {
 	return ""
 }
 
+type CreateWorkflowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *WorkflowResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateWorkflowResponse) GetJSON201() *WorkflowResponse {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CreateWorkflowResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateWorkflowResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateWorkflowResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CreateWorkflowResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateWorkflowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateWorkflowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateWorkflowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateWorkflowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteWorkflowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteWorkflowResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r DeleteWorkflowResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r DeleteWorkflowResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r DeleteWorkflowResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteWorkflowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteWorkflowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteWorkflowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteWorkflowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateWorkflowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkflowResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *WorkflowStateInUseConflictResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateWorkflowResponse) GetJSON200() *WorkflowResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r UpdateWorkflowResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r UpdateWorkflowResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r UpdateWorkflowResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r UpdateWorkflowResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r UpdateWorkflowResponse) GetJSON409() *WorkflowStateInUseConflictResponse {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateWorkflowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateWorkflowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateWorkflowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateWorkflowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CloneWorkflowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *WorkflowResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CloneWorkflowResponse) GetJSON201() *WorkflowResponse {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CloneWorkflowResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CloneWorkflowResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CloneWorkflowResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r CloneWorkflowResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CloneWorkflowResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r CloneWorkflowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CloneWorkflowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CloneWorkflowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CloneWorkflowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetDefaultWorkflowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkflowResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetDefaultWorkflowResponse) GetJSON200() *WorkflowResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r SetDefaultWorkflowResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r SetDefaultWorkflowResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r SetDefaultWorkflowResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r SetDefaultWorkflowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetDefaultWorkflowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetDefaultWorkflowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetDefaultWorkflowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListWorkspacesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11263,6 +14255,135 @@ func (c *ClientWithResponses) ValidateJqlWithResponse(ctx context.Context, body 
 	return ParseValidateJqlResponse(rsp)
 }
 
+// ListLabelSetsWithResponse performs a GET /api/label-sets (the `ListLabelSets` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListLabelSetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListLabelSetsResponse, error) {
+	rsp, err := c.ListLabelSets(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListLabelSetsResponse(rsp)
+}
+
+// CreateLabelSetWithBodyWithResponse performs a POST /api/label-sets (the `CreateLabelSet` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateLabelSetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLabelSetResponse, error) {
+	rsp, err := c.CreateLabelSetWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateLabelSetResponse(rsp)
+}
+
+// CreateLabelSetWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/label-sets (the `CreateLabelSet` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateLabelSetWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateLabelSetApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLabelSetResponse, error) {
+	rsp, err := c.CreateLabelSetWithApplicationWildcardPlusJSONBody(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateLabelSetResponse(rsp)
+}
+
+// CreateLabelSetWithResponse performs a POST /api/label-sets (the `CreateLabelSet` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateLabelSetWithResponse(ctx context.Context, body CreateLabelSetJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLabelSetResponse, error) {
+	rsp, err := c.CreateLabelSet(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateLabelSetResponse(rsp)
+}
+
+// DeleteLabelSetWithResponse performs a DELETE /api/label-sets/{id} (the `DeleteLabelSet` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) DeleteLabelSetWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteLabelSetResponse, error) {
+	rsp, err := c.DeleteLabelSet(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteLabelSetResponse(rsp)
+}
+
+// UpdateLabelSetWithBodyWithResponse performs a PATCH /api/label-sets/{id} (the `UpdateLabelSet` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateLabelSetWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateLabelSetResponse, error) {
+	rsp, err := c.UpdateLabelSetWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateLabelSetResponse(rsp)
+}
+
+// UpdateLabelSetWithApplicationWildcardPlusJSONBodyWithResponse performs a PATCH /api/label-sets/{id} (the `UpdateLabelSet` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateLabelSetWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateLabelSetApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLabelSetResponse, error) {
+	rsp, err := c.UpdateLabelSetWithApplicationWildcardPlusJSONBody(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateLabelSetResponse(rsp)
+}
+
+// UpdateLabelSetWithResponse performs a PATCH /api/label-sets/{id} (the `UpdateLabelSet` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateLabelSetWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateLabelSetJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLabelSetResponse, error) {
+	rsp, err := c.UpdateLabelSet(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateLabelSetResponse(rsp)
+}
+
+// CloneLabelSetWithBodyWithResponse performs a POST /api/label-sets/{id}/clone (the `CloneLabelSet` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CloneLabelSetWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CloneLabelSetResponse, error) {
+	rsp, err := c.CloneLabelSetWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCloneLabelSetResponse(rsp)
+}
+
+// CloneLabelSetWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/label-sets/{id}/clone (the `CloneLabelSet` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CloneLabelSetWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, body CloneLabelSetApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CloneLabelSetResponse, error) {
+	rsp, err := c.CloneLabelSetWithApplicationWildcardPlusJSONBody(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCloneLabelSetResponse(rsp)
+}
+
+// CloneLabelSetWithResponse performs a POST /api/label-sets/{id}/clone (the `CloneLabelSet` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CloneLabelSetWithResponse(ctx context.Context, id openapi_types.UUID, body CloneLabelSetJSONRequestBody, reqEditors ...RequestEditorFn) (*CloneLabelSetResponse, error) {
+	rsp, err := c.CloneLabelSet(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCloneLabelSetResponse(rsp)
+}
+
+// SetDefaultLabelSetWithResponse performs a POST /api/label-sets/{id}/set-default (the `SetDefaultLabelSet` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) SetDefaultLabelSetWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*SetDefaultLabelSetResponse, error) {
+	rsp, err := c.SetDefaultLabelSet(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetDefaultLabelSetResponse(rsp)
+}
+
 // ListLabelsWithResponse performs a GET /api/labels (the `ListLabels` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -11498,6 +14619,92 @@ func (c *ClientWithResponses) UpdateProjectWithResponse(ctx context.Context, id 
 		return nil, err
 	}
 	return ParseUpdateProjectResponse(rsp)
+}
+
+// ApplyProjectLabelSetWithBodyWithResponse performs a POST /api/projects/{id}/label-set (the `ApplyProjectLabelSet` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ApplyProjectLabelSetWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyProjectLabelSetResponse, error) {
+	rsp, err := c.ApplyProjectLabelSetWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyProjectLabelSetResponse(rsp)
+}
+
+// ApplyProjectLabelSetWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/projects/{id}/label-set (the `ApplyProjectLabelSet` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ApplyProjectLabelSetWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, body ApplyProjectLabelSetApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyProjectLabelSetResponse, error) {
+	rsp, err := c.ApplyProjectLabelSetWithApplicationWildcardPlusJSONBody(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyProjectLabelSetResponse(rsp)
+}
+
+// ApplyProjectLabelSetWithResponse performs a POST /api/projects/{id}/label-set (the `ApplyProjectLabelSet` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ApplyProjectLabelSetWithResponse(ctx context.Context, id openapi_types.UUID, body ApplyProjectLabelSetJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyProjectLabelSetResponse, error) {
+	rsp, err := c.ApplyProjectLabelSet(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyProjectLabelSetResponse(rsp)
+}
+
+// PreviewProjectLabelSetMigrationWithResponse performs a GET /api/projects/{id}/label-set-migration-preview (the `PreviewProjectLabelSetMigration` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) PreviewProjectLabelSetMigrationWithResponse(ctx context.Context, id openapi_types.UUID, params *PreviewProjectLabelSetMigrationParams, reqEditors ...RequestEditorFn) (*PreviewProjectLabelSetMigrationResponse, error) {
+	rsp, err := c.PreviewProjectLabelSetMigration(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePreviewProjectLabelSetMigrationResponse(rsp)
+}
+
+// ApplyProjectWorkflowWithBodyWithResponse performs a POST /api/projects/{id}/workflow (the `ApplyProjectWorkflow` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ApplyProjectWorkflowWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyProjectWorkflowResponse, error) {
+	rsp, err := c.ApplyProjectWorkflowWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyProjectWorkflowResponse(rsp)
+}
+
+// ApplyProjectWorkflowWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/projects/{id}/workflow (the `ApplyProjectWorkflow` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ApplyProjectWorkflowWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, body ApplyProjectWorkflowApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyProjectWorkflowResponse, error) {
+	rsp, err := c.ApplyProjectWorkflowWithApplicationWildcardPlusJSONBody(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyProjectWorkflowResponse(rsp)
+}
+
+// ApplyProjectWorkflowWithResponse performs a POST /api/projects/{id}/workflow (the `ApplyProjectWorkflow` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ApplyProjectWorkflowWithResponse(ctx context.Context, id openapi_types.UUID, body ApplyProjectWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyProjectWorkflowResponse, error) {
+	rsp, err := c.ApplyProjectWorkflow(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyProjectWorkflowResponse(rsp)
+}
+
+// PreviewProjectWorkflowMigrationWithResponse performs a GET /api/projects/{id}/workflow-migration-preview (the `PreviewProjectWorkflowMigration` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) PreviewProjectWorkflowMigrationWithResponse(ctx context.Context, id openapi_types.UUID, params *PreviewProjectWorkflowMigrationParams, reqEditors ...RequestEditorFn) (*PreviewProjectWorkflowMigrationResponse, error) {
+	rsp, err := c.PreviewProjectWorkflowMigration(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePreviewProjectWorkflowMigrationResponse(rsp)
 }
 
 // GetStarMapConstellationWithResponse performs a GET /api/starmap (the `GetStarMapConstellation` operationId) request.
@@ -11822,6 +15029,124 @@ func (c *ClientWithResponses) ListWorkflowsWithResponse(ctx context.Context, req
 		return nil, err
 	}
 	return ParseListWorkflowsResponse(rsp)
+}
+
+// CreateWorkflowWithBodyWithResponse performs a POST /api/workflows (the `CreateWorkflow` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateWorkflowWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWorkflowResponse, error) {
+	rsp, err := c.CreateWorkflowWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWorkflowResponse(rsp)
+}
+
+// CreateWorkflowWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/workflows (the `CreateWorkflow` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateWorkflowWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateWorkflowApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkflowResponse, error) {
+	rsp, err := c.CreateWorkflowWithApplicationWildcardPlusJSONBody(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWorkflowResponse(rsp)
+}
+
+// CreateWorkflowWithResponse performs a POST /api/workflows (the `CreateWorkflow` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateWorkflowWithResponse(ctx context.Context, body CreateWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkflowResponse, error) {
+	rsp, err := c.CreateWorkflow(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWorkflowResponse(rsp)
+}
+
+// DeleteWorkflowWithResponse performs a DELETE /api/workflows/{id} (the `DeleteWorkflow` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) DeleteWorkflowWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteWorkflowResponse, error) {
+	rsp, err := c.DeleteWorkflow(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteWorkflowResponse(rsp)
+}
+
+// UpdateWorkflowWithBodyWithResponse performs a PATCH /api/workflows/{id} (the `UpdateWorkflow` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateWorkflowWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateWorkflowResponse, error) {
+	rsp, err := c.UpdateWorkflowWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateWorkflowResponse(rsp)
+}
+
+// UpdateWorkflowWithApplicationWildcardPlusJSONBodyWithResponse performs a PATCH /api/workflows/{id} (the `UpdateWorkflow` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateWorkflowWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateWorkflowApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkflowResponse, error) {
+	rsp, err := c.UpdateWorkflowWithApplicationWildcardPlusJSONBody(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateWorkflowResponse(rsp)
+}
+
+// UpdateWorkflowWithResponse performs a PATCH /api/workflows/{id} (the `UpdateWorkflow` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateWorkflowWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkflowResponse, error) {
+	rsp, err := c.UpdateWorkflow(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateWorkflowResponse(rsp)
+}
+
+// CloneWorkflowWithBodyWithResponse performs a POST /api/workflows/{id}/clone (the `CloneWorkflow` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CloneWorkflowWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CloneWorkflowResponse, error) {
+	rsp, err := c.CloneWorkflowWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCloneWorkflowResponse(rsp)
+}
+
+// CloneWorkflowWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/workflows/{id}/clone (the `CloneWorkflow` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CloneWorkflowWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, body CloneWorkflowApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CloneWorkflowResponse, error) {
+	rsp, err := c.CloneWorkflowWithApplicationWildcardPlusJSONBody(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCloneWorkflowResponse(rsp)
+}
+
+// CloneWorkflowWithResponse performs a POST /api/workflows/{id}/clone (the `CloneWorkflow` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CloneWorkflowWithResponse(ctx context.Context, id openapi_types.UUID, body CloneWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*CloneWorkflowResponse, error) {
+	rsp, err := c.CloneWorkflow(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCloneWorkflowResponse(rsp)
+}
+
+// SetDefaultWorkflowWithResponse performs a POST /api/workflows/{id}/set-default (the `SetDefaultWorkflow` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) SetDefaultWorkflowWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*SetDefaultWorkflowResponse, error) {
+	rsp, err := c.SetDefaultWorkflow(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetDefaultWorkflowResponse(rsp)
 }
 
 // ListWorkspacesWithResponse performs a GET /api/workspaces (the `ListWorkspaces` operationId) request.
@@ -12761,6 +16086,413 @@ func ParseValidateJqlResponse(rsp *http.Response) (*ValidateJqlResponse, error) 
 	return response, nil
 }
 
+// ParseListLabelSetsResponse parses an HTTP response from a ListLabelSetsWithResponse call
+func ParseListLabelSetsResponse(rsp *http.Response) (*ListLabelSetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListLabelSetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []LabelSetResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateLabelSetResponse parses an HTTP response from a CreateLabelSetWithResponse call
+func ParseCreateLabelSetResponse(rsp *http.Response) (*CreateLabelSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateLabelSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest LabelSetResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case rsp.StatusCode == 201:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteLabelSetResponse parses an HTTP response from a DeleteLabelSetWithResponse call
+func ParseDeleteLabelSetResponse(rsp *http.Response) (*DeleteLabelSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteLabelSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateLabelSetResponse parses an HTTP response from a UpdateLabelSetWithResponse call
+func ParseUpdateLabelSetResponse(rsp *http.Response) (*UpdateLabelSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateLabelSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LabelSetResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseCloneLabelSetResponse parses an HTTP response from a CloneLabelSetWithResponse call
+func ParseCloneLabelSetResponse(rsp *http.Response) (*CloneLabelSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CloneLabelSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest LabelSetResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 201:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseSetDefaultLabelSetResponse parses an HTTP response from a SetDefaultLabelSetWithResponse call
+func ParseSetDefaultLabelSetResponse(rsp *http.Response) (*SetDefaultLabelSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetDefaultLabelSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LabelSetResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
 // ParseListLabelsResponse parses an HTTP response from a ListLabelsWithResponse call
 func ParseListLabelsResponse(rsp *http.Response) (*ListLabelsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -13515,6 +17247,262 @@ func ParseUpdateProjectResponse(rsp *http.Response) (*UpdateProjectResponse, err
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 409:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseApplyProjectLabelSetResponse parses an HTTP response from a ApplyProjectLabelSetWithResponse call
+func ParseApplyProjectLabelSetResponse(rsp *http.Response) (*ApplyProjectLabelSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApplyProjectLabelSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProjectResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParsePreviewProjectLabelSetMigrationResponse parses an HTTP response from a PreviewProjectLabelSetMigrationWithResponse call
+func ParsePreviewProjectLabelSetMigrationResponse(rsp *http.Response) (*PreviewProjectLabelSetMigrationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PreviewProjectLabelSetMigrationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProjectLabelSetMigrationPreviewResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseApplyProjectWorkflowResponse parses an HTTP response from a ApplyProjectWorkflowWithResponse call
+func ParseApplyProjectWorkflowResponse(rsp *http.Response) (*ApplyProjectWorkflowResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApplyProjectWorkflowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProjectResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParsePreviewProjectWorkflowMigrationResponse parses an HTTP response from a PreviewProjectWorkflowMigrationWithResponse call
+func ParsePreviewProjectWorkflowMigrationResponse(rsp *http.Response) (*PreviewProjectWorkflowMigrationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PreviewProjectWorkflowMigrationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProjectWorkflowMigrationPreviewResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
 		// Content-type (text/plain) unsupported
 
 	}
@@ -14636,6 +18624,354 @@ func ParseListWorkflowsResponse(rsp *http.Response) (*ListWorkflowsResponse, err
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateWorkflowResponse parses an HTTP response from a CreateWorkflowWithResponse call
+func ParseCreateWorkflowResponse(rsp *http.Response) (*CreateWorkflowResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateWorkflowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest WorkflowResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case rsp.StatusCode == 201:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteWorkflowResponse parses an HTTP response from a DeleteWorkflowWithResponse call
+func ParseDeleteWorkflowResponse(rsp *http.Response) (*DeleteWorkflowResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteWorkflowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateWorkflowResponse parses an HTTP response from a UpdateWorkflowWithResponse call
+func ParseUpdateWorkflowResponse(rsp *http.Response) (*UpdateWorkflowResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateWorkflowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkflowResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest WorkflowStateInUseConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseCloneWorkflowResponse parses an HTTP response from a CloneWorkflowWithResponse call
+func ParseCloneWorkflowResponse(rsp *http.Response) (*CloneWorkflowResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CloneWorkflowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest WorkflowResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case rsp.StatusCode == 201:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseSetDefaultWorkflowResponse parses an HTTP response from a SetDefaultWorkflowWithResponse call
+func ParseSetDefaultWorkflowResponse(rsp *http.Response) (*SetDefaultWorkflowResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetDefaultWorkflowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkflowResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case rsp.StatusCode == 200:
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:

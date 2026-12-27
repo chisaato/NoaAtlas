@@ -156,6 +156,23 @@ public sealed class TaskActivityConfiguration : IEntityTypeConfiguration<TaskAct
     }
 }
 
+public sealed class LabelSetConfiguration : IEntityTypeConfiguration<LabelSet>
+{
+    public void Configure(EntityTypeBuilder<LabelSet> e)
+    {
+        e.ToTable("label_sets");
+        e.HasKey(x => x.Id);
+        e.Property(x => x.Name).HasMaxLength(64).IsRequired();
+        e.Property(x => x.Description).HasMaxLength(256);
+        e.Property(x => x.IsDefault).HasDefaultValue(false);
+        e.HasIndex(x => x.WorkspaceId);
+        e.HasOne(x => x.Workspace)
+            .WithMany(x => x.LabelSets)
+            .HasForeignKey(x => x.WorkspaceId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public sealed class TaskLabelConfiguration : IEntityTypeConfiguration<TaskLabel>
 {
     public void Configure(EntityTypeBuilder<TaskLabel> e)
@@ -168,14 +185,14 @@ public sealed class TaskLabelConfiguration : IEntityTypeConfiguration<TaskLabel>
         e.Property(x => x.GroupKey).HasMaxLength(48);
         e.Property(x => x.GroupName).HasMaxLength(64);
         e.HasIndex(x => x.WorkspaceId);
-        e.HasIndex(x => x.ProjectId);
+        e.HasIndex(x => x.LabelSetId);
         e.HasOne(x => x.Workspace)
             .WithMany()
             .HasForeignKey(x => x.WorkspaceId)
             .OnDelete(DeleteBehavior.Cascade);
-        e.HasOne(x => x.Project)
-            .WithMany()
-            .HasForeignKey(x => x.ProjectId)
+        e.HasOne(x => x.LabelSet)
+            .WithMany(x => x.Labels)
+            .HasForeignKey(x => x.LabelSetId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }

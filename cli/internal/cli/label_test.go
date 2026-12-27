@@ -11,6 +11,7 @@ import (
 
 func TestLabelCommandsAndTaskLabeling(t *testing.T) {
 	const (
+		wsLabelSetID    = "01900000-0000-7000-8000-000000000701"
 		wsLabelBugID    = "01900000-0000-7000-8000-000000000601"
 		wsLabelNeedsID  = "01900000-0000-7000-8000-000000000602"
 		projLabelAreaID = "01900000-0000-7000-8000-000000000603"
@@ -26,46 +27,49 @@ func TestLabelCommandsAndTaskLabeling(t *testing.T) {
 
 	allLabels := []map[string]any{
 		{
-			"id":          wsLabelBugID,
-			"workspaceId": "01900000-0000-7000-8000-000000000099",
-			"projectId":   nil,
-			"name":        "Bug",
-			"color":       "#ef4444",
-			"description": "Defect report",
-			"groupKey":    "type",
-			"groupName":   "类型",
-			"scope":       "workspace",
-			"sortOrder":   1,
-			"createdAt":   "2026-12-27T00:00:00Z",
-			"updatedAt":   "2026-12-27T00:00:00Z",
+			"id":           wsLabelBugID,
+			"workspaceId":  "01900000-0000-7000-8000-000000000099",
+			"labelSetId":   wsLabelSetID,
+			"labelSetName": "默认标签集",
+			"name":         "Bug",
+			"color":        "#ef4444",
+			"description":  "Defect report",
+			"groupKey":     "type",
+			"groupName":    "类型",
+			"scope":        "workspace",
+			"sortOrder":    1,
+			"createdAt":    "2026-12-27T00:00:00Z",
+			"updatedAt":    "2026-12-27T00:00:00Z",
 		},
 		{
-			"id":          wsLabelNeedsID,
-			"workspaceId": "01900000-0000-7000-8000-000000000099",
-			"projectId":   nil,
-			"name":        "needs-info",
-			"color":       "#f59e0b",
-			"description": nil,
-			"groupKey":    nil,
-			"groupName":   nil,
-			"scope":       "workspace",
-			"sortOrder":   2,
-			"createdAt":   "2026-12-27T00:00:00Z",
-			"updatedAt":   "2026-12-27T00:00:00Z",
+			"id":           wsLabelNeedsID,
+			"workspaceId":  "01900000-0000-7000-8000-000000000099",
+			"labelSetId":   wsLabelSetID,
+			"labelSetName": "默认标签集",
+			"name":         "needs-info",
+			"color":        "#f59e0b",
+			"description":  nil,
+			"groupKey":     nil,
+			"groupName":    nil,
+			"scope":        "workspace",
+			"sortOrder":    2,
+			"createdAt":    "2026-12-27T00:00:00Z",
+			"updatedAt":    "2026-12-27T00:00:00Z",
 		},
 		{
-			"id":          projLabelAreaID,
-			"workspaceId": "01900000-0000-7000-8000-000000000099",
-			"projectId":   testProjectID,
-			"name":        "area:cli",
-			"color":       "#3b82f6",
-			"description": "CLI subsystem",
-			"groupKey":    nil,
-			"groupName":   nil,
-			"scope":       "project",
-			"sortOrder":   3,
-			"createdAt":   "2026-12-27T00:00:00Z",
-			"updatedAt":   "2026-12-27T00:00:00Z",
+			"id":           projLabelAreaID,
+			"workspaceId":  "01900000-0000-7000-8000-000000000099",
+			"labelSetId":   wsLabelSetID,
+			"labelSetName": "研发标签集",
+			"name":         "area:cli",
+			"color":        "#3b82f6",
+			"description":  "CLI subsystem",
+			"groupKey":     nil,
+			"groupName":    nil,
+			"scope":        "template",
+			"sortOrder":    3,
+			"createdAt":    "2026-12-27T00:00:00Z",
+			"updatedAt":    "2026-12-27T00:00:00Z",
 		},
 	}
 
@@ -141,11 +145,25 @@ func TestLabelCommandsAndTaskLabeling(t *testing.T) {
 					"keyPrefix": "NOA",
 				},
 			})
+		case r.URL.Path == "/api/label-sets" && r.Method == http.MethodGet:
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{
+					"id":          wsLabelSetID,
+					"workspaceId": "01900000-0000-7000-8000-000000000099",
+					"name":        "研发标签集",
+					"description": "R&D template",
+					"isDefault":   false,
+					"usageCount":  2,
+					"labels":      allLabels,
+					"createdAt":   "2026-12-27T00:00:00Z",
+					"updatedAt":   "2026-12-27T00:00:00Z",
+				},
+			})
 		case r.URL.Path == "/api/labels" && r.Method == http.MethodGet:
 			mu.Lock()
 			lastListLabelsQuery = r.URL.RawQuery
 			mu.Unlock()
-			if r.URL.Query().Get("projectId") == testProjectID {
+			if r.URL.Query().Get("projectId") == testProjectID || r.URL.Query().Get("labelSetId") == wsLabelSetID {
 				_ = json.NewEncoder(w).Encode(allLabels)
 				return
 			}
@@ -156,28 +174,25 @@ func TestLabelCommandsAndTaskLabeling(t *testing.T) {
 			mu.Lock()
 			lastCreateLabelBody = body
 			mu.Unlock()
-			scope := "workspace"
-			if body["projectId"] != nil {
-				scope = "project"
-			}
 			color, _ := body["color"].(string)
 			if color == "" {
 				color = "#64748b"
 			}
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id":          projLabelAreaID,
-				"workspaceId": "01900000-0000-7000-8000-000000000099",
-				"projectId":   body["projectId"],
-				"name":        body["name"],
-				"color":       color,
-				"description": body["description"],
-				"groupKey":    body["groupKey"],
-				"groupName":   body["groupName"],
-				"scope":       scope,
-				"sortOrder":   10,
-				"createdAt":   "2026-12-27T00:00:00Z",
-				"updatedAt":   "2026-12-27T00:00:00Z",
+				"id":           projLabelAreaID,
+				"workspaceId":  "01900000-0000-7000-8000-000000000099",
+				"labelSetId":   body["labelSetId"],
+				"labelSetName": "研发标签集",
+				"name":         body["name"],
+				"color":        color,
+				"description":  body["description"],
+				"groupKey":     body["groupKey"],
+				"groupName":    body["groupName"],
+				"scope":        "template",
+				"sortOrder":    10,
+				"createdAt":    "2026-12-27T00:00:00Z",
+				"updatedAt":    "2026-12-27T00:00:00Z",
 			})
 		case r.URL.Path == "/api/tasks" && r.Method == http.MethodGet:
 			item := makePaginatedTaskItem(1, "NOA-42", "Fix CLI labels")
@@ -225,10 +240,18 @@ func TestLabelCommandsAndTaskLabeling(t *testing.T) {
 	if !strings.Contains(lastListLabelsQuery, "projectId="+testProjectID) {
 		t.Fatalf("expected projectId query, got %q", lastListLabelsQuery)
 	}
-	for _, want := range []string{"NAME", "COLOR", "SCOPE", "GROUP", "Bug", "#ef4444", "Workspace", "类型 (type)", "area:cli", "Project"} {
+	for _, want := range []string{"NAME", "COLOR", "LABEL SET", "SCOPE", "GROUP", "Bug", "#ef4444", "Workspace", "类型 (type)", "area:cli", "Template"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("label list output missing %q:\n%s", want, out)
 		}
+	}
+
+	// 1b. atlas label list --label-set 研发标签集
+	if _, _, err := runAtlasCmd(t, "label", "list", "--label-set", "研发标签集"); err != nil {
+		t.Fatalf("atlas label list --label-set failed: %v", err)
+	}
+	if !strings.Contains(lastListLabelsQuery, "labelSetId="+wsLabelSetID) {
+		t.Fatalf("expected labelSetId query, got %q", lastListLabelsQuery)
 	}
 
 	jsonOut, _, err := runAtlasCmd(t, "label", "list", "-p", "NOA", "-o", "json")
@@ -240,11 +263,11 @@ func TestLabelCommandsAndTaskLabeling(t *testing.T) {
 		t.Fatalf("unexpected label list json: err=%v len=%d\n%s", err, len(parsedLabels), jsonOut)
 	}
 
-	// 2. atlas label create
+	// 2. atlas label create --label-set（移除 --project 私建标签）
 	createOut, _, err := runAtlasCmd(
 		t,
 		"label", "create", "security",
-		"--project", "NOA",
+		"--label-set", "研发标签集",
 		"--color", "#9333ea",
 		"--group", "triage",
 		"--group-name", "分诊",
@@ -253,11 +276,14 @@ func TestLabelCommandsAndTaskLabeling(t *testing.T) {
 	if err != nil {
 		t.Fatalf("atlas label create failed: %v", err)
 	}
-	if !strings.Contains(createOut, `"security"`) || !strings.Contains(createOut, "#9333ea") || !strings.Contains(createOut, "Project") {
+	if !strings.Contains(createOut, `"security"`) || !strings.Contains(createOut, "#9333ea") || !strings.Contains(createOut, "研发标签集") {
 		t.Fatalf("unexpected label create output:\n%s", createOut)
 	}
-	if lastCreateLabelBody["name"] != "security" || lastCreateLabelBody["projectId"] != testProjectID || lastCreateLabelBody["groupKey"] != "triage" || lastCreateLabelBody["groupName"] != "分诊" {
+	if lastCreateLabelBody["name"] != "security" || lastCreateLabelBody["labelSetId"] != wsLabelSetID || lastCreateLabelBody["groupKey"] != "triage" || lastCreateLabelBody["groupName"] != "分诊" {
 		t.Fatalf("unexpected create label body: %+v", lastCreateLabelBody)
+	}
+	if _, hasProjectID := lastCreateLabelBody["projectId"]; hasProjectID {
+		t.Fatalf("expected create label body NOT to include projectId, got: %+v", lastCreateLabelBody)
 	}
 
 	// 3. atlas create --label (case-insensitive + repeatable)
@@ -320,12 +346,12 @@ func TestLabelCommandsAndTaskLabeling(t *testing.T) {
 	// 6. 中英文 i18n help 检查
 	t.Setenv("ATLAS_LANG", "zh-CN")
 	zhHelp, _, err := runAtlasCmd(t, "label", "--help")
-	if err != nil || !strings.Contains(zhHelp, "管理工作区与项目标签") {
+	if err != nil || !strings.Contains(zhHelp, "管理工作区标签集内的标签") {
 		t.Fatalf("expected zh-CN help for atlas label, err=%v\n%s", err, zhHelp)
 	}
 	t.Setenv("ATLAS_LANG", "en")
 	enHelp, _, err := runAtlasCmd(t, "label", "--help")
-	if err != nil || !strings.Contains(enHelp, "Manage workspace and project labels") {
+	if err != nil || !strings.Contains(enHelp, "Manage workspace label set labels") {
 		t.Fatalf("expected en help for atlas label, err=%v\n%s", err, enHelp)
 	}
 }

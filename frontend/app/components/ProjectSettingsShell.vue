@@ -4,6 +4,7 @@ import {
   getProjectAccessSettingsPath,
   getProjectLabelsSettingsPath,
   getProjectSettingsPath,
+  getProjectWorkflowSettingsPath,
   type ScopedNavGroup
 } from '~/utils/settingsNav'
 
@@ -24,20 +25,25 @@ const navGroups = computed<ScopedNavGroup[]>(() => {
       label: '项目设置',
       items: [
         {
-          label: '常规与工作流',
+          label: '常规',
           to: getProjectSettingsPath(props.project.id),
           icon: 'i-lucide-sliders-horizontal',
           exact: true
         },
         {
+          label: '工作流',
+          to: getProjectWorkflowSettingsPath(props.project.id),
+          icon: 'i-lucide-git-branch'
+        },
+        {
+          label: '标签集',
+          to: getProjectLabelsSettingsPath(props.project.id),
+          icon: 'i-lucide-tags'
+        },
+        {
           label: '共享与授权',
           to: getProjectAccessSettingsPath(props.project.id),
           icon: 'i-lucide-users-round'
-        },
-        {
-          label: '标签管理',
-          to: getProjectLabelsSettingsPath(props.project.id),
-          icon: 'i-lucide-tags'
         }
       ]
     }

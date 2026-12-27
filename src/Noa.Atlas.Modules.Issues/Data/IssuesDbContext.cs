@@ -26,6 +26,7 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
 
     public DbSet<Workflow> Workflows => Set<Workflow>();
     public DbSet<WorkflowState> WorkflowStates => Set<WorkflowState>();
+    public DbSet<WorkflowTransition> WorkflowTransitions => Set<WorkflowTransition>();
     public DbSet<Project> Projects => Set<Project>();
 
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
@@ -34,6 +35,7 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
     public DbSet<TaskLinkTypeDefinition> TaskLinkTypes => Set<TaskLinkTypeDefinition>();
     public DbSet<TaskLink> TaskLinks => Set<TaskLink>();
     public DbSet<TaskActivity> TaskActivities => Set<TaskActivity>();
+    public DbSet<LabelSet> LabelSets => Set<LabelSet>();
     public DbSet<TaskLabel> TaskLabels => Set<TaskLabel>();
     public DbSet<TaskItemLabel> TaskItemLabels => Set<TaskItemLabel>();
 

@@ -68,6 +68,42 @@ public static class IssuesDbInitializer
             db.SaveChanges();
         }
 
+        // 1.2 系统内置研发五态模板（dev，启用严格流转，含正向与合理退回边；空库与存量库均幂等播种）
+        if (!db.Workflows.Any(w => w.WorkspaceId == null && w.Key == "dev"))
+        {
+            var devTodo = new WorkflowState { Id = Guid.CreateVersion7(), Name = "待办", Category = StateCategory.Open, Color = "#3b82f6", SortOrder = 10, IsDefault = true };
+            var devInProgress = new WorkflowState { Id = Guid.CreateVersion7(), Name = "开发中", Category = StateCategory.Active, Color = "#f59e0b", SortOrder = 20, IsDefault = true };
+            var devReview = new WorkflowState { Id = Guid.CreateVersion7(), Name = "评审中", Category = StateCategory.Active, Color = "#8b5cf6", SortOrder = 30, IsDefault = false };
+            var devTesting = new WorkflowState { Id = Guid.CreateVersion7(), Name = "测试中", Category = StateCategory.Active, Color = "#06b6d4", SortOrder = 40, IsDefault = false };
+            var devDone = new WorkflowState { Id = Guid.CreateVersion7(), Name = "已完成", Category = StateCategory.Closed, Color = "#10b981", SortOrder = 50, IsDefault = true };
+
+            var wfDevSeed = new Workflow
+            {
+                Id = Guid.CreateVersion7(),
+                Key = "dev",
+                Name = "研发五态（Dev）",
+                Description = "标准研发严格流转模板：待办 → 开发中 → 评审中 → 测试中 → 已完成（含打回路径）。",
+                StrictTransitions = true,
+                IsSystem = true,
+                States = [devTodo, devInProgress, devReview, devTesting, devDone],
+                Transitions =
+                [
+                    new WorkflowTransition { Id = Guid.CreateVersion7(), FromStateId = devTodo.Id, ToStateId = devInProgress.Id, Name = "开始开发" },
+                    new WorkflowTransition { Id = Guid.CreateVersion7(), FromStateId = devInProgress.Id, ToStateId = devReview.Id, Name = "提交评审" },
+                    new WorkflowTransition { Id = Guid.CreateVersion7(), FromStateId = devInProgress.Id, ToStateId = devTodo.Id, Name = "退回待办" },
+                    new WorkflowTransition { Id = Guid.CreateVersion7(), FromStateId = devReview.Id, ToStateId = devTesting.Id, Name = "评审通过" },
+                    new WorkflowTransition { Id = Guid.CreateVersion7(), FromStateId = devReview.Id, ToStateId = devInProgress.Id, Name = "评审打回" },
+                    new WorkflowTransition { Id = Guid.CreateVersion7(), FromStateId = devTesting.Id, ToStateId = devDone.Id, Name = "验收通过" },
+                    new WorkflowTransition { Id = Guid.CreateVersion7(), FromStateId = devTesting.Id, ToStateId = devInProgress.Id, Name = "测试打回" },
+                    new WorkflowTransition { Id = Guid.CreateVersion7(), FromStateId = devDone.Id, ToStateId = devTodo.Id, Name = "重新打开" },
+                    new WorkflowTransition { Id = Guid.CreateVersion7(), FromStateId = devDone.Id, ToStateId = devInProgress.Id, Name = "重新开发" }
+                ]
+            };
+
+            db.Workflows.Add(wfDevSeed);
+            db.SaveChanges();
+        }
+
         // 1.5 默认任务关联类型（所有环境均初始化）
         if (!db.TaskLinkTypes.Any())
         {
@@ -75,15 +111,15 @@ public static class IssuesDbInitializer
             db.SaveChanges();
         }
 
-        // 1.6 为所有已有工作空间幂等补齐默认标签
+        // 1.6 为所有已有工作空间幂等补齐默认标签集与种子标签
         var now = DateTimeOffset.UtcNow;
         var existingWorkspaceIds = db.Workspaces.AsNoTracking().Select(w => w.Id).ToList();
         var seededExistingLabels = false;
         foreach (var wsId in existingWorkspaceIds)
         {
-            if (!db.TaskLabels.AsNoTracking().Any(l => l.WorkspaceId == wsId && l.ProjectId == null))
+            if (!db.LabelSets.AsNoTracking().Any(ls => ls.WorkspaceId == wsId && ls.IsDefault))
             {
-                db.TaskLabels.AddRange(TaskLabelsService.CreateDefaultSeedLabels(wsId, now));
+                LabelSetService.EnsureDefaultLabelSetSync(db, wsId, now);
                 seededExistingLabels = true;
             }
         }

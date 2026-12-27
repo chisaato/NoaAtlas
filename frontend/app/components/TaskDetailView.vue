@@ -21,6 +21,10 @@ import {
   buildTaskMarkdownLink,
   parseLinkOptionValue
 } from '~/utils/taskLinks'
+import {
+  getAllowedTargetStates,
+  resolveFullWorkflowForProject
+} from '~/utils/workflowTransitions'
 
 const props = withDefaults(defineProps<{
   task: TaskDetail
@@ -60,6 +64,7 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+const ws = useAtlasWorkspace()
 const descEditorRef = ref<{ resetAfterSubmit: () => void } | null>(null)
 const activityFeedRef = ref<{ resetComposer: (options?: { resetFilter?: boolean }) => void } | null>(null)
 const titleTextareaRef = ref<HTMLTextAreaElement | null>(null)
@@ -230,12 +235,25 @@ const currentProject = computed(() =>
   props.projects.find(p => p.id === props.task.projectId)
 )
 
+const effectiveFullWorkflow = computed(() => {
+  const wfId = currentProject.value?.effectiveWorkflowId ?? currentProject.value?.effectiveWorkflow.id
+  return resolveFullWorkflowForProject(wfId, ws.meta.value.workflows)
+})
+
 const workflowStates = computed(() =>
-  currentProject.value?.effectiveWorkflow.states ?? []
+  effectiveFullWorkflow.value?.states ?? currentProject.value?.effectiveWorkflow.states ?? []
 )
 
+// 严格流转模式下仅展示当前状态与合法目标状态
+const allowedWorkflowStates = computed(() => {
+  if (effectiveFullWorkflow.value) {
+    return getAllowedTargetStates(effectiveFullWorkflow.value, props.task.stateId)
+  }
+  return workflowStates.value
+})
+
 const stateItems = computed(() =>
-  workflowStates.value.map(s => ({ label: s.name, value: s.id }))
+  allowedWorkflowStates.value.map(s => ({ label: s.name, value: s.id }))
 )
 
 const currentStateColor = computed(() =>

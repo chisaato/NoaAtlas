@@ -7,6 +7,7 @@ using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
 using Noa.Atlas.Modules.Issues.Features.Common;
+using Noa.Atlas.Modules.Issues.Features.Labels;
 using Noa.Atlas.Modules.Issues.Features.Workflows;
 using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
@@ -21,7 +22,9 @@ public sealed class ProjectsController(
     WorkspaceAccessService workspaceAccess,
     ProjectAccessService accessService,
     ProjectsService projectsService,
-    WorkflowService workflowService) : ControllerBase
+    WorkflowService workflowService,
+    LabelSetService labelSetService,
+    ProjectTemplateMigrationService migrationService) : ControllerBase
 {
     public sealed record CreateProjectRequest(
         string Name,
@@ -30,7 +33,8 @@ public sealed class ProjectsController(
         Guid? ParentId,
         Guid? WorkflowId,
         bool IsImplicit = false,
-        ProjectVisibility Visibility = ProjectVisibility.Private);
+        ProjectVisibility Visibility = ProjectVisibility.Private,
+        Guid? LabelSetId = null);
 
     public sealed record UpdateProjectRequest(
         string? Name,
@@ -90,7 +94,10 @@ public sealed class ProjectsController(
         ProjectVisibility Visibility,
         Guid OwnerPrincipalId,
         int TaskCount,
-        DateTimeOffset CreatedAt);
+        DateTimeOffset CreatedAt,
+        Guid? LabelSetId = null,
+        Guid? EffectiveWorkflowId = null,
+        Guid? EffectiveLabelSetId = null);
 
     [HttpGet]
     [EndpointName("listProjects")]
@@ -132,6 +139,7 @@ public sealed class ProjectsController(
                 p.KeyPrefix,
                 p.SeqCounter,
                 p.WorkflowId,
+                p.LabelSetId,
                 p.IsImplicit,
                 p.Visibility,
                 p.OwnerPrincipalId,
@@ -146,6 +154,7 @@ public sealed class ProjectsController(
         {
             var effectiveNs = await projectsService.ResolveNamespaceAsync(p.Id, ct);
             var wf = await workflowService.ResolveProjectWorkflowAsync(p.Id, ct);
+            var effectiveLabelSet = await labelSetService.ResolveProjectLabelSetAsync(p.Id, ct);
             result.Add(new ProjectResponse(
                 p.Id,
                 p.WorkspaceId,
@@ -176,7 +185,10 @@ public sealed class ProjectsController(
                 p.Visibility,
                 p.OwnerPrincipalId,
                 p.OwnedTaskCount + p.MountedTaskCount,
-                p.CreatedAt));
+                p.CreatedAt,
+                p.LabelSetId,
+                wf.Id,
+                effectiveLabelSet?.Id));
         }
 
         return Ok(result);
@@ -270,6 +282,11 @@ public sealed class ProjectsController(
         }
 
         Guid? workflowId = req.WorkflowId;
+        Guid? labelSetId = req.LabelSetId;
+        if (labelSetId.HasValue && !await db.LabelSets.AnyAsync(ls => ls.Id == labelSetId.Value && ls.WorkspaceId == targetWorkspaceId, ct))
+        {
+            return BadRequest(new ApiErrorResponse("label_set_not_found", "指定的标签集模板不存在。"));
+        }
 
         var projectId = Guid.CreateVersion7();
         var pathStr = ProjectsService.BuildPathString(parentPath, projectId);
@@ -284,6 +301,7 @@ public sealed class ProjectsController(
             Description = req.Description?.Trim(),
             KeyPrefix = normalizedPrefix,
             WorkflowId = workflowId,
+            LabelSetId = labelSetId,
             IsImplicit = req.IsImplicit,
             Visibility = req.Visibility,
             OwnerPrincipalId = current.PrincipalId
@@ -337,17 +355,23 @@ public sealed class ProjectsController(
             project.Visibility = req.Visibility.Value;
         }
 
-        if (req.ClearWorkflowId)
+        if (req.ClearWorkflowId || (req.WorkflowId.HasValue && req.WorkflowId != project.WorkflowId))
         {
-            project.WorkflowId = null;
-        }
-        else if (req.WorkflowId.HasValue)
-        {
-            if (!await db.Workflows.AnyAsync(w => w.Id == req.WorkflowId.Value, ct))
+            var nextWorkflowId = req.ClearWorkflowId ? null : req.WorkflowId;
+            if (nextWorkflowId.HasValue &&
+                !await db.Workflows.AnyAsync(w => w.Id == nextWorkflowId.Value && (w.WorkspaceId == null || w.WorkspaceId == project.WorkspaceId), ct))
             {
                 return BadRequest(new ApiErrorResponse("workflow_not_found", "指定的工作流方案不存在。"));
             }
-            project.WorkflowId = req.WorkflowId.Value;
+
+            if (await migrationService.HasWorkflowMigrationImpactAsync(project.Id, nextWorkflowId, ct))
+            {
+                return Conflict(new ApiErrorResponse(
+                    "workflow_migration_required",
+                    "该项目（或继承其工作流的子项目）存在受影响的任务，请通过工作流迁移接口完成状态映射后再切换。"));
+            }
+
+            project.WorkflowId = nextWorkflowId;
         }
 
         if (req.ClearKeyPrefix)
@@ -525,6 +549,106 @@ public sealed class ProjectsController(
         return NoContent();
     }
 
+    [HttpGet("{id:guid}/workflow-migration-preview")]
+    [EndpointName("previewProjectWorkflowMigration")]
+    [ProducesResponseType<ProjectWorkflowMigrationPreviewResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ProjectWorkflowMigrationPreviewResponse>> PreviewWorkflowMigration(
+        Guid id,
+        [FromQuery] Guid? targetWorkflowId = null,
+        CancellationToken ct = default)
+    {
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
+        {
+            return Forbid();
+        }
+
+        var result = await migrationService.PreviewWorkflowMigrationAsync(id, targetWorkflowId, ct);
+        return result.Succeeded
+            ? Ok(result.Value)
+            : StatusCode(result.StatusCode, new ApiErrorResponse(result.ErrorCode!, result.ErrorMessage!));
+    }
+
+    [HttpPost("{id:guid}/workflow")]
+    [EndpointName("applyProjectWorkflow")]
+    [ProducesResponseType<ProjectResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ProjectResponse>> ApplyWorkflow(
+        Guid id,
+        [FromBody] ApplyProjectWorkflowRequest req,
+        CancellationToken ct = default)
+    {
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
+        {
+            return Forbid();
+        }
+
+        var result = await migrationService.ApplyWorkflowAsync(id, req, ct);
+        if (!result.Succeeded)
+        {
+            return StatusCode(result.StatusCode, new ApiErrorResponse(result.ErrorCode!, result.ErrorMessage!));
+        }
+
+        return Ok(await BuildProjectItemAsync(id, ct));
+    }
+
+    [HttpGet("{id:guid}/label-set-migration-preview")]
+    [EndpointName("previewProjectLabelSetMigration")]
+    [ProducesResponseType<ProjectLabelSetMigrationPreviewResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ProjectLabelSetMigrationPreviewResponse>> PreviewLabelSetMigration(
+        Guid id,
+        [FromQuery] Guid? targetLabelSetId = null,
+        CancellationToken ct = default)
+    {
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
+        {
+            return Forbid();
+        }
+
+        var result = await migrationService.PreviewLabelSetMigrationAsync(id, targetLabelSetId, ct);
+        return result.Succeeded
+            ? Ok(result.Value)
+            : StatusCode(result.StatusCode, new ApiErrorResponse(result.ErrorCode!, result.ErrorMessage!));
+    }
+
+    [HttpPost("{id:guid}/label-set")]
+    [EndpointName("applyProjectLabelSet")]
+    [ProducesResponseType<ProjectResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ProjectResponse>> ApplyLabelSet(
+        Guid id,
+        [FromBody] ApplyProjectLabelSetRequest req,
+        CancellationToken ct = default)
+    {
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
+        {
+            return Forbid();
+        }
+
+        var result = await migrationService.ApplyLabelSetAsync(id, req, ct);
+        if (!result.Succeeded)
+        {
+            return StatusCode(result.StatusCode, new ApiErrorResponse(result.ErrorCode!, result.ErrorMessage!));
+        }
+
+        return Ok(await BuildProjectItemAsync(id, ct));
+    }
+
     // 构造与 List 返回结构一致的完整项目对象，供 Create / Update 复用
     private async Task<ProjectResponse> BuildProjectItemAsync(Guid projectId, CancellationToken ct)
     {
@@ -542,6 +666,7 @@ public sealed class ProjectsController(
                 x.KeyPrefix,
                 x.SeqCounter,
                 x.WorkflowId,
+                x.LabelSetId,
                 x.IsImplicit,
                 x.Visibility,
                 x.OwnerPrincipalId,
@@ -553,6 +678,7 @@ public sealed class ProjectsController(
 
         var effectiveNs = await projectsService.ResolveNamespaceAsync(p.Id, ct);
         var wf = await workflowService.ResolveProjectWorkflowAsync(p.Id, ct);
+        var effectiveLabelSet = await labelSetService.ResolveProjectLabelSetAsync(p.Id, ct);
 
         return new ProjectResponse(
             p.Id,
@@ -584,6 +710,9 @@ public sealed class ProjectsController(
             p.Visibility,
             p.OwnerPrincipalId,
             p.OwnedTaskCount + p.MountedTaskCount,
-            p.CreatedAt);
+            p.CreatedAt,
+            p.LabelSetId,
+            wf.Id,
+            effectiveLabelSet?.Id);
     }
 }

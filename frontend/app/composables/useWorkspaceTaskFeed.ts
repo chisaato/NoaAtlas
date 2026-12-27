@@ -12,6 +12,11 @@ import {
 } from '~/types/atlas'
 import { isTransientOfflineError } from '~/utils/offlineOutbox'
 import { mapSortFieldToServer } from '~/utils/taskSorting'
+import {
+  formatStrictTransitionHint,
+  getAllowedTargetStates,
+  resolveFullWorkflowForProject
+} from '~/utils/workflowTransitions'
 
 export const LIST_PAGE_SIZE = 50
 export const BOARD_ACTIVE_COLUMN_PAGE_SIZE = 50
@@ -454,17 +459,39 @@ export function useWorkspaceTaskFeed(options: {
 
   async function handleToggleComplete(task: TaskItem) {
     const targetCategory: StateCategory = task.stateCategory === 'Closed' ? 'Open' : 'Closed'
+    const proj = ws.meta.value.projects.find(p => p.id === task.projectId)
+    const fullWorkflow = resolveFullWorkflowForProject(
+      proj?.effectiveWorkflowId ?? proj?.effectiveWorkflow.id,
+      ws.meta.value.workflows
+    )
+    let explicitStateId: string | undefined
+    if (fullWorkflow?.strictTransitions) {
+      const allowedNext = getAllowedTargetStates(fullWorkflow, task.stateId)
+        .filter(s => s.id !== task.stateId && s.category === targetCategory)
+      if (allowedNext.length === 0) {
+        toast.add({
+          title: '严格流转模式已拦截',
+          description: formatStrictTransitionHint(fullWorkflow, task.stateId, targetCategory === 'Closed' ? '已结束' : '待处理'),
+          color: 'warning'
+        })
+        return
+      }
+      explicitStateId = allowedNext[0]!.id
+    }
     const optimisticApply = () => {
-      tasks.value = tasks.value.map(t => (t.id === task.id ? { ...t, stateCategory: targetCategory } : t))
+      tasks.value = tasks.value.map(t => (t.id === task.id ? { ...t, stateCategory: targetCategory, ...(explicitStateId ? { stateId: explicitStateId } : {}) } : t))
     }
     try {
       if (isOfflineNow() || task.id.startsWith('local-')) {
         optimisticApply()
-        await sync.enqueueUpdateTask({ taskId: task.id, targetCategory }, `${task.displayKey} ${task.title}`)
+        await sync.enqueueUpdateTask(
+          explicitStateId ? { taskId: task.id, stateId: explicitStateId } : { taskId: task.id, targetCategory },
+          `${task.displayKey} ${task.title}`
+        )
         toast.add({ title: '已暂存状态修改，联网后同步', color: 'warning' })
         return
       }
-      await api.updateTask(task.id, { targetCategory })
+      await api.updateTask(task.id, explicitStateId ? { stateId: explicitStateId } : { targetCategory })
       await loadWorkspaceData({ force: true })
       await ws.refreshMetadata({ force: true })
     } catch (err) {
