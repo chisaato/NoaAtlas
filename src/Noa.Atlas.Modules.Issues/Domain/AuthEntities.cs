@@ -1,3 +1,5 @@
+using Noa.Atlas.Abstractions.Domain;
+
 namespace Noa.Atlas.Modules.Issues.Domain;
 
 public sealed class RefreshToken
@@ -26,10 +28,13 @@ public sealed class InstanceSettings
     public bool AllowLocalRegistration { get; set; }
     public bool AllowOidcCreateUser { get; set; }
     public string DefaultRole { get; set; } = "Member";
+    public WorkspaceOnboardingMode WorkspaceOnboardingMode { get; set; } = WorkspaceOnboardingMode.SharedDefaultWorkspace;
+    public Guid? DefaultSharedWorkspaceId { get; set; }
     public string ProviderPoliciesJson { get; set; } = "{}";
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? UpdatedByPrincipalId { get; set; }
 
+    public Workspace? DefaultSharedWorkspace { get; set; }
     public Principal? UpdatedByPrincipal { get; set; }
 }
 

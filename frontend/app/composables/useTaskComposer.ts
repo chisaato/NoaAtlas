@@ -4,6 +4,12 @@ import {
   resetComposerDraftAfterCreate,
   type ComposerDraft
 } from '~/utils/taskComposer'
+import {
+  clearComposerDraftStorage,
+  isComposerDraftNonEmpty,
+  readComposerDraft,
+  writeComposerDraft
+} from '~/utils/pagePersistence'
 
 export interface CreateTaskPayload {
   title: string
@@ -17,6 +23,8 @@ export interface CreateTaskPayload {
 
 export function useTaskComposer() {
   const router = useRouter()
+  const cache = useAtlasCache()
+
   const draft = useState<ComposerDraft>('atlas-task-composer-draft', () => ({
     title: '',
     descriptionMd: '',
@@ -27,16 +35,69 @@ export function useTaskComposer() {
     continuousAdd: false
   }))
 
+  const draftRestored = useState<boolean>('atlas-task-composer-restored', () => false)
   const preserveOnNextPageOpen = useState<boolean>('atlas-task-composer-preserve', () => false)
   const preparedByOpenComposer = useState<boolean>('atlas-task-composer-prepared', () => false)
+  const watcherBound = useState<boolean>('atlas-task-composer-watcher', () => false)
+
+  if (typeof window !== 'undefined' && !watcherBound.value) {
+    watcherBound.value = true
+    // 脱离组件生命周期，确保跨路由切到 /tasks/new 后草稿变更仍持续写入持久化存储
+    const scope = effectScope(true)
+    scope.run(() => {
+      watch(
+        draft,
+        (val) => {
+          const ns = cache.resolveNamespace()
+          if (!ns) return
+          writeComposerDraft(ns.userId, ns.workspaceId, val)
+          if (!isComposerDraftNonEmpty(val)) {
+            draftRestored.value = false
+          }
+        },
+        { deep: true }
+      )
+    })
+  }
+
+  function hydrateStoredDraft(): boolean {
+    const ns = cache.resolveNamespace()
+    if (!ns) return false
+    const stored = readComposerDraft(ns.userId, ns.workspaceId)
+    if (!stored || !isComposerDraftNonEmpty(stored)) return false
+    draft.value = {
+      title: stored.title ?? '',
+      descriptionMd: stored.descriptionMd ?? '',
+      projectId: stored.projectId ?? '',
+      priority: stored.priority ?? 'Medium',
+      cycleId: stored.cycleId ?? COMPOSER_NONE_VALUE,
+      emoji: stored.emoji ?? COMPOSER_NONE_VALUE,
+      continuousAdd: Boolean(stored.continuousAdd)
+    }
+    draftRestored.value = true
+    return true
+  }
 
   function initDraft(defaults?: { projectId?: string; cycleId?: string; keepExisting?: boolean }) {
-    if (defaults?.keepExisting) {
-      if (!draft.value.projectId && defaults.projectId) {
+    // 已有非空草稿时绝不无条件清空：先检查内存草稿，再检查本地持久化草稿
+    if (defaults?.keepExisting || isComposerDraftNonEmpty(draft.value)) {
+      if (!draft.value.projectId && defaults?.projectId) {
+        draft.value.projectId = defaults.projectId
+      }
+      if (!defaults?.keepExisting && isComposerDraftNonEmpty(draft.value)) {
+        draftRestored.value = true
+      }
+      return
+    }
+
+    if (hydrateStoredDraft()) {
+      if (!draft.value.projectId && defaults?.projectId) {
         draft.value.projectId = defaults.projectId
       }
       return
     }
+
+    draftRestored.value = false
     draft.value = {
       title: '',
       descriptionMd: '',
@@ -48,7 +109,29 @@ export function useTaskComposer() {
     }
   }
 
+  function clearDraft(defaults?: { projectId?: string; cycleId?: string }) {
+    const ns = cache.resolveNamespace()
+    if (ns) {
+      clearComposerDraftStorage(ns.userId, ns.workspaceId)
+    }
+    draftRestored.value = false
+    draft.value = {
+      title: '',
+      descriptionMd: '',
+      projectId: defaults?.projectId ?? draft.value.projectId ?? '',
+      priority: 'Medium',
+      cycleId: defaults?.cycleId ?? COMPOSER_NONE_VALUE,
+      emoji: COMPOSER_NONE_VALUE,
+      continuousAdd: false
+    }
+  }
+
   function resetAfterCreate() {
+    const ns = cache.resolveNamespace()
+    if (ns) {
+      clearComposerDraftStorage(ns.userId, ns.workspaceId)
+    }
+    draftRestored.value = false
     draft.value = resetComposerDraftAfterCreate(draft.value)
   }
 
@@ -97,7 +180,9 @@ export function useTaskComposer() {
 
   return {
     draft,
+    draftRestored,
     initDraft,
+    clearDraft,
     resetAfterCreate,
     markPreserveDraft,
     consumePreserveFlag,

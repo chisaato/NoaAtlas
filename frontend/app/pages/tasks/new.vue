@@ -9,11 +9,14 @@ import {
 } from '~/types/atlas'
 import type { CreateTaskPayload } from '~/composables/useTaskComposer'
 import { AtlasApiError } from '~/utils/authClient'
+import { isOfflineNow } from '~/composables/useOfflineSync'
+import { isTransientOfflineError } from '~/utils/offlineOutbox'
 
 const route = useRoute()
 const router = useRouter()
 const api = useAtlasApi()
 const ws = useAtlasWorkspace()
+const sync = useOfflineSync()
 const toast = useToast()
 const { initDraft, consumePreserveFlag } = useTaskComposer()
 
@@ -77,7 +80,29 @@ function handleOpenCreateTask() {
 
 async function handleCreateTask(payload: CreateTaskPayload, done: (ok: boolean) => void) {
   submitting.value = true
+  const targetProject = ws.meta.value.projects.find(p => p.id === payload.projectId)
+  const queueOffline = async () => {
+    const localTask = await sync.enqueueCreateTask({
+      title: payload.title,
+      projectId: payload.projectId,
+      priority: payload.priority,
+      cycleId: payload.cycleId,
+      emoji: payload.emoji,
+      descriptionMd: payload.descriptionMd
+    }, targetProject)
+    done(true)
+    if (payload.continuousAdd) {
+      toast.add({ title: '已暂存到同步队列', description: localTask.title, color: 'warning' })
+      return
+    }
+    toast.add({ title: '已离线暂存任务', description: '恢复联网后自动创建并同步', color: 'warning' })
+    void router.push(`/tasks/${encodeURIComponent(localTask.id)}`)
+  }
   try {
+    if (isOfflineNow()) {
+      await queueOffline()
+      return
+    }
     const created = await api.createTask({
       title: payload.title,
       projectId: payload.projectId,
@@ -88,7 +113,7 @@ async function handleCreateTask(payload: CreateTaskPayload, done: (ok: boolean) 
     })
     done(true)
     const targetKey = getTaskRouteKey(created)
-    await ws.refreshMetadata()
+    await ws.refreshMetadata({ force: true })
 
     if (payload.continuousAdd) {
       toast.add({
@@ -112,6 +137,10 @@ async function handleCreateTask(payload: CreateTaskPayload, done: (ok: boolean) 
     })
     void router.push(`/tasks/${encodeURIComponent(targetKey)}`)
   } catch (err) {
+    if (isTransientOfflineError(err)) {
+      await queueOffline()
+      return
+    }
     done(false)
     toast.add({
       title: '创建任务失败',

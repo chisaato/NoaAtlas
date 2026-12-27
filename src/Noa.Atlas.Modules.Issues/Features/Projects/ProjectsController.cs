@@ -39,7 +39,8 @@ public sealed class ProjectsController(
         bool ClearKeyPrefix = false,
         bool? IsImplicit = null,
         ProjectVisibility? Visibility = null,
-        Guid? WorkflowId = null);
+        Guid? WorkflowId = null,
+        bool ClearWorkflowId = false);
 
     public sealed record UpsertAclRequest(Guid PrincipalId, AclRole Role);
 
@@ -94,6 +95,7 @@ public sealed class ProjectsController(
     [HttpGet]
     [EndpointName("listProjects")]
     [ProducesResponseType(typeof(IReadOnlyList<ProjectResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -101,13 +103,9 @@ public sealed class ProjectsController(
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
-        if (wsResult.NotFound)
+        if (wsResult.ToErrorActionResult(this) is { } wsError)
         {
-            return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
-        }
-        if (wsResult.Forbidden)
-        {
-            return Forbid();
+            return wsError;
         }
         if (wsResult.Workspace is null)
         {
@@ -227,13 +225,9 @@ public sealed class ProjectsController(
             var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
             if (wsResult.ExplicitRequested)
             {
-                if (wsResult.NotFound)
+                if (wsResult.ToErrorActionResult(this) is { } wsError)
                 {
-                    return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
-                }
-                if (wsResult.Forbidden)
-                {
-                    return Forbid();
+                    return wsError;
                 }
                 if (wsResult.Workspace!.Id != parent.WorkspaceId)
                 {
@@ -247,11 +241,11 @@ public sealed class ProjectsController(
         else
         {
             var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
-            if (wsResult.NotFound)
+            if (wsResult.ToErrorActionResult(this) is { } wsError)
             {
-                return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
+                return wsError;
             }
-            if (wsResult.Forbidden || wsResult.Workspace is null || wsResult.Role is null)
+            if (wsResult.Workspace is null || wsResult.Role is null)
             {
                 return Forbid();
             }
@@ -276,11 +270,6 @@ public sealed class ProjectsController(
         }
 
         Guid? workflowId = req.WorkflowId;
-        if (!workflowId.HasValue && !req.ParentId.HasValue)
-        {
-            workflowId = await projectsService.ResolveDefaultWorkflowIdAsync(
-                req.IsImplicit ? "todo" : "simple", ct);
-        }
 
         var projectId = Guid.CreateVersion7();
         var pathStr = ProjectsService.BuildPathString(parentPath, projectId);
@@ -348,7 +337,11 @@ public sealed class ProjectsController(
             project.Visibility = req.Visibility.Value;
         }
 
-        if (req.WorkflowId.HasValue)
+        if (req.ClearWorkflowId)
+        {
+            project.WorkflowId = null;
+        }
+        else if (req.WorkflowId.HasValue)
         {
             if (!await db.Workflows.AnyAsync(w => w.Id == req.WorkflowId.Value, ct))
             {

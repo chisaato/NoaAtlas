@@ -148,6 +148,10 @@ public sealed class McpController(
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        if (wsResult.InvalidIdentifier)
+        {
+            throw new InvalidOperationException("工作空间标识必须为有效的 UUID");
+        }
         if (wsResult.NotFound)
         {
             throw new InvalidOperationException("未找到指定的工作空间");

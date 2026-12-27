@@ -5,10 +5,8 @@ namespace Noa.Atlas.Modules.Issues.Domain;
 public sealed class Workspace
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
-    public required string Slug { get; set; }
     public required string Name { get; set; }
     public string? Description { get; set; }
-    public bool IsDefault { get; set; }
     public Guid OwnerPrincipalId { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -26,6 +24,7 @@ public sealed class WorkspaceMember
     public Guid WorkspaceId { get; set; }
     public Guid PrincipalId { get; set; }
     public WorkspaceRole Role { get; set; } = WorkspaceRole.Member;
+    public bool IsDefault { get; set; }
     public Guid? InvitedByPrincipalId { get; set; }
     public DateTimeOffset JoinedAt { get; set; } = DateTimeOffset.UtcNow;
 

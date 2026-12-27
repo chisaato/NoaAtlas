@@ -26,7 +26,7 @@ const emit = defineEmits<{
     </div>
 
     <div v-else-if="tasks.length === 0" class="py-12 text-center text-sm text-muted">
-      当前筛选下暂无任务，可在上方直接回车速记一条。
+      当前筛选下暂无任务，点击右上角「新建任务」或按 C 键创建。
     </div>
 
     <div v-else class="divide-y divide-default">
@@ -73,6 +73,15 @@ const emit = defineEmits<{
             >
               {{ task.title }}
             </span>
+            <UBadge
+              v-if="task.id.startsWith('local-') || task.displayKey === '待同步'"
+              color="warning"
+              variant="subtle"
+              size="xs"
+              class="shrink-0"
+            >
+              待同步
+            </UBadge>
           </div>
 
           <!-- 移动端第二行紧凑元数据：编号 + 状态圆点与文字 + 可选项目徽章 + 阻塞标记 -->

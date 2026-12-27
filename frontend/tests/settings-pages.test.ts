@@ -6,23 +6,25 @@ import {
   ADMIN_INVITES_PATH,
   ADMIN_LINK_TYPES_PATH,
   ADMIN_USERS_PATH,
+  SETTINGS_ACCOUNT_APPEARANCE_PATH,
   SETTINGS_ACCOUNT_PATH,
   SETTINGS_ACCOUNT_SESSIONS_PATH,
   SETTINGS_ACCOUNT_TOKENS_PATH,
   SETTINGS_WORKSPACE_MEMBERS_PATH,
   SETTINGS_WORKSPACE_PATH,
-  canDeleteWorkspace,
-  canEditWorkspaceMember,
-  canManageWorkspaceRole,
-  getAssignableWorkspaceRoles,
   getProjectAccessSettingsPath,
   getProjectSettingsPath,
   isProjectPrefixOverridden,
   isProjectWorkflowOverridden,
-  resolveProjectByParam,
-  validateWorkspaceSlug
+  resolveProjectByParam
 } from '../app/utils/settingsNav'
-import type { ProjectItem } from '../app/types/atlas'
+import {
+  canDeleteWorkspace,
+  canEditWorkspaceMember,
+  canManageWorkspaceRole,
+  getAssignableWorkspaceRoles
+} from '../app/utils/workspacePermissions'
+import { PROJECT_VISIBILITY_META, type ProjectItem } from '../app/types/atlas'
 
 const FRONTEND_ROOT = resolve(import.meta.dirname, '..')
 
@@ -51,6 +53,7 @@ describe('settingsNav helpers', () => {
     expect(SETTINGS_WORKSPACE_PATH).toBe('/settings/workspace')
     expect(SETTINGS_WORKSPACE_MEMBERS_PATH).toBe('/settings/workspace/members')
     expect(SETTINGS_ACCOUNT_PATH).toBe('/settings/account')
+    expect(SETTINGS_ACCOUNT_APPEARANCE_PATH).toBe('/settings/account/appearance')
     expect(SETTINGS_ACCOUNT_SESSIONS_PATH).toBe('/settings/account/sessions')
     expect(SETTINGS_ACCOUNT_TOKENS_PATH).toBe('/settings/account/tokens')
     expect(ADMIN_AUTH_PATH).toBe('/admin')
@@ -88,18 +91,6 @@ describe('settingsNav helpers', () => {
     expect(resolveProjectByParam(projects, '   ')).toBeNull()
   })
 
-  it('validates workspace slug rules', () => {
-    expect(validateWorkspaceSlug('')).toBeNull()
-    expect(validateWorkspaceSlug('default')).toBeNull()
-    expect(validateWorkspaceSlug('team-a1')).toBeNull()
-    expect(validateWorkspaceSlug('a')).toBeNull()
-    expect(validateWorkspaceSlug('-bad')).not.toBeNull()
-    expect(validateWorkspaceSlug('bad-')).not.toBeNull()
-    expect(validateWorkspaceSlug('BadSlug')).not.toBeNull()
-    expect(validateWorkspaceSlug('bad_slug')).not.toBeNull()
-    expect(validateWorkspaceSlug('a'.repeat(65))).not.toBeNull()
-  })
-
   it('computes workspace management permissions and assignable roles', () => {
     expect(canManageWorkspaceRole('Owner')).toBe(true)
     expect(canManageWorkspaceRole('Admin')).toBe(true)
@@ -107,9 +98,9 @@ describe('settingsNav helpers', () => {
     expect(canManageWorkspaceRole('Guest')).toBe(false)
     expect(canManageWorkspaceRole(null)).toBe(false)
 
-    expect(canDeleteWorkspace({ myRole: 'Owner', isDefault: false })).toBe(true)
-    expect(canDeleteWorkspace({ myRole: 'Owner', isDefault: true })).toBe(false)
-    expect(canDeleteWorkspace({ myRole: 'Admin', isDefault: false })).toBe(false)
+    expect(canDeleteWorkspace({ myRole: 'Owner' })).toBe(true)
+    expect(canDeleteWorkspace({ myRole: 'Admin' })).toBe(false)
+    expect(canDeleteWorkspace({ myRole: 'Member' })).toBe(false)
 
     expect(canEditWorkspaceMember('Owner', 'me', { principalId: 'me', role: 'Owner' })).toBe(false)
     expect(canEditWorkspaceMember('Owner', 'me', { principalId: 'other', role: 'Admin' })).toBe(true)
@@ -126,10 +117,23 @@ describe('settingsNav helpers', () => {
 })
 
 describe('scoped settings and admin shell guards', () => {
-  it('removes legacy mixed SettingsShell and conflicting single-file routes', () => {
+  it('removes legacy mixed SettingsShell, QuickCaptureBar, and conflicting single-file routes', () => {
     expect(existsSync(resolve(FRONTEND_ROOT, 'app/components/SettingsShell.vue'))).toBe(false)
+    expect(existsSync(resolve(FRONTEND_ROOT, 'app/components/QuickCaptureBar.vue'))).toBe(false)
     expect(existsSync(resolve(FRONTEND_ROOT, 'app/pages/settings/account.vue'))).toBe(false)
     expect(existsSync(resolve(FRONTEND_ROOT, 'app/pages/settings/projects/[id].vue'))).toBe(false)
+
+    const indexPage = readFileSync(resolve(FRONTEND_ROOT, 'app/pages/index.vue'), 'utf8')
+    expect(indexPage).not.toContain('QuickCaptureBar')
+    expect(indexPage).not.toContain('effectiveWorkflow.name')
+
+    // Feature 1（ATLAS-25）：工作区设置页无 Slug 输入框、提供个人默认切换；超管策略页提供新用户归属策略
+    const wsSettingsPage = readFileSync(resolve(FRONTEND_ROOT, 'app/pages/settings/workspace/index.vue'), 'utf8')
+    expect(wsSettingsPage).not.toContain('form.slug')
+    expect(wsSettingsPage).toContain('handleSetDefaultWorkspace')
+    const adminAuthPage = readFileSync(resolve(FRONTEND_ROOT, 'app/pages/admin/index.vue'), 'utf8')
+    expect(adminAuthPage).toContain('workspaceOnboardingMode')
+    expect(adminAuthPage).toContain('PersonalWorkspacePerUser')
   })
 
   it('keeps each of the 4 shells strictly isolated to its own scope', () => {
@@ -142,6 +146,7 @@ describe('scoped settings and admin shell guards', () => {
     expect(workspaceShell).not.toContain('/admin')
 
     const accountShell = readFileSync(resolve(FRONTEND_ROOT, 'app/components/AccountSettingsShell.vue'), 'utf8')
+    expect(accountShell).toContain('SETTINGS_ACCOUNT_APPEARANCE_PATH')
     expect(accountShell).not.toContain('SETTINGS_WORKSPACE')
     expect(accountShell).not.toContain('/settings/workspace')
     expect(accountShell).not.toContain('SETTINGS_PROJECTS')
@@ -202,5 +207,17 @@ describe('scoped settings and admin shell guards', () => {
       expect(source, rel).not.toContain('workspaceModalMode')
       expect(source, rel).not.toContain('projectModalMode')
     }
+  })
+
+  it('keeps ProjectVisibility copy aligned with ADR-0003 and wires #empty slot', () => {
+    expect(PROJECT_VISIBILITY_META.Private.desc).toContain('既有 ACL 不生效')
+    expect(PROJECT_VISIBILITY_META.Private.desc).not.toContain('与显式授权成员可见')
+    expect(PROJECT_VISIBILITY_META.Workspace.desc).toContain('Guest')
+    expect(PROJECT_VISIBILITY_META.Workspace.desc).not.toContain('所有成员均可浏览')
+
+    const projectShell = readFileSync(resolve(FRONTEND_ROOT, 'app/components/ProjectSettingsShell.vue'), 'utf8')
+    const projectsIndex = readFileSync(resolve(FRONTEND_ROOT, 'app/pages/settings/projects/index.vue'), 'utf8')
+    expect(projectShell).toContain('<slot name="empty">')
+    expect(projectsIndex).toContain('<template #empty>')
   })
 })

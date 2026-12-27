@@ -8,7 +8,7 @@ import {
   canEditWorkspaceMember,
   canManageWorkspaceRole,
   getAssignableWorkspaceRoles
-} from '~/utils/settingsNav'
+} from '~/utils/workspacePermissions'
 
 useHead({
   title: '成员与角色 · 设置 · Noa.Atlas'
@@ -113,6 +113,10 @@ watch(selectedPrincipalId, (val) => {
 async function handleAddMember() {
   const current = activeWorkspace.value
   if (!current || !canManage.value || !effectiveAddPrincipalId.value) return
+  if (isOfflineNow()) {
+    useOfflineSync().notifyOnlineRequired('添加工作区成员')
+    return
+  }
 
   addingMember.value = true
   try {
@@ -138,6 +142,10 @@ async function handleAddMember() {
 async function handleUpdateMemberRole(member: WorkspaceMemberItem, role: WorkspaceRole) {
   const current = activeWorkspace.value
   if (!current || member.role === role) return
+  if (isOfflineNow()) {
+    useOfflineSync().notifyOnlineRequired('修改成员角色')
+    return
+  }
 
   memberBusyId.value = member.principalId
   try {
@@ -158,6 +166,10 @@ async function handleUpdateMemberRole(member: WorkspaceMemberItem, role: Workspa
 async function handleRemoveMember(member: WorkspaceMemberItem) {
   const current = activeWorkspace.value
   if (!current) return
+  if (isOfflineNow()) {
+    useOfflineSync().notifyOnlineRequired('移出工作区成员')
+    return
+  }
 
   memberBusyId.value = member.principalId
   pendingRemoveId.value = null

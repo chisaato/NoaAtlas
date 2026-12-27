@@ -29,7 +29,14 @@ public sealed class AdminController(
         bool? AllowLocalRegistration,
         bool? AllowOidcCreateUser,
         string? DefaultRole,
-        Dictionary<string, OidcProviderPolicy>? ProviderPolicies);
+        Dictionary<string, OidcProviderPolicy>? ProviderPolicies,
+        WorkspaceOnboardingMode? WorkspaceOnboardingMode = null,
+        Guid? DefaultSharedWorkspaceId = null);
+
+    public sealed record AdminWorkspaceOptionDto(
+        Guid Id,
+        string Name,
+        int MemberCount);
 
     public sealed record AdminCreateUserRequest(
         string Username,
@@ -61,6 +68,9 @@ public sealed class AdminController(
         bool AllowLocalRegistration,
         bool AllowOidcCreateUser,
         string DefaultRole,
+        WorkspaceOnboardingMode WorkspaceOnboardingMode,
+        Guid? DefaultSharedWorkspaceId,
+        IReadOnlyList<AdminWorkspaceOptionDto> AvailableWorkspaces,
         Dictionary<string, OidcProviderPolicy> ProviderPolicies,
         IReadOnlyList<ConfiguredOidcProviderDto> ConfiguredProviders,
         DateTimeOffset UpdatedAt,
@@ -130,30 +140,50 @@ public sealed class AdminController(
     public async Task<ActionResult<AdminSettingsResponse>> GetSettings(CancellationToken ct)
     {
         var snapshot = await settingsService.GetSnapshotAsync(ct);
-        return Ok(BuildSettingsResponse(snapshot));
+        return Ok(await BuildSettingsResponseAsync(snapshot, ct));
     }
 
     [HttpPatch("settings")]
     [EndpointName("updateAdminSettings")]
     [ProducesResponseType<AdminSettingsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<AdminSettingsResponse>> UpdateSettings([FromBody] UpdateSettingsRequest req, CancellationToken ct)
     {
+        if (req.DefaultSharedWorkspaceId.HasValue)
+        {
+            var exists = await db.Workspaces
+                .AsNoTracking()
+                .AnyAsync(w => w.Id == req.DefaultSharedWorkspaceId.Value, ct);
+            if (!exists)
+            {
+                return BadRequest(new ApiErrorResponse("invalid_default_shared_workspace", "指定的默认共享工作空间不存在。"));
+            }
+        }
+
         var current = await principalAccessor.GetCurrentAsync(ct);
         var updated = await settingsService.UpdateAsync(
             req.AllowLocalRegistration,
             req.AllowOidcCreateUser,
             req.DefaultRole,
+            req.WorkspaceOnboardingMode,
+            req.DefaultSharedWorkspaceId,
             req.ProviderPolicies,
             current.PrincipalId,
             ct);
 
-        return Ok(BuildSettingsResponse(updated));
+        return Ok(await BuildSettingsResponseAsync(updated, ct));
     }
 
-    private AdminSettingsResponse BuildSettingsResponse(InstanceSettingsSnapshot snapshot)
+    private async Task<AdminSettingsResponse> BuildSettingsResponseAsync(InstanceSettingsSnapshot snapshot, CancellationToken ct)
     {
+        var availableWorkspaces = await db.Workspaces
+            .AsNoTracking()
+            .OrderBy(w => w.CreatedAt)
+            .Select(w => new AdminWorkspaceOptionDto(w.Id, w.Name, w.Members.Count))
+            .ToArrayAsync(ct);
+
         // 仅返回只读静态连接摘要，绝对不暴露 ClientSecret
         var configuredProviders = authOptions.Value.Oidc.Providers
             .Where(p => !string.IsNullOrWhiteSpace(p.Key))
@@ -176,6 +206,9 @@ public sealed class AdminController(
             snapshot.AllowLocalRegistration,
             snapshot.AllowOidcCreateUser,
             snapshot.DefaultRole,
+            snapshot.WorkspaceOnboardingMode,
+            snapshot.DefaultSharedWorkspaceId,
+            availableWorkspaces,
             snapshot.ProviderPolicies,
             configuredProviders,
             snapshot.UpdatedAt,

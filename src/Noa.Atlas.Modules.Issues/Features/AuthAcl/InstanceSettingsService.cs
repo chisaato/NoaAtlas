@@ -24,6 +24,8 @@ public sealed record InstanceSettingsSnapshot(
     bool AllowLocalRegistration,
     bool AllowOidcCreateUser,
     string DefaultRole,
+    WorkspaceOnboardingMode WorkspaceOnboardingMode,
+    Guid? DefaultSharedWorkspaceId,
     Dictionary<string, OidcProviderPolicy> ProviderPolicies,
     DateTimeOffset UpdatedAt,
     Guid? UpdatedByPrincipalId);
@@ -53,6 +55,7 @@ public sealed class InstanceSettingsService(
             AllowLocalRegistration = false,
             AllowOidcCreateUser = false,
             DefaultRole = "Member",
+            WorkspaceOnboardingMode = WorkspaceOnboardingMode.SharedDefaultWorkspace,
             ProviderPoliciesJson = "{}",
             UpdatedAt = timeProvider.GetUtcNow()
         };
@@ -84,6 +87,8 @@ public sealed class InstanceSettingsService(
         bool? allowLocalRegistration,
         bool? allowOidcCreateUser,
         string? defaultRole,
+        WorkspaceOnboardingMode? workspaceOnboardingMode,
+        Guid? defaultSharedWorkspaceId,
         Dictionary<string, OidcProviderPolicy>? providerPolicies,
         Guid updatedByPrincipalId,
         CancellationToken ct = default)
@@ -108,6 +113,16 @@ public sealed class InstanceSettingsService(
         if (!string.IsNullOrWhiteSpace(defaultRole))
         {
             row.DefaultRole = defaultRole.Trim();
+        }
+
+        if (workspaceOnboardingMode.HasValue)
+        {
+            row.WorkspaceOnboardingMode = workspaceOnboardingMode.Value;
+        }
+
+        if (defaultSharedWorkspaceId.HasValue)
+        {
+            row.DefaultSharedWorkspaceId = defaultSharedWorkspaceId.Value;
         }
 
         if (providerPolicies is not null)
@@ -237,6 +252,8 @@ public sealed class InstanceSettingsService(
             row.AllowLocalRegistration,
             row.AllowOidcCreateUser,
             row.DefaultRole,
+            row.WorkspaceOnboardingMode,
+            row.DefaultSharedWorkspaceId,
             policies,
             row.UpdatedAt,
             row.UpdatedByPrincipalId);
@@ -309,17 +326,20 @@ public sealed class BootstrapAdminSeeder(
                 changed = true;
             }
 
-            // 幂等确保默认 Workspace 存在且引导超管为 Owner
-            var defaultWorkspace = await userProvisioningService.EnsureDefaultWorkspaceAsync(existing.PrincipalId, now, ct);
+            // 幂等确保默认共享 Workspace 存在且引导超管为 Owner
+            var defaultWorkspace = await userProvisioningService.EnsureSharedDefaultWorkspaceAsync(existing.PrincipalId, now, ct);
             var existingMember = await db.WorkspaceMembers
                 .FirstOrDefaultAsync(m => m.WorkspaceId == defaultWorkspace.Id && m.PrincipalId == existing.PrincipalId, ct);
             if (existingMember is null)
             {
+                var hasDefault = await db.WorkspaceMembers
+                    .AnyAsync(m => m.PrincipalId == existing.PrincipalId && m.IsDefault, ct);
                 db.WorkspaceMembers.Add(new WorkspaceMember
                 {
                     WorkspaceId = defaultWorkspace.Id,
                     PrincipalId = existing.PrincipalId,
                     Role = WorkspaceRole.Owner,
+                    IsDefault = !hasDefault,
                     JoinedAt = now
                 });
                 changed = true;

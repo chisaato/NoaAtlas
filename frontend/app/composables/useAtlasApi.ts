@@ -1,4 +1,5 @@
 import { createAtlasAuthClient, AtlasApiError, extractApiErrorMessage } from '~/utils/authClient'
+import { purgeAllAtlasOfflineCache, syncAtlasCacheOwner } from '~/composables/useAtlasCache'
 import type {
   AclRole,
   ActiveSessionItem,
@@ -66,9 +67,11 @@ export function useAtlasApi() {
     onSessionUpdated: (u) => {
       authUser.value = u
       authTransientMessage.value = null
+      void syncAtlasCacheOwner(u?.principalId)
     },
     onSessionCleared: () => {
       authUser.value = null
+      void purgeAllAtlasOfflineCache()
     }
   })
   if (!existingClient) {
@@ -231,6 +234,8 @@ export function useAtlasApi() {
       allowLocalRegistration?: boolean
       allowOidcCreateUser?: boolean
       defaultRole?: string
+      workspaceOnboardingMode?: WorkspaceOnboardingMode
+      defaultSharedWorkspaceId?: string | null
       providerPolicies?: Record<string, AdminProviderPolicy>
     }) =>
       request<AdminSettingsResponse>('/api/admin/settings', {
@@ -275,38 +280,42 @@ export function useAtlasApi() {
 
     // --- 工作区 ---
     listWorkspaces: () => request<WorkspaceItem[]>('/api/workspaces'),
-    createWorkspace: (payload: { name: string; slug?: string | null; description?: string | null }) =>
+    createWorkspace: (payload: { name: string; description?: string | null }) =>
       request<WorkspaceItem>('/api/workspaces', {
         method: 'POST',
         body: JSON.stringify(payload)
       }),
-    getWorkspace: (idOrSlug: string) =>
-      request<WorkspaceItem>(`/api/workspaces/${encodeURIComponent(idOrSlug)}`),
+    getWorkspace: (id: string) =>
+      request<WorkspaceItem>(`/api/workspaces/${encodeURIComponent(id)}`),
     updateWorkspace: (
-      idOrSlug: string,
-      payload: { name?: string | null; slug?: string | null; description?: string | null }
+      id: string,
+      payload: { name?: string | null; description?: string | null }
     ) =>
-      request<WorkspaceItem>(`/api/workspaces/${encodeURIComponent(idOrSlug)}`, {
+      request<WorkspaceItem>(`/api/workspaces/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         body: JSON.stringify(payload)
       }),
-    deleteWorkspace: (idOrSlug: string) =>
-      request<void>(`/api/workspaces/${encodeURIComponent(idOrSlug)}`, {
+    setDefaultWorkspace: (id: string) =>
+      request<WorkspaceItem>(`/api/workspaces/${encodeURIComponent(id)}/default`, {
+        method: 'PUT'
+      }),
+    deleteWorkspace: (id: string) =>
+      request<void>(`/api/workspaces/${encodeURIComponent(id)}`, {
         method: 'DELETE'
       }),
-    listWorkspaceMembers: (idOrSlug: string) =>
-      request<WorkspaceMemberItem[]>(`/api/workspaces/${encodeURIComponent(idOrSlug)}/members`),
-    upsertWorkspaceMember: (idOrSlug: string, principalId: string, payload: { role: WorkspaceRole }) =>
+    listWorkspaceMembers: (id: string) =>
+      request<WorkspaceMemberItem[]>(`/api/workspaces/${encodeURIComponent(id)}/members`),
+    upsertWorkspaceMember: (id: string, principalId: string, payload: { role: WorkspaceRole }) =>
       request<WorkspaceMemberItem>(
-        `/api/workspaces/${encodeURIComponent(idOrSlug)}/members/${encodeURIComponent(principalId)}`,
+        `/api/workspaces/${encodeURIComponent(id)}/members/${encodeURIComponent(principalId)}`,
         {
           method: 'PUT',
           body: JSON.stringify(payload)
         }
       ),
-    removeWorkspaceMember: (idOrSlug: string, principalId: string) =>
+    removeWorkspaceMember: (id: string, principalId: string) =>
       request<void>(
-        `/api/workspaces/${encodeURIComponent(idOrSlug)}/members/${encodeURIComponent(principalId)}`,
+        `/api/workspaces/${encodeURIComponent(id)}/members/${encodeURIComponent(principalId)}`,
         {
           method: 'DELETE'
         }
@@ -341,6 +350,7 @@ export function useAtlasApi() {
         isImplicit?: boolean
         visibility?: ProjectVisibility
         workflowId?: string
+        clearWorkflowId?: boolean
       }
     ) =>
       request<ProjectItem>(`/api/projects/${id}`, {
@@ -385,21 +395,25 @@ export function useAtlasApi() {
 
     getTask: (idOrKey: string) => request<TaskDetail>(`/api/tasks/${encodeURIComponent(idOrKey)}`),
 
-    createTask: (payload: {
-      projectId?: string
-      projectKey?: string
-      title: string
-      descriptionMd?: string
-      emoji?: string
-      stateId?: string
-      initialCategory?: StateCategory
-      priority?: TaskPriority
-      parentTaskId?: string
-      assigneePrincipalId?: string
-      cycleId?: string
-    }) =>
+    createTask: (
+      payload: {
+        projectId?: string
+        projectKey?: string
+        title: string
+        descriptionMd?: string
+        emoji?: string
+        stateId?: string
+        initialCategory?: StateCategory
+        priority?: TaskPriority
+        parentTaskId?: string
+        assigneePrincipalId?: string
+        cycleId?: string
+      },
+      opts?: { idempotencyKey?: string }
+    ) =>
       request<TaskDetail>('/api/tasks', {
         method: 'POST',
+        headers: opts?.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : undefined,
         body: JSON.stringify(payload)
       }),
 
@@ -421,6 +435,7 @@ export function useAtlasApi() {
         moveToProjectId?: string
         newShortKey?: string
         summaryComment?: string
+        expectedUpdatedAt?: string
       }
     ) =>
       request<TaskDetail>(`/api/tasks/${encodeURIComponent(idOrKey)}`, {
@@ -433,9 +448,10 @@ export function useAtlasApi() {
         method: 'DELETE'
       }),
 
-    addComment: (idOrKey: string, contentMd: string) =>
+    addComment: (idOrKey: string, contentMd: string, opts?: { idempotencyKey?: string }) =>
       request<void>(`/api/tasks/${encodeURIComponent(idOrKey)}/activities`, {
         method: 'POST',
+        headers: opts?.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : undefined,
         body: JSON.stringify({ contentMd })
       }),
 

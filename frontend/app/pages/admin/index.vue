@@ -1,20 +1,46 @@
 <script setup lang="ts">
-import type { AdminProviderPolicy, AdminSettingsResponse } from '~/types/atlas'
+import { handleAuthPageError } from '~/utils/authError'
+import type { AdminProviderPolicy, AdminSettingsResponse, WorkspaceOnboardingMode } from '~/types/atlas'
+
+type ProviderCreateUserOverride = 'inherit' | 'allow' | 'deny'
 
 useHead({
   title: '认证与注册策略 · 超管后台 · Noa.Atlas'
 })
 
+const route = useRoute()
 const router = useRouter()
 const api = useAtlasApi()
 const ws = useAtlasWorkspace()
+const sync = useOfflineSync()
 const toast = useToast()
 
 const loading = ref(false)
 const settings = ref<AdminSettingsResponse | null>(null)
 const savingSettings = ref(false)
 
-const providerDraft = reactive<Record<string, { allowCreateUserOverride: string; allowedGroupsText: string; requireInvite: boolean }>>({})
+const providerDraft = reactive<Record<string, { allowCreateUserOverride: ProviderCreateUserOverride; allowedGroupsText: string; requireInvite: boolean }>>({})
+
+const onboardingModeItems: Array<{ label: string; value: WorkspaceOnboardingMode }> = [
+  { label: '加入共享默认工作区（单团队自托管）', value: 'SharedDefaultWorkspace' },
+  { label: '为每位新用户创建独立个人工作区（多租户共享）', value: 'PersonalWorkspacePerUser' }
+]
+
+const sharedWorkspaceItems = computed(() =>
+  (settings.value?.availableWorkspaces ?? []).map(w => ({
+    label: `${w.name}（${w.memberCount} 位成员）`,
+    value: w.id
+  }))
+)
+
+const defaultSharedWorkspaceIdModel = computed<string | undefined>({
+  get: () => settings.value?.defaultSharedWorkspaceId ?? undefined,
+  set: (value) => {
+    if (settings.value) {
+      settings.value.defaultSharedWorkspaceId = value ?? null
+    }
+  }
+})
 
 function syncDrafts(s: AdminSettingsResponse) {
   for (const p of s.configuredProviders) {
@@ -40,28 +66,23 @@ async function loadSettings() {
     settings.value = s
     syncDrafts(s)
   } catch (err) {
-    if (err instanceof Error && 'status' in err && (err as { status: number }).status === 401) {
-      await router.replace('/login?redirect=/admin')
-      return
-    }
+    if (await handleAuthPageError(err, router, route)) return
     toast.add({ title: '加载策略失败', description: err instanceof Error ? err.message : '未知错误', color: 'error' })
   } finally {
     loading.value = false
   }
 }
 
-watch(
-  () => [ws.meta.value.loaded, ws.meta.value.me?.isInstanceAdmin] as const,
-  ([loaded, isAdmin]) => {
-    if (loaded && isAdmin) {
-      void loadSettings()
-    }
-  },
-  { immediate: true }
-)
+useOnInstanceAdminReady(() => {
+  void loadSettings()
+})
 
 async function handleSaveSettings() {
   if (!settings.value) return
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    sync.notifyOnlineRequired('保存实例策略')
+    return
+  }
   savingSettings.value = true
   try {
     const policies: Record<string, AdminProviderPolicy> = {}
@@ -85,6 +106,10 @@ async function handleSaveSettings() {
       allowLocalRegistration: settings.value.allowLocalRegistration,
       allowOidcCreateUser: settings.value.allowOidcCreateUser,
       defaultRole: settings.value.defaultRole,
+      workspaceOnboardingMode: settings.value.workspaceOnboardingMode,
+      defaultSharedWorkspaceId: settings.value.workspaceOnboardingMode === 'SharedDefaultWorkspace'
+        ? (settings.value.defaultSharedWorkspaceId ?? null)
+        : undefined,
       providerPolicies: policies
     })
     settings.value = updated
@@ -147,6 +172,37 @@ const overrideItems = [
             </div>
             <USwitch v-model="settings.allowOidcCreateUser" />
           </div>
+        </div>
+      </section>
+
+      <section class="rounded-xl border border-default bg-elevated/30 p-5 space-y-4">
+        <div>
+          <h2 class="text-sm font-semibold text-default">新用户工作区归属策略</h2>
+          <p class="mt-0.5 text-xs text-muted">决定新注册或管理员创建的用户首次进入实例时归属的工作区模式。</p>
+        </div>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+          <UFormField label="归属模式">
+            <USelect
+              v-model="settings.workspaceOnboardingMode"
+              :items="onboardingModeItems"
+              size="sm"
+              class="w-full"
+            />
+          </UFormField>
+
+          <UFormField
+            v-if="settings.workspaceOnboardingMode === 'SharedDefaultWorkspace'"
+            label="默认加入的共享工作区"
+          >
+            <USelect
+              v-model="defaultSharedWorkspaceIdModel"
+              :items="sharedWorkspaceItems"
+              placeholder="选择默认共享工作区"
+              size="sm"
+              class="w-full"
+            />
+          </UFormField>
         </div>
       </section>
 

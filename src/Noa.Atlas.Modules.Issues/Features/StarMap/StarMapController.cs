@@ -58,13 +58,9 @@ public sealed class StarMapController(
 
         var current = await principalAccessor.GetCurrentAsync(ct);
         var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
-        if (wsResult.NotFound)
+        if (wsResult.ToErrorActionResult(this) is { } wsError)
         {
-            return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
-        }
-        if (wsResult.Forbidden)
-        {
-            return Forbid();
+            return wsError;
         }
         if (wsResult.Workspace is null)
         {

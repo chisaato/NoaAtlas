@@ -69,8 +69,12 @@ public sealed class SavedViewsController(
         try
         {
             var current = await principalAccessor.GetCurrentAsync(ct);
-            var ws = await workspaceContext.ResolveCurrentWorkspaceAsync(current.PrincipalId, ct);
-            await jqlCompiler.CompileAsync(req.Jql, current.PrincipalId, ws?.Id, ct);
+            var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+            if (wsResult.InvalidIdentifier)
+            {
+                return BadRequest(new ApiErrorResponse("invalid_workspace_id", "工作空间标识必须为有效的 UUID。"));
+            }
+            await jqlCompiler.CompileAsync(req.Jql, current.PrincipalId, wsResult.Workspace?.Id, ct);
             return Ok(new JqlValidationResponse(true, JqlCompiler.SupportedFields));
         }
         catch (JqlParseException ex)
@@ -88,6 +92,7 @@ public sealed class SavedViewsController(
     [HttpGet("views")]
     [EndpointName("listViews")]
     [ProducesResponseType(typeof(IReadOnlyList<SavedViewResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -95,13 +100,9 @@ public sealed class SavedViewsController(
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
-        if (wsResult.NotFound)
+        if (wsResult.ToErrorActionResult(this) is { } wsError)
         {
-            return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
-        }
-        if (wsResult.Forbidden)
-        {
-            return Forbid();
+            return wsError;
         }
         if (wsResult.Workspace is null)
         {
@@ -147,11 +148,11 @@ public sealed class SavedViewsController(
 
         var current = await principalAccessor.GetCurrentAsync(ct);
         var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
-        if (wsResult.NotFound)
+        if (wsResult.ToErrorActionResult(this) is { } wsError)
         {
-            return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
+            return wsError;
         }
-        if (wsResult.Forbidden || wsResult.Workspace is null)
+        if (wsResult.Workspace is null)
         {
             return Forbid();
         }

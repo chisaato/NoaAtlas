@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import type { AclRole, ProjectAclItem, ProjectVisibility } from '~/types/atlas'
+import {
+  PROJECT_VISIBILITY_META,
+  type AclRole,
+  type ProjectAclItem
+} from '~/types/atlas'
 import {
   getProjectAccessSettingsPath,
   getProjectSettingsPath,
@@ -29,23 +33,7 @@ const aclPrincipalId = ref<string | undefined>(undefined)
 const aclRole = ref<AclRole>('Member')
 const addingAcl = ref(false)
 
-const visibilityMeta: Record<ProjectVisibility, { label: string; desc: string; color: 'neutral' | 'info' | 'primary' }> = {
-  Private: {
-    label: '仅自己可见 (Private)',
-    desc: '仅项目所有者与显式授权成员可访问；添加 ACL 授权后会自动切换为「按授权树共享」。',
-    color: 'neutral'
-  },
-  Shared: {
-    label: '按授权树共享 (Shared)',
-    desc: '项目所有者与命中授权树的成员可访问，授权会沿子项目向下继承。',
-    color: 'info'
-  },
-  Workspace: {
-    label: '工作区成员可见 (Workspace)',
-    desc: '当前工作区内的所有成员均可浏览此项目。',
-    color: 'primary'
-  }
-}
+const visibilityMeta = PROJECT_VISIBILITY_META
 
 async function loadAcl(projectId: string) {
   loadingAcl.value = true
@@ -102,6 +90,10 @@ const roleItems: Array<{ label: string; value: AclRole }> = [
 async function handleAddAcl() {
   const current = project.value
   if (!current || !aclPrincipalId.value) return
+  if (isOfflineNow()) {
+    useOfflineSync().notifyOnlineRequired('添加项目授权')
+    return
+  }
 
   addingAcl.value = true
   try {
@@ -127,6 +119,10 @@ async function handleAddAcl() {
 async function handleUpdateAclRole(entry: ProjectAclItem, role: AclRole) {
   const current = project.value
   if (!current || entry.role === role) return
+  if (isOfflineNow()) {
+    useOfflineSync().notifyOnlineRequired('修改项目授权角色')
+    return
+  }
 
   aclBusyPrincipalId.value = entry.principalId
   try {
@@ -150,6 +146,10 @@ async function handleUpdateAclRole(entry: ProjectAclItem, role: AclRole) {
 async function handleDeleteAcl(entry: ProjectAclItem) {
   const current = project.value
   if (!current) return
+  if (isOfflineNow()) {
+    useOfflineSync().notifyOnlineRequired('移除项目授权')
+    return
+  }
 
   aclBusyPrincipalId.value = entry.principalId
   pendingDeleteAclPrincipalId.value = null

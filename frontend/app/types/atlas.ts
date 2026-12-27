@@ -7,6 +7,7 @@ export type PrincipalKind = Schemas['PrincipalKind']
 export type ProjectVisibility = Schemas['ProjectVisibility']
 export type AclRole = Schemas['AclRole']
 export type WorkspaceRole = Schemas['WorkspaceRole']
+export type WorkspaceOnboardingMode = Schemas['WorkspaceOnboardingMode']
 export type StateCategory = Schemas['StateCategory']
 export type TaskResolution = Schemas['TaskResolution']
 export type TaskPriority = Schemas['TaskPriority']
@@ -123,6 +124,33 @@ export type SavedViewItem = Schemas['SavedViewResponse']
 export type AttachmentItem = Schemas['AttachmentResponse']
 export type WorkspaceItem = Schemas['WorkspaceResponse']
 export type WorkspaceMemberItem = Schemas['WorkspaceMemberResponse']
+
+export const PROJECT_WORKFLOW_INHERIT_VALUE = '__AUTO__' as const
+export const PROJECT_PARENT_ROOT_VALUE = '__ROOT__' as const
+
+export const PROJECT_VISIBILITY_META: Record<ProjectVisibility, { label: string; desc: string; color: 'neutral' | 'info' | 'primary' }> = {
+  Private: {
+    label: '仅自己可见 (Private)',
+    desc: '仅项目所有者本人可见（既有 ACL 不生效）；添加 ACL 授权后会自动切换为「按授权树共享」。',
+    color: 'neutral'
+  },
+  Shared: {
+    label: '按授权树共享 (Shared)',
+    desc: '项目所有者与命中授权树的成员可访问，授权会沿子项目向下继承。',
+    color: 'info'
+  },
+  Workspace: {
+    label: '工作区成员可见 (Workspace)',
+    desc: '工作区正式成员（Owner / Admin / Member）默认可见；访客（Guest）默认无权，需显式授权。',
+    color: 'primary'
+  }
+}
+
+export const PROJECT_VISIBILITY_OPTIONS: Array<{ label: string; value: ProjectVisibility }> = [
+  { label: PROJECT_VISIBILITY_META.Private.label, value: 'Private' },
+  { label: PROJECT_VISIBILITY_META.Shared.label, value: 'Shared' },
+  { label: PROJECT_VISIBILITY_META.Workspace.label, value: 'Workspace' }
+]
 
 export const WORKSPACE_ROLE_META: Record<WorkspaceRole, { label: string; color: 'primary' | 'warning' | 'info' | 'neutral' }> = {
   Owner: { label: '所有者', color: 'primary' },

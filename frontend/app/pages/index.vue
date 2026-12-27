@@ -14,6 +14,22 @@ import {
   type WorkspaceItem
 } from '~/types/atlas'
 import type { ScopeKind } from '~/composables/useAtlasWorkspace'
+import {
+  DEFAULT_TASK_SORT,
+  sortTasks,
+  type TaskSortField
+} from '~/utils/taskSorting'
+import { groupTasksByAxis } from '~/utils/taskGrouping'
+import { handleAuthPageError } from '~/utils/authError'
+import { buildStarMapCacheKey, buildTaskQueryCacheKey } from '~/composables/useAtlasCache'
+import { isOfflineNow } from '~/composables/useOfflineSync'
+import { isTransientOfflineError } from '~/utils/offlineOutbox'
+import {
+  readIndexSessionState,
+  readScrollPosition,
+  writeIndexSessionState,
+  writeScrollPosition
+} from '~/utils/pagePersistence'
 
 const STARMAP_SAFE_NODE_LIMIT = 80
 
@@ -22,6 +38,8 @@ const router = useRouter()
 const toast = useToast()
 const api = useAtlasApi()
 const ws = useAtlasWorkspace()
+const cache = useAtlasCache()
+const sync = useOfflineSync()
 const { openComposer } = useTaskComposer()
 
 function openCreateTask() {
@@ -36,13 +54,10 @@ function openCreateTask() {
 const tasks = ref<TaskItem[]>([])
 const starMap = ref<StarMapGraph>({ nodes: [], edges: [] })
 const loading = ref(false)
-const captureSubmitting = ref(false)
 const searchText = ref('')
 const mobileSidebarOpen = ref(false)
 const mobileSearchOpen = ref(false)
 const mobileSearchInputRef = ref<{ inputRef?: HTMLInputElement | null } | null>(null)
-const quickCaptureRef = ref<{ focus: () => void } | null>(null)
-const pendingCaptureFocus = ref(false)
 const showJqlEditor = ref(false)
 const jqlInput = ref('')
 const jqlError = ref<string | null>(null)
@@ -87,6 +102,7 @@ const hasActiveFilter = computed(() =>
     ws.activeView.value
     || ws.appliedJql.value.trim()
     || ws.quickFilter.value !== 'all'
+    || ws.readyOnly.value
     || searchText.value.trim()
   )
 )
@@ -105,43 +121,42 @@ const cycleProgress = computed(() => {
   return Math.round((c.closedCount / c.taskCount) * 100)
 })
 
-const displaySettingsActive = computed(() =>
-  ws.groupBy.value !== 'none' || ws.columnAxis.value !== 'category' || ws.compactDensity.value
+const isDefaultSort = computed(() =>
+  ws.sortField.value === DEFAULT_TASK_SORT.field && ws.sortDir.value === DEFAULT_TASK_SORT.dir
 )
 
+const listDisplayModified = computed(() =>
+  ws.groupBy.value !== 'none' || ws.compactDensity.value || !isDefaultSort.value
+)
+
+const boardDisplayModified = computed(() =>
+  ws.groupBy.value !== 'none' || ws.columnAxis.value !== 'category' || !isDefaultSort.value
+)
+
+const sortedTasks = computed(() =>
+  sortTasks(tasks.value, ws.sortField.value, ws.sortDir.value)
+)
+
+function resetListDisplay() {
+  ws.groupBy.value = 'none'
+  ws.compactDensity.value = false
+  ws.setTaskSort(DEFAULT_TASK_SORT.field, DEFAULT_TASK_SORT.dir)
+}
+
+function resetBoardDisplay() {
+  ws.groupBy.value = 'none'
+  ws.columnAxis.value = 'category'
+  ws.setTaskSort(DEFAULT_TASK_SORT.field, DEFAULT_TASK_SORT.dir)
+}
+
+function handleSortFieldChange(value: TaskSortField) {
+  ws.setTaskSort(value)
+}
+
 // 列表分组结果（与看板行泳道共享同一份 groupBy 状态，切换模式不丢失）
-const groupedList = computed(() => {
-  const axis = ws.groupBy.value
-  if (axis === 'none') {
-    return [{ key: 'all', label: '', tasks: tasks.value }]
-  }
-
-  const groups = new Map<string, { label: string; tasks: TaskItem[] }>()
-  for (const t of tasks.value) {
-    let key = 'other'
-    let label = '未分组'
-    if (axis === 'category') {
-      key = t.stateCategory
-      label = CATEGORY_META[t.stateCategory].label
-    } else if (axis === 'project') {
-      key = t.projectId
-      label = t.projectPrefix ? `${t.projectPrefix} · ${t.projectName}` : t.projectName
-    } else if (axis === 'assignee') {
-      key = t.assigneePrincipalId ?? 'unassigned'
-      label = t.assigneeName ?? '未认领'
-    } else if (axis === 'priority') {
-      key = t.priority
-      label = PRIORITY_META[t.priority].label
-    }
-
-    if (!groups.has(key)) {
-      groups.set(key, { label, tasks: [] })
-    }
-    groups.get(key)!.tasks.push(t)
-  }
-
-  return Array.from(groups.entries()).map(([key, v]) => ({ key, ...v }))
-})
+const groupedList = computed(() =>
+  groupTasksByAxis(sortedTasks.value, ws.groupBy.value, '')
+)
 
 // 星图子集裁剪：当叠加了 View / Ready / JQL / 搜索词时，仅展示当前子集的节点与内部边
 const scopedStarMap = computed<StarMapGraph>(() => {
@@ -162,7 +177,7 @@ const starMapExceedsLimit = computed(() =>
 // --- 数据加载（范围 × 过滤正交查询，绝不发无范围星图全表请求） ---
 let requestSeq = 0
 
-async function loadWorkspaceData() {
+async function loadWorkspaceData(opts?: { force?: boolean }) {
   if (!ws.scopeId.value) {
     tasks.value = []
     starMap.value = { nodes: [], edges: [] }
@@ -171,8 +186,51 @@ async function loadWorkspaceData() {
 
   const seq = ++requestSeq
   const wantStarMap = ws.displayMode.value === 'starmap'
-  loading.value = true
+  const queryKey = buildTaskQueryCacheKey({
+    scopeKind: ws.scopeKind.value,
+    scopeId: ws.scopeId.value,
+    quickFilter: ws.quickFilter.value,
+    readyOnly: ws.readyOnly.value,
+    appliedJql: ws.appliedJql.value,
+    searchText: searchText.value
+  })
+  const starMapKey = buildStarMapCacheKey(ws.scopeKind.value, ws.scopeId.value)
+
+  // 先水合内存热缓存或 IndexedDB，实现切页 0ms 秒开
+  let hasCached = false
+  const syncTasks = cache.getCachedTaskListSync(queryKey)
+  if (syncTasks) {
+    tasks.value = syncTasks
+    hasCached = true
+  } else {
+    const storedTasks = await cache.readCachedTaskList(queryKey)
+    if (seq !== requestSeq) return
+    if (storedTasks) {
+      tasks.value = storedTasks
+      hasCached = true
+    }
+  }
+
+  if (wantStarMap) {
+    const syncGraph = cache.getCachedStarMapSync(starMapKey)
+    if (syncGraph) {
+      starMap.value = syncGraph
+    } else {
+      const storedGraph = await cache.readCachedStarMap(starMapKey)
+      if (seq !== requestSeq) return
+      if (storedGraph) {
+        starMap.value = storedGraph
+      }
+    }
+  }
+
+  loading.value = !hasCached
   jqlError.value = null
+
+  const revalidateKey = `query:${queryKey}:${wantStarMap ? 'map' : 'list'}`
+  if (!opts?.force && hasCached && !cache.shouldRevalidate(revalidateKey)) {
+    return
+  }
 
   try {
     const params: Parameters<typeof api.listTasks>[0] = {
@@ -188,8 +246,12 @@ async function loadWorkspaceData() {
 
     if (ws.appliedJql.value.trim()) {
       params.jql = ws.appliedJql.value.trim()
+    } else if (ws.quickFilter.value === 'active') {
+      params.category = 'Active'
+    } else if (ws.quickFilter.value === 'open') {
+      params.category = 'Open'
     }
-    if (ws.quickFilter.value === 'ready') {
+    if (ws.readyOnly.value) {
       params.readyOnly = true
     }
 
@@ -207,15 +269,22 @@ async function loadWorkspaceData() {
     if (seq !== requestSeq) return
 
     tasks.value = taskList
+    cache.markRevalidated(revalidateKey)
+    void cache.writeCachedTaskList(queryKey, taskList)
     if (wantStarMap) {
       starMap.value = graphData
+      void cache.writeCachedStarMap(starMapKey, graphData)
     }
   } catch (err) {
     if (seq !== requestSeq) return
+    // 网络暂态异常或离线时保留已水合的本地缓存，不弹打扰错误
+    if (hasCached && err instanceof Error && err.name === 'AuthTransientError') {
+      return
+    }
     const msg = err instanceof Error ? err.message : '加载任务失败'
     if (ws.appliedJql.value.trim()) {
       jqlError.value = msg
-    } else {
+    } else if (!hasCached) {
       toast.add({ title: '加载失败', description: msg, color: 'error' })
     }
   } finally {
@@ -225,24 +294,103 @@ async function loadWorkspaceData() {
   }
 }
 
-async function refreshAll() {
-  try {
-    await ws.refreshMetadata()
-    jqlInput.value = ws.appliedJql.value
-    await loadWorkspaceData()
-  } catch (err) {
-    if (err instanceof Error && 'status' in err && (err as { status: number }).status === 401) {
-      await router.replace('/login?redirect=/')
-      return
-    }
-    if (err instanceof Error && err.name === 'AuthTransientError') {
-      return
-    }
-    toast.add({
-      title: '初始化失败',
-      description: err instanceof Error ? err.message : '无法连接后端服务',
-      color: 'error'
+const sessionStateHydrated = ref(false)
+let indexScrollEl: HTMLElement | null = null
+
+function hydrateIndexSessionState() {
+  if (sessionStateHydrated.value) return
+  const ns = cache.resolveNamespace()
+  if (!ns) return
+  sessionStateHydrated.value = true
+  const saved = readIndexSessionState(ns.userId, ns.workspaceId)
+  if (!saved) return
+  searchText.value = saved.searchText
+  mobileSearchOpen.value = saved.mobileSearchOpen
+  showJqlEditor.value = saved.showJqlEditor
+  if (saved.jqlInput) {
+    jqlInput.value = saved.jqlInput
+  }
+}
+
+watch(
+  [searchText, mobileSearchOpen, showJqlEditor, jqlInput],
+  () => {
+    const ns = cache.resolveNamespace()
+    if (!ns || !sessionStateHydrated.value) return
+    writeIndexSessionState(ns.userId, ns.workspaceId, {
+      searchText: searchText.value,
+      mobileSearchOpen: mobileSearchOpen.value,
+      showJqlEditor: showJqlEditor.value,
+      jqlInput: jqlInput.value
     })
+  }
+)
+
+function resolveIndexScrollEl(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('#atlas-main-panel [data-slot="body"]')
+}
+
+function resolveBoardHorizontalScrollEl(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('#atlas-main-panel [data-atlas-board-scroll]')
+}
+
+function captureIndexScroll() {
+  const ns = cache.resolveNamespace()
+  const el = indexScrollEl ?? resolveIndexScrollEl()
+  if (!ns || !el) return
+  const boardEl = ws.displayMode.value === 'board' ? resolveBoardHorizontalScrollEl() : null
+  writeScrollPosition(ns.userId, ns.workspaceId, `index:${ws.displayMode.value}`, {
+    top: el.scrollTop,
+    left: boardEl ? boardEl.scrollLeft : el.scrollLeft
+  })
+}
+
+function restoreIndexScroll() {
+  const ns = cache.resolveNamespace()
+  if (!ns) return
+  const pos = readScrollPosition(ns.userId, ns.workspaceId, `index:${ws.displayMode.value}`)
+  if (!pos) return
+  void nextTick(() => {
+    const el = indexScrollEl ?? resolveIndexScrollEl()
+    if (el) {
+      el.scrollTop = pos.top
+      if (ws.displayMode.value !== 'board') {
+        el.scrollLeft = pos.left
+      }
+    }
+    if (ws.displayMode.value === 'board') {
+      const boardEl = resolveBoardHorizontalScrollEl()
+      if (boardEl) {
+        boardEl.scrollLeft = pos.left
+      }
+    }
+  })
+}
+
+async function refreshAll(opts?: { force?: boolean }) {
+  try {
+    await ws.hydrateCachedMetadata()
+    hydrateIndexSessionState()
+    if (ws.meta.value.loaded && ws.scopeId.value) {
+      if (!jqlInput.value) jqlInput.value = ws.appliedJql.value
+      void loadWorkspaceData(opts).then(() => restoreIndexScroll())
+    }
+    await ws.refreshMetadata(opts)
+    hydrateIndexSessionState()
+    if (!showJqlEditor.value) {
+      jqlInput.value = ws.appliedJql.value
+    }
+    await loadWorkspaceData(opts)
+    restoreIndexScroll()
+  } catch (err) {
+    if (await handleAuthPageError(err, router, route)) return
+    if (!ws.meta.value.loaded) {
+      toast.add({
+        title: '初始化失败',
+        description: err instanceof Error ? err.message : '无法连接后端服务',
+        color: 'error'
+      })
+    }
   }
 }
 
@@ -260,41 +408,73 @@ function hasCaptureShortcutQuery() {
   return Array.isArray(raw) ? raw.includes('1') : raw === '1'
 }
 
-// PWA Shortcut（/?capture=1）：清理 query 参数并聚焦速记输入框
+// PWA Shortcut（/?capture=1）：清理 query 参数并直接打开新建任务
 async function consumeCaptureShortcut() {
   if (!hasCaptureShortcutQuery()) return
-  pendingCaptureFocus.value = true
   const nextQuery = { ...route.query }
   delete nextQuery.capture
   await router.replace({ query: nextQuery })
+  openCreateTask()
 }
 
 watch(
-  () => route.query.capture,
-  () => {
+  [() => ws.meta.value.loaded, () => route.query.capture],
+  ([loaded]) => {
+    if (!loaded) return
     void consumeCaptureShortcut()
   },
   { immediate: true }
 )
 
-watch(
-  [pendingCaptureFocus, hasExplicitScope, quickCaptureRef],
-  ([pending, scoped, bar]) => {
-    if (!pending || !scoped || !bar) return
-    pendingCaptureFocus.value = false
-    void nextTick(() => {
-      bar.focus()
-    })
-  }
+const anyOverlayOpen = computed(() =>
+  mobileSidebarOpen.value
+  || createTaskOpen.value
+  || createViewOpen.value
+  || cycleModalOpen.value
+  || cycleTasksModalOpen.value
+  || projectModalOpen.value
+  || workspaceModalOpen.value
 )
 
+function handleGlobalKeydown(e: KeyboardEvent) {
+  if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return
+  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+  if (e.key !== 'c' && e.key !== 'C') return
+  if (anyOverlayOpen.value || !hasExplicitScope.value) return
+  if (document.querySelector('[role="menu"][data-state="open"]')) return
+
+  const target = e.target as HTMLElement | null
+  if (target) {
+    const tag = target.tagName
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
+      return
+    }
+    if (target.closest('[contenteditable="true"], [role="dialog"], [role="listbox"], [role="menu"]')) {
+      return
+    }
+  }
+
+  e.preventDefault()
+  openCreateTask()
+}
+
+function handleBackgroundRevalidate() {
+  if (document.visibilityState === 'hidden') return
+  if (!navigator.onLine) return
+  void refreshAll()
+}
+
 onMounted(() => {
+  indexScrollEl = resolveIndexScrollEl()
+  window.addEventListener('keydown', handleGlobalKeydown)
+  window.addEventListener('online', handleBackgroundRevalidate)
+  document.addEventListener('visibilitychange', handleBackgroundRevalidate)
   void refreshAll()
 })
 
 // 任意范围/过滤/展示切换时刷新数据，并重置大图放行标记
 watch(
-  [ws.scopeKind, ws.scopeId, ws.quickFilter, ws.appliedJql, ws.displayMode],
+  [ws.scopeKind, ws.scopeId, ws.quickFilter, ws.readyOnly, ws.appliedJql, ws.displayMode],
   () => {
     forceRenderLargeGraph.value = false
     void loadWorkspaceData()
@@ -316,7 +496,14 @@ watch(searchText, () => {
   }, 220)
 })
 
+onBeforeUnmount(() => {
+  captureIndexScroll()
+})
+
 onUnmounted(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown)
+  window.removeEventListener('online', handleBackgroundRevalidate)
+  document.removeEventListener('visibilitychange', handleBackgroundRevalidate)
   if (searchTimer) clearTimeout(searchTimer)
 })
 
@@ -350,6 +537,12 @@ async function applyCustomJql() {
     return
   }
 
+  if (isOfflineNow()) {
+    jqlError.value = '需联网操作：离线状态下无法校验自定义 JQL'
+    sync.notifyOnlineRequired('JQL 语法校验')
+    return
+  }
+
   try {
     const check = await api.validateJql(q)
     if (!check.valid) {
@@ -358,6 +551,7 @@ async function applyCustomJql() {
     }
     jqlError.value = null
     ws.activeViewId.value = undefined
+    ws.quickFilter.value = 'all'
     if (ws.appliedJql.value === q) {
       void loadWorkspaceData()
       return
@@ -375,53 +569,7 @@ function openTaskPage(taskOrKey: TaskItem | string) {
   void router.push(`/tasks/${encodeURIComponent(key)}`)
 }
 
-// --- 任务创建 / 速记 / 状态流转 ---
-async function handleQuickCapture(
-  payload: { title: string; projectId?: string; emoji?: string; cycleId?: string; continuousAdd: boolean },
-  done: (ok: boolean) => void
-) {
-  captureSubmitting.value = true
-  try {
-    const created = await api.createTask({
-      title: payload.title,
-      projectId: payload.projectId,
-      emoji: payload.emoji,
-      cycleId: payload.cycleId
-    })
-    done(true)
-    const targetKey = getTaskRouteKey(created)
-    if (payload.continuousAdd) {
-      toast.add({
-        title: `已录入 ${created.displayKey}`,
-        description: created.title,
-        color: 'success',
-        actions: [{
-          label: '打开',
-          onClick: () => openTaskPage(targetKey)
-        }]
-      })
-      await refreshAll()
-      return
-    }
-    toast.add({
-      title: `已录入 ${created.displayKey}`,
-      description: created.title,
-      color: 'success'
-    })
-    await refreshAll()
-    openTaskPage(targetKey)
-  } catch (err) {
-    done(false)
-    toast.add({
-      title: '录入失败',
-      description: err instanceof Error ? err.message : '请检查项目权限',
-      color: 'error'
-    })
-  } finally {
-    captureSubmitting.value = false
-  }
-}
-
+// --- 任务创建 / 状态流转 ---
 async function handleCreateTask(
   payload: {
     title: string
@@ -435,7 +583,40 @@ async function handleCreateTask(
   done: (ok: boolean) => void
 ) {
   createTaskSubmitting.value = true
+  const targetProject = ws.meta.value.projects.find(p => p.id === payload.projectId)
+  const queueCreate = async () => {
+    const localTask = await sync.enqueueCreateTask({
+      title: payload.title,
+      projectId: payload.projectId,
+      priority: payload.priority,
+      cycleId: payload.cycleId,
+      emoji: payload.emoji,
+      descriptionMd: payload.descriptionMd
+    }, targetProject)
+    done(true)
+    tasks.value = [localTask as unknown as TaskItem, ...tasks.value.filter(t => t.id !== localTask.id)]
+    if (payload.continuousAdd) {
+      toast.add({
+        title: '已加入待同步队列',
+        description: `${localTask.title}（恢复联网后自动同步）`,
+        color: 'warning'
+      })
+      return
+    }
+    createTaskOpen.value = false
+    toast.add({
+      title: '已离线暂存任务',
+      description: '恢复网络后将自动创建并替换编号',
+      color: 'warning'
+    })
+    openTaskPage(localTask.id)
+  }
+
   try {
+    if (isOfflineNow()) {
+      await queueCreate()
+      return
+    }
     const created = await api.createTask({
       title: payload.title,
       projectId: payload.projectId,
@@ -456,7 +637,7 @@ async function handleCreateTask(
           onClick: () => openTaskPage(targetKey)
         }]
       })
-      await refreshAll()
+      await refreshAll({ force: true })
       return
     }
     createTaskOpen.value = false
@@ -465,9 +646,13 @@ async function handleCreateTask(
       description: created.title,
       color: 'success'
     })
-    await refreshAll()
+    await refreshAll({ force: true })
     openTaskPage(targetKey)
   } catch (err) {
+    if (isTransientOfflineError(err)) {
+      await queueCreate()
+      return
+    }
     done(false)
     toast.add({
       title: '创建任务失败',
@@ -481,11 +666,26 @@ async function handleCreateTask(
 
 async function handleToggleComplete(task: TaskItem) {
   const targetCategory: StateCategory = task.stateCategory === 'Closed' ? 'Open' : 'Closed'
+  const optimisticApply = () => {
+    tasks.value = tasks.value.map(t => (t.id === task.id ? { ...t, stateCategory: targetCategory } : t))
+  }
   try {
+    if (isOfflineNow() || task.id.startsWith('local-')) {
+      optimisticApply()
+      await sync.enqueueUpdateTask({ taskId: task.id, targetCategory }, `${task.displayKey} ${task.title}`)
+      toast.add({ title: '已暂存状态修改，联网后同步', color: 'warning' })
+      return
+    }
     await api.updateTask(task.id, { targetCategory })
-    await loadWorkspaceData()
-    await ws.refreshMetadata()
+    await loadWorkspaceData({ force: true })
+    await ws.refreshMetadata({ force: true })
   } catch (err) {
+    if (isTransientOfflineError(err)) {
+      optimisticApply()
+      await sync.enqueueUpdateTask({ taskId: task.id, targetCategory }, `${task.displayKey} ${task.title}`)
+      toast.add({ title: '已暂存状态修改，联网后同步', color: 'warning' })
+      return
+    }
     toast.add({
       title: '状态更新失败',
       description: err instanceof Error ? err.message : '未知错误',
@@ -498,15 +698,49 @@ async function handleMoveTask(
   task: TaskItem,
   target: { category?: StateCategory; stateId?: string; priority?: TaskPriority }
 ) {
+  const optimisticApply = () => {
+    tasks.value = tasks.value.map(t => (
+      t.id === task.id
+        ? {
+            ...t,
+            stateCategory: target.category ?? t.stateCategory,
+            stateId: target.stateId ?? t.stateId,
+            priority: target.priority ?? t.priority
+          }
+        : t
+    ))
+  }
   try {
+    if (isOfflineNow() || task.id.startsWith('local-')) {
+      optimisticApply()
+      await sync.enqueueUpdateTask({
+        taskId: task.id,
+        targetCategory: target.category,
+        stateId: target.stateId,
+        priority: target.priority
+      }, `${task.displayKey} ${task.title}`)
+      toast.add({ title: '已暂存变更，联网后同步', color: 'warning' })
+      return
+    }
     await api.updateTask(task.id, {
       targetCategory: target.category,
       stateId: target.stateId,
       priority: target.priority
     })
-    await loadWorkspaceData()
-    await ws.refreshMetadata()
+    await loadWorkspaceData({ force: true })
+    await ws.refreshMetadata({ force: true })
   } catch (err) {
+    if (isTransientOfflineError(err)) {
+      optimisticApply()
+      await sync.enqueueUpdateTask({
+        taskId: task.id,
+        targetCategory: target.category,
+        stateId: target.stateId,
+        priority: target.priority
+      }, `${task.displayKey} ${task.title}`)
+      toast.add({ title: '已暂存变更，联网后同步', color: 'warning' })
+      return
+    }
     toast.add({
       title: '移动失败',
       description: err instanceof Error ? err.message : '未知错误',
@@ -542,9 +776,7 @@ async function handleCreateView(payload: { name: string; jql: string }) {
     })
     createViewOpen.value = false
     await ws.refreshMetadata()
-    ws.activeViewId.value = created.id
-    ws.appliedJql.value = created.jql
-    ws.quickFilter.value = 'all'
+    ws.activateView(created)
     toast.add({ title: `已保存视图「${created.name}」`, color: 'success' })
   } catch (err) {
     createViewError.value = err instanceof Error ? err.message : '保存视图失败'
@@ -690,7 +922,7 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
       @switch-principal="handleSwitchPrincipal"
     />
 
-    <UDashboardPanel>
+    <UDashboardPanel id="atlas-main-panel">
       <template #header>
         <!-- 第三层：常驻顶栏（搜索 + 三段展示 + 常驻显示设置 + 新建任务 + 刷新，位置永远稳定不跳动） -->
         <div class="pt-safe">
@@ -753,69 +985,15 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
                   />
                 </div>
 
-                <!-- 常驻「显示」设置按钮：所有展示模式下始终存在，不忽隐忽现 -->
-                <UPopover class="hidden md:block">
-                  <UButton
-                    size="sm"
-                    :color="displaySettingsActive ? 'primary' : 'neutral'"
-                    :variant="displaySettingsActive ? 'soft' : 'outline'"
-                    icon="i-lucide-sliders-horizontal"
-                    label="显示"
-                  />
-
-                  <template #content>
-                    <div class="w-76 p-4 space-y-3.5">
-                      <UFormField label="行分组 / 泳道">
-                        <USelect
-                          v-model="ws.groupBy.value"
-                          :items="groupByItems"
-                          size="sm"
-                          class="w-full"
-                        />
-                      </UFormField>
-
-                      <UFormField label="看板列轴">
-                        <USelect
-                          v-model="ws.columnAxis.value"
-                          :items="columnAxisItems"
-                          size="sm"
-                          class="w-full"
-                        />
-                        <p
-                          v-if="isCrossProjectWorkflowFallback"
-                          class="mt-1.5 text-xs text-warning"
-                        >
-                          当前为跨项目 Cycle，各项目工作流不同，看板已按阶段三态对齐。
-                        </p>
-                      </UFormField>
-
-                      <div class="flex items-center justify-between pt-2.5 border-t border-default">
-                        <UCheckbox
-                          v-model="ws.compactDensity.value"
-                          label="紧凑列表密度"
-                          size="sm"
-                        />
-                        <UButton
-                          v-if="displaySettingsActive"
-                          size="xs"
-                          color="neutral"
-                          variant="ghost"
-                          label="重置"
-                          @click="() => { ws.groupBy.value = 'none'; ws.columnAxis.value = 'category'; ws.compactDensity.value = false }"
-                        />
-                      </div>
-                    </div>
-                  </template>
-                </UPopover>
-
                 <UButton
                   size="sm"
                   color="primary"
                   icon="i-lucide-plus"
-                  aria-label="新建任务"
+                  aria-label="新建任务 (快捷键 C)"
                   @click="openCreateTask"
                 >
                   <span class="hidden sm:inline">新建任务</span>
+                  <UKbd value="C" size="sm" class="hidden sm:inline-flex ml-0.5 opacity-85" />
                 </UButton>
 
                 <UButton
@@ -825,7 +1003,7 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
                   icon="i-lucide-refresh-cw"
                   :loading="loading"
                   aria-label="刷新任务列表"
-                  @click="refreshAll"
+                  @click="refreshAll({ force: true })"
                 />
               </div>
             </template>
@@ -865,110 +1043,19 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
           />
         </div>
 
-        <!-- 移动端核心上下文与过滤条（< md）：保留全部/Ready、当前 View/JQL 取消芯片及 Cycle 进度与管理任务 -->
+        <!-- 第二层：仿 Linear 快捷状态过滤条（全端统一语义；JQL 与 Ready 收进高级筛选） -->
         <div
           v-if="hasExplicitScope"
-          class="md:hidden flex flex-wrap items-center justify-between gap-1.5 border-b border-default bg-elevated/20 px-3 py-1.5"
+          class="flex flex-wrap items-center justify-between gap-2 border-b border-default bg-elevated/25 px-3 py-1.5 sm:px-4 sm:py-2"
         >
           <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-            <UButton
-              size="xs"
-              :color="ws.quickFilter.value === 'all' && !ws.activeView.value && !ws.appliedJql.value ? 'primary' : 'neutral'"
-              :variant="ws.quickFilter.value === 'all' && !ws.activeView.value && !ws.appliedJql.value ? 'soft' : 'ghost'"
-              label="全部"
-              @click="ws.clearFilter()"
-            />
-            <UButton
-              size="xs"
-              :color="ws.quickFilter.value === 'ready' ? 'primary' : 'neutral'"
-              :variant="ws.quickFilter.value === 'ready' ? 'soft' : 'ghost'"
-              icon="i-lucide-zap"
-              label="Ready"
-              @click="ws.quickFilter.value = ws.quickFilter.value === 'ready' ? 'all' : 'ready'"
-            />
-
-            <UBadge
-              v-if="ws.activeView.value"
-              color="primary"
-              variant="soft"
-              size="xs"
-              class="gap-1 max-w-44"
-            >
-              <span class="truncate">{{ ws.activeView.value.name }}</span>
-              <button
-                type="button"
-                class="shrink-0 hover:text-default"
-                aria-label="取消视图过滤"
-                @click="ws.clearFilter()"
-              >
-                <UIcon name="i-lucide-x" class="size-3" />
-              </button>
-            </UBadge>
-
-            <UBadge
-              v-else-if="ws.appliedJql.value"
-              color="primary"
-              variant="soft"
-              size="xs"
-              class="gap-1 font-mono max-w-44"
-            >
-              <span class="truncate">JQL</span>
-              <button
-                type="button"
-                class="shrink-0 hover:text-default"
-                aria-label="清空 JQL"
-                @click="ws.clearFilter()"
-              >
-                <UIcon name="i-lucide-x" class="size-3" />
-              </button>
-            </UBadge>
-          </div>
-
-          <div v-if="ws.activeCycle.value" class="flex items-center gap-2 shrink-0">
-            <div class="flex items-center gap-1.5">
-              <div class="h-1.5 w-14 rounded-full bg-elevated overflow-hidden">
-                <div class="h-full bg-primary transition-all" :style="{ width: `${cycleProgress}%` }" />
-              </div>
-              <span class="font-mono text-xs text-muted tabular-nums">
-                {{ ws.activeCycle.value.closedCount }}/{{ ws.activeCycle.value.taskCount }}
-              </span>
-            </div>
-            <UButton
-              size="xs"
-              color="neutral"
-              variant="outline"
-              icon="i-lucide-list-plus"
-              label="管理任务"
-              @click="cycleTasksModalOpen = true"
-            />
-          </div>
-          <span v-else class="font-mono text-xs text-muted tabular-nums shrink-0">
-            {{ tasks.length }} 条
-          </span>
-        </div>
-
-        <!-- 第二层：过滤条（View 与 JQL 叠加到当前范围，不绑定死展示形态） -->
-        <div
-          v-if="hasExplicitScope"
-          class="hidden md:flex flex-wrap items-center justify-between gap-2 border-b border-default bg-elevated/20 px-4 py-2"
-        >
-          <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <!-- 范围属性标签 -->
-            <UBadge
-              v-if="ws.activeProject.value"
-              color="neutral"
-              variant="subtle"
-              size="sm"
-            >
-              {{ ws.activeProject.value.isImplicit ? '速记本' : ws.activeProject.value.effectiveWorkflow.name }}
-            </UBadge>
-
-            <template v-else-if="ws.activeCycle.value">
+            <!-- Cycle 场景保留状态、进度条与管理任务入口 -->
+            <template v-if="ws.activeCycle.value">
               <UBadge :color="ws.activeCycle.value.isActive ? 'success' : 'neutral'" variant="subtle" size="sm">
                 {{ ws.activeCycle.value.isActive ? '进行中 Cycle' : '规划中 Cycle' }}
               </UBadge>
-              <div class="flex items-center gap-2 px-1">
-                <div class="h-1.5 w-20 rounded-full bg-elevated overflow-hidden">
+              <div class="flex items-center gap-1.5 px-1">
+                <div class="h-1.5 w-14 sm:w-20 rounded-full bg-elevated overflow-hidden">
                   <div class="h-full bg-primary transition-all" :style="{ width: `${cycleProgress}%` }" />
                 </div>
                 <span class="font-mono text-xs text-muted tabular-nums">
@@ -976,33 +1063,70 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
                 </span>
               </div>
               <UButton
-                size="sm"
+                size="xs"
                 color="neutral"
                 variant="outline"
                 icon="i-lucide-list-plus"
-                label="管理 Cycle 任务"
+                label="管理任务"
                 @click="cycleTasksModalOpen = true"
               />
+              <div class="hidden sm:block h-4 w-px bg-default mx-0.5" />
             </template>
 
-            <div class="h-4 w-px bg-default mx-0.5" />
-
-            <!-- 快捷过滤 -->
+            <!-- 仿 Linear 快捷状态胶囊 -->
             <UButton
-              size="sm"
+              size="xs"
+              :color="ws.quickFilter.value === 'active' && !ws.activeView.value && !ws.appliedJql.value ? 'primary' : 'neutral'"
+              :variant="ws.quickFilter.value === 'active' && !ws.activeView.value && !ws.appliedJql.value ? 'soft' : 'ghost'"
+              label="进行中"
+              class="rounded-full px-2.5"
+              @click="ws.setQuickFilter('active')"
+            />
+            <UButton
+              size="xs"
+              :color="ws.quickFilter.value === 'open' && !ws.activeView.value && !ws.appliedJql.value ? 'primary' : 'neutral'"
+              :variant="ws.quickFilter.value === 'open' && !ws.activeView.value && !ws.appliedJql.value ? 'soft' : 'ghost'"
+              label="待处理"
+              class="rounded-full px-2.5"
+              @click="ws.setQuickFilter('open')"
+            />
+            <UButton
+              size="xs"
               :color="ws.quickFilter.value === 'all' && !ws.activeView.value && !ws.appliedJql.value ? 'primary' : 'neutral'"
               :variant="ws.quickFilter.value === 'all' && !ws.activeView.value && !ws.appliedJql.value ? 'soft' : 'ghost'"
               label="全部"
-              @click="ws.clearFilter()"
+              class="rounded-full px-2.5"
+              @click="ws.setQuickFilter('all')"
             />
             <UButton
-              size="sm"
-              :color="ws.quickFilter.value === 'ready' ? 'primary' : 'neutral'"
-              :variant="ws.quickFilter.value === 'ready' ? 'soft' : 'ghost'"
-              icon="i-lucide-zap"
-              label="可推进 Ready"
-              @click="ws.quickFilter.value = ws.quickFilter.value === 'ready' ? 'all' : 'ready'"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-layers"
+              aria-label="新建视图过滤器"
+              title="新建视图过滤器"
+              @click="openCreateViewModal"
             />
+
+            <!-- 可推进 Ready 启用芯片 -->
+            <UBadge
+              v-if="ws.readyOnly.value"
+              color="primary"
+              variant="soft"
+              size="sm"
+              class="gap-1"
+            >
+              <UIcon name="i-lucide-zap" class="size-3" />
+              <span>可推进 Ready</span>
+              <button
+                type="button"
+                class="shrink-0 hover:text-default"
+                aria-label="取消可推进筛选"
+                @click="ws.readyOnly.value = false"
+              >
+                <UIcon name="i-lucide-x" class="size-3" />
+              </button>
+            </UBadge>
 
             <!-- 已套用的 View 过滤器芯片 -->
             <UBadge
@@ -1010,16 +1134,16 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
               color="primary"
               variant="soft"
               size="sm"
-              class="gap-1.5"
+              class="gap-1 max-w-48"
             >
-              <span>View: {{ ws.activeView.value.name }}</span>
+              <span class="truncate">{{ ws.activeView.value.name }}</span>
               <button
                 type="button"
-                class="hover:text-default"
+                class="shrink-0 hover:text-default"
                 aria-label="取消视图过滤"
-                @click="ws.clearFilter()"
+                @click="ws.clearJqlOrViewFilter()"
               >
-                <UIcon name="i-lucide-x" class="size-3.5" />
+                <UIcon name="i-lucide-x" class="size-3" />
               </button>
             </UBadge>
 
@@ -1028,36 +1152,39 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
               color="primary"
               variant="soft"
               size="sm"
-              class="gap-1.5 font-mono"
+              class="gap-1 font-mono max-w-56"
             >
-              <span>JQL: {{ ws.appliedJql.value }}</span>
+              <span class="truncate">JQL: {{ ws.appliedJql.value }}</span>
               <button
                 type="button"
-                class="hover:text-default"
+                class="shrink-0 hover:text-default"
                 aria-label="清空 JQL"
-                @click="ws.clearFilter()"
+                @click="ws.clearJqlOrViewFilter()"
               >
-                <UIcon name="i-lucide-x" class="size-3.5" />
+                <UIcon name="i-lucide-x" class="size-3" />
               </button>
             </UBadge>
           </div>
 
-          <div class="flex items-center gap-2 shrink-0">
+          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <UButton
-              size="sm"
-              :color="showJqlEditor || ws.appliedJql.value ? 'primary' : 'neutral'"
-              variant="ghost"
-              icon="i-lucide-terminal"
-              label="JQL"
+              size="xs"
+              :color="showJqlEditor || ws.appliedJql.value || ws.readyOnly.value ? 'primary' : 'neutral'"
+              :variant="showJqlEditor || ws.appliedJql.value || ws.readyOnly.value ? 'soft' : 'ghost'"
+              icon="i-lucide-filter"
+              aria-label="高级筛选与 JQL"
               @click="showJqlEditor = !showJqlEditor"
-            />
+            >
+              <span class="hidden sm:inline">筛选 / JQL</span>
+            </UButton>
             <UButton
               v-if="ws.appliedJql.value && !ws.activeView.value"
-              size="sm"
+              size="xs"
               color="primary"
               variant="soft"
               icon="i-lucide-bookmark-plus"
               label="存为 View"
+              class="hidden sm:inline-flex"
               @click="openCreateViewModal"
             />
             <span class="font-mono text-xs text-muted tabular-nums">
@@ -1066,36 +1193,44 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
           </div>
         </div>
 
-        <!-- 可折叠 JQL 编辑行 -->
+        <!-- 默认折叠的高级筛选 / JQL 面板 -->
         <div
           v-if="hasExplicitScope && showJqlEditor"
-          class="hidden md:flex items-center gap-2 border-b border-default bg-default px-4 py-2.5"
+          class="border-b border-default bg-default px-3 py-2.5 sm:px-4"
         >
-          <form class="flex flex-1 items-center gap-2" @submit.prevent="applyCustomJql">
+          <form class="flex flex-col gap-2.5 sm:flex-row sm:items-center" @submit.prevent="applyCustomJql">
             <UInput
               v-model="jqlInput"
               icon="i-lucide-terminal"
               size="sm"
-              placeholder="在当前范围内过滤，如: category != Closed AND priority in (Urgent, High)"
-              class="flex-1 max-w-2xl font-mono"
+              placeholder="JQL 过滤，如: category != Closed AND priority in (Urgent, High)"
+              :ui="{ base: 'text-base sm:text-sm font-mono' }"
+              class="min-w-0 flex-1 max-w-2xl"
             />
-            <UButton type="submit" size="sm" color="neutral" variant="soft" label="应用" />
-            <UButton
-              v-if="ws.appliedJql.value"
-              size="sm"
-              color="neutral"
-              variant="ghost"
-              label="清空"
-              @click="ws.clearFilter()"
-            />
-            <UButton
-              size="sm"
-              color="primary"
-              variant="ghost"
-              icon="i-lucide-bookmark-plus"
-              label="存为 View"
-              @click="openCreateViewModal"
-            />
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <UCheckbox
+                v-model="ws.readyOnly.value"
+                label="仅看可推进（未被阻塞）"
+                size="sm"
+              />
+              <UButton type="submit" size="xs" color="neutral" variant="soft" label="应用" />
+              <UButton
+                v-if="ws.appliedJql.value || ws.readyOnly.value"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                label="清空"
+                @click="ws.clearFilter()"
+              />
+              <UButton
+                size="xs"
+                color="primary"
+                variant="ghost"
+                icon="i-lucide-bookmark-plus"
+                label="存为 View"
+                @click="openCreateViewModal"
+              />
+            </div>
           </form>
         </div>
       </template>
@@ -1120,19 +1255,28 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
             icon="i-lucide-alert-circle"
           />
 
-          <QuickCaptureBar
-            ref="quickCaptureRef"
-            :projects="ws.meta.value.projects"
-            :default-project-id="ws.activeProject.value?.id"
-            :active-cycle-id="ws.activeCycle.value?.id"
-            :submitting="captureSubmitting"
-            @submit="handleQuickCapture"
-          />
+          <!-- 移动端 (< md) 素净列表 + 就近排序控制 -->
+          <div class="md:hidden space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-0.5">
+              <TaskSortControl
+                :model-value="ws.sortField.value"
+                :dir="ws.sortDir.value"
+                aria-label="任务排序字段"
+                @update:model-value="handleSortFieldChange"
+                @toggle-dir="ws.toggleTaskSortDir()"
+              />
+              <UButton
+                v-if="!isDefaultSort"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                label="重置"
+                @click="ws.setTaskSort(DEFAULT_TASK_SORT.field, DEFAULT_TASK_SORT.dir)"
+              />
+            </div>
 
-          <!-- 移动端 (< md) 保持克制：快速录入 + 素净列表 -->
-          <div class="md:hidden">
             <TaskListView
-              :tasks="tasks"
+              :tasks="sortedTasks"
               :loading="loading"
               :show-project-badge="ws.scopeKind.value === 'cycle'"
               :compact="ws.compactDensity.value"
@@ -1143,40 +1287,135 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
 
           <!-- 桌面端 (md+) -->
           <div class="hidden md:block">
-            <!-- 列表模式（支持按 groupBy 行分组） -->
+            <!-- 列表模式：就近提供排序、分组与紧凑密度 -->
             <template v-if="ws.displayMode.value === 'list'">
-              <div class="space-y-4">
-                <div v-for="group in groupedList" :key="group.key" class="space-y-1.5">
-                  <div v-if="group.label" class="flex items-center gap-2 px-1 text-xs font-medium text-muted">
-                    <span>{{ group.label }}</span>
-                    <span class="font-mono text-xs">{{ group.tasks.length }}</span>
+              <div class="space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 px-0.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <TaskSortControl
+                      :model-value="ws.sortField.value"
+                      :dir="ws.sortDir.value"
+                      aria-label="列表排序字段"
+                      @update:model-value="handleSortFieldChange"
+                      @toggle-dir="ws.toggleTaskSortDir()"
+                    />
+
+                    <div class="h-4 w-px bg-default" />
+
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-xs text-muted">分组</span>
+                      <USelect
+                        v-model="ws.groupBy.value"
+                        :items="groupByItems"
+                        size="xs"
+                        class="w-32"
+                        aria-label="列表分组维度"
+                      />
+                    </div>
+
+                    <UButton
+                      size="xs"
+                      :color="ws.compactDensity.value ? 'primary' : 'neutral'"
+                      :variant="ws.compactDensity.value ? 'soft' : 'outline'"
+                      icon="i-lucide-rows-3"
+                      label="紧凑"
+                      @click="ws.compactDensity.value = !ws.compactDensity.value"
+                    />
                   </div>
-                  <TaskListView
-                    :tasks="group.tasks"
-                    :loading="loading"
-                    :show-project-badge="ws.scopeKind.value === 'cycle'"
-                    :compact="ws.compactDensity.value"
-                    @select="openTaskPage"
-                    @toggle-complete="handleToggleComplete"
+
+                  <UButton
+                    v-if="listDisplayModified"
+                    size="xs"
+                    color="neutral"
+                    variant="ghost"
+                    label="重置显示"
+                    @click="resetListDisplay"
                   />
+                </div>
+
+                <div class="space-y-4">
+                  <div v-for="group in groupedList" :key="group.key" class="space-y-1.5">
+                    <div v-if="group.label" class="flex items-center gap-2 px-1 text-xs font-medium text-muted">
+                      <span>{{ group.label }}</span>
+                      <span class="font-mono text-xs">{{ group.tasks.length }}</span>
+                    </div>
+                    <TaskListView
+                      :tasks="group.tasks"
+                      :loading="loading"
+                      :show-project-badge="ws.scopeKind.value === 'cycle'"
+                      :compact="ws.compactDensity.value"
+                      @select="openTaskPage"
+                      @toggle-complete="handleToggleComplete"
+                    />
+                  </div>
                 </div>
               </div>
             </template>
 
-            <!-- 看板模式（泳道由常驻显示设置 groupBy 驱动，不再单独占顶栏 Tab） -->
-            <TaskBoardView
-              v-else-if="ws.displayMode.value === 'board'"
-              :tasks="tasks"
-              :projects="ws.meta.value.projects"
-              :active-project="ws.activeProject.value"
-              :column-axis="effectiveColumnAxis"
-              :swimlane-axis="ws.groupBy.value"
-              @select="openTaskPage"
-              @move-task="handleMoveTask"
-              @toggle-complete="handleToggleComplete"
-            />
+            <!-- 看板模式：泳道、列轴与列内排序就近下沉至此 -->
+            <div v-else-if="ws.displayMode.value === 'board'" class="space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 px-0.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-xs text-muted">泳道</span>
+                    <USelect
+                      v-model="ws.groupBy.value"
+                      :items="groupByItems"
+                      size="xs"
+                      class="w-32"
+                      aria-label="看板泳道"
+                    />
+                  </div>
 
-            <!-- 星图模式（强制显式范围 + 过滤子集裁剪 + 大图节点门槛） -->
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-xs text-muted">列轴</span>
+                    <USelect
+                      v-model="ws.columnAxis.value"
+                      :items="columnAxisItems"
+                      size="xs"
+                      class="w-52"
+                      aria-label="看板列轴"
+                    />
+                  </div>
+
+                  <div class="h-4 w-px bg-default" />
+
+                  <TaskSortControl
+                    :model-value="ws.sortField.value"
+                    :dir="ws.sortDir.value"
+                    aria-label="看板列内排序字段"
+                    @update:model-value="handleSortFieldChange"
+                    @toggle-dir="ws.toggleTaskSortDir()"
+                  />
+
+                  <span v-if="isCrossProjectWorkflowFallback" class="text-xs text-warning">
+                    跨项目 Cycle 已按阶段三态对齐
+                  </span>
+                </div>
+
+                <UButton
+                  v-if="boardDisplayModified"
+                  size="xs"
+                  color="neutral"
+                  variant="ghost"
+                  label="重置显示"
+                  @click="resetBoardDisplay"
+                />
+              </div>
+
+              <TaskBoardView
+                :tasks="sortedTasks"
+                :projects="ws.meta.value.projects"
+                :active-project="ws.activeProject.value"
+                :column-axis="effectiveColumnAxis"
+                :swimlane-axis="ws.groupBy.value"
+                @select="openTaskPage"
+                @move-task="handleMoveTask"
+                @toggle-complete="handleToggleComplete"
+              />
+            </div>
+
+            <!-- 星图模式（强制显式范围 + 过滤子集裁剪 + 大图节点门槛，无多余控件） -->
             <template v-else>
               <div
                 v-if="starMapExceedsLimit"

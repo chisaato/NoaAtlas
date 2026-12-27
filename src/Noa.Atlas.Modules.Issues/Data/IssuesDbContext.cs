@@ -40,6 +40,7 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
     public DbSet<CycleTask> CycleTasks => Set<CycleTask>();
     public DbSet<SavedView> SavedViews => Set<SavedView>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
+    public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -152,7 +153,16 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.DefaultRole).HasMaxLength(32).IsRequired();
+            e.Property(x => x.WorkspaceOnboardingMode)
+                .HasConversion<string>()
+                .HasMaxLength(32)
+                .HasDefaultValue(WorkspaceOnboardingMode.SharedDefaultWorkspace)
+                .IsRequired();
             e.Property(x => x.ProviderPoliciesJson).HasColumnType("jsonb").HasDefaultValue("{}").IsRequired();
+            e.HasOne(x => x.DefaultSharedWorkspace)
+                .WithMany()
+                .HasForeignKey(x => x.DefaultSharedWorkspaceId)
+                .OnDelete(DeleteBehavior.SetNull);
             e.HasOne(x => x.UpdatedByPrincipal)
                 .WithMany()
                 .HasForeignKey(x => x.UpdatedByPrincipalId)
@@ -270,12 +280,8 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
         {
             e.ToTable("workspaces");
             e.HasKey(x => x.Id);
-            e.Property(x => x.Slug).HasMaxLength(64).IsRequired();
             e.Property(x => x.Name).HasMaxLength(128).IsRequired();
             e.Property(x => x.Description).HasMaxLength(512);
-            e.Property(x => x.IsDefault).HasDefaultValue(false);
-            e.HasIndex(x => x.Slug).IsUnique();
-            e.HasIndex(x => x.IsDefault).IsUnique().HasFilter("is_default = true");
             e.HasIndex(x => x.OwnerPrincipalId);
             e.HasOne(x => x.OwnerPrincipal)
                 .WithMany()
@@ -288,7 +294,11 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
             e.ToTable("workspace_members");
             e.HasKey(x => new { x.WorkspaceId, x.PrincipalId });
             e.Property(x => x.Role).HasConversion<string>().HasMaxLength(16).IsRequired();
-            e.HasIndex(x => x.PrincipalId);
+            e.Property(x => x.IsDefault).HasDefaultValue(false);
+            e.HasIndex(x => x.PrincipalId, "ix_workspace_members_principal_id");
+            e.HasIndex(x => x.PrincipalId, "ix_workspace_members_principal_default")
+                .IsUnique()
+                .HasFilter("is_default = true");
             e.HasOne(x => x.Workspace)
                 .WithMany(x => x.Members)
                 .HasForeignKey(x => x.WorkspaceId)
@@ -555,6 +565,18 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
                 .WithMany()
                 .HasForeignKey(x => x.OwnerPrincipalId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<IdempotencyRecord>(e =>
+        {
+            e.ToTable("idempotency_records");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.RouteKey).HasMaxLength(128).IsRequired();
+            e.Property(x => x.IdempotencyKey).HasMaxLength(128).IsRequired();
+            e.Property(x => x.RequestHash).HasMaxLength(64).IsRequired();
+            e.Property(x => x.ResponseBodyJson).IsRequired();
+            e.HasIndex(x => new { x.WorkspaceId, x.PrincipalId, x.RouteKey, x.IdempotencyKey }).IsUnique();
+            e.HasIndex(x => x.ExpiresAt);
         });
 
         modelBuilder.Entity<Attachment>(e =>

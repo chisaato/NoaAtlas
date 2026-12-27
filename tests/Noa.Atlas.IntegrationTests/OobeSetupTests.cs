@@ -130,7 +130,6 @@ public sealed class OobeSetupTests
             email = "FirstAdmin@noa.test",
             password = "StrongPassword!2026",
             workspaceName = "Acme Team",
-            workspaceSlug = "acme-team",
             allowLocalRegistration = true,
             allowOidcCreateUser = true
         });
@@ -151,7 +150,6 @@ public sealed class OobeSetupTests
         Assert.Equal(1, workspaces.GetArrayLength());
         var ws = workspaces[0];
         Assert.Equal("Acme Team", ws.GetProperty("name").GetString());
-        Assert.Equal("acme-team", ws.GetProperty("slug").GetString());
         Assert.True(ws.GetProperty("isDefault").GetBoolean());
         Assert.Equal("Owner", ws.GetProperty("myRole").GetString());
 
@@ -187,8 +185,7 @@ public sealed class OobeSetupTests
                 displayName = $"Admin {i}",
                 email = $"admin{i}@noa.test",
                 password = "ConcurrentPassword!2026",
-                workspaceName = $"Workspace {i}",
-                workspaceSlug = $"ws-{i}"
+                workspaceName = $"Workspace {i}"
             });
             var body = await res.Content.ReadFromJsonAsync<JsonElement>();
             return (res.StatusCode, Body: body);

@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import type {
-  ProjectItem,
-  ProjectVisibility,
-  WorkflowItem
+import {
+  PROJECT_PARENT_ROOT_VALUE,
+  PROJECT_VISIBILITY_OPTIONS,
+  PROJECT_WORKFLOW_INHERIT_VALUE,
+  type ProjectItem,
+  type ProjectVisibility,
+  type WorkflowItem
 } from '~/types/atlas'
 
 const props = defineProps<{
@@ -34,8 +37,8 @@ const form = reactive({
   name: '',
   keyPrefix: '',
   description: '',
-  parentId: '__ROOT__',
-  workflowId: '__AUTO__',
+  parentId: PROJECT_PARENT_ROOT_VALUE as string,
+  workflowId: PROJECT_WORKFLOW_INHERIT_VALUE as string,
   isImplicit: false,
   visibility: 'Private' as ProjectVisibility
 })
@@ -47,15 +50,15 @@ watch(
     form.name = ''
     form.keyPrefix = ''
     form.description = ''
-    form.parentId = '__ROOT__'
-    form.workflowId = '__AUTO__'
+    form.parentId = PROJECT_PARENT_ROOT_VALUE
+    form.workflowId = PROJECT_WORKFLOW_INHERIT_VALUE
     form.isImplicit = false
     form.visibility = 'Private'
   }
 )
 
 const parentItems = computed(() => [
-  { label: '顶层项目（无父级）', value: '__ROOT__' },
+  { label: '顶层项目（无父级）', value: PROJECT_PARENT_ROOT_VALUE },
   ...props.projects.map(p => ({
     label: p.keyPrefix ? `${p.keyPrefix} · ${p.name}` : p.name,
     value: p.id
@@ -63,18 +66,14 @@ const parentItems = computed(() => [
 ])
 
 const workflowItems = computed(() => [
-  { label: form.parentId !== '__ROOT__' ? '继承父级项目工作流' : '按类型默认匹配', value: '__AUTO__' },
+  { label: form.parentId !== PROJECT_PARENT_ROOT_VALUE ? '继承父级项目工作流' : '按类型默认匹配', value: PROJECT_WORKFLOW_INHERIT_VALUE },
   ...props.workflows.map(w => ({
     label: w.name,
     value: w.id
   }))
 ])
 
-const visibilityItems: Array<{ label: string; value: ProjectVisibility }> = [
-  { label: '仅自己可见 (Private)', value: 'Private' },
-  { label: '按授权树共享 (Shared)', value: 'Shared' },
-  { label: '工作区成员可见 (Workspace)', value: 'Workspace' }
-]
+const visibilityItems = PROJECT_VISIBILITY_OPTIONS
 
 function submit() {
   if (!form.name.trim()) return
@@ -83,8 +82,8 @@ function submit() {
     name: form.name.trim(),
     keyPrefix: form.keyPrefix.trim() ? form.keyPrefix.trim().toUpperCase() : null,
     description: form.description.trim() || null,
-    parentId: form.parentId === '__ROOT__' ? null : form.parentId,
-    workflowId: form.workflowId === '__AUTO__' ? null : form.workflowId,
+    parentId: form.parentId === PROJECT_PARENT_ROOT_VALUE ? null : form.parentId,
+    workflowId: form.workflowId === PROJECT_WORKFLOW_INHERIT_VALUE ? null : form.workflowId,
     isImplicit: form.isImplicit,
     visibility: form.visibility
   })

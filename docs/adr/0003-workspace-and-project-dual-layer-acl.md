@@ -1,6 +1,6 @@
 # 0003. Workspace 级与 Project 级双层权限模型
 
-- **状态**：Accepted
+- **状态**：Accepted（其中 `workspaces.slug` 与实例级 `workspaces.is_default` 已被 [ADR-0004](./0004-workspace-uuid-identity-and-user-default-onboarding.md) 演进替代）
 - **日期**：2026-12-24
 
 ## 背景（Context）

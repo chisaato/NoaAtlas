@@ -6,6 +6,7 @@ import {
   isSafeMarkdownUrl
 } from '~/utils/attachments'
 import { extractApiErrorMessage, AtlasApiError } from '~/utils/authClient'
+import { readMarkdownEditorMode, writeMarkdownEditorMode } from '~/utils/pagePersistence'
 
 const props = defineProps<{
   modelValue: string
@@ -30,6 +31,15 @@ const config = useRuntimeConfig()
 const api = useAtlasApi()
 
 const mode = ref<'live' | 'split' | 'source'>(props.defaultMode ?? 'live')
+onMounted(() => {
+  const savedMode = readMarkdownEditorMode()
+  if (savedMode) {
+    mode.value = savedMode
+  }
+})
+watch(mode, (val) => {
+  writeMarkdownEditorMode(val)
+})
 const editingInline = ref(Boolean(props.startEditing && !props.readonly))
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
@@ -244,6 +254,10 @@ function triggerFilePicker() {
 
 async function uploadAndInsert(file: File) {
   if (props.readonly || uploading.value) return
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    uploadError.value = '需联网操作：离线状态下不支持上传附件图片。'
+    return
+  }
   uploading.value = true
   uploadError.value = null
   try {

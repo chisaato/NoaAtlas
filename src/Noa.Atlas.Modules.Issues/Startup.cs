@@ -19,6 +19,7 @@ using OrchardCore.Modules;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Features.Attachments;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Jql;
 using Noa.Atlas.Modules.Issues.Features.Meta;
 using Noa.Atlas.Modules.Issues.Features.Projects;
@@ -90,6 +91,7 @@ public sealed class Startup : StartupBase
         services.AddScoped<TaskLinkTypesService>();
         services.AddScoped<StarMapService>();
         services.AddScoped<JqlCompiler>();
+        services.AddScoped<IdempotencyService>();
 
         services.AddAuthentication(NoaAuthDefaults.AuthenticationScheme)
             .AddScheme<AuthenticationSchemeOptions, NoaAuthenticationHandler>(

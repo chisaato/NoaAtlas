@@ -68,6 +68,7 @@ public sealed class AuthController(
     [HttpGet("principals")]
     [EndpointName("listPrincipals")]
     [ProducesResponseType(typeof(IReadOnlyList<PrincipalItemResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -75,13 +76,9 @@ public sealed class AuthController(
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
-        if (wsResult.NotFound)
+        if (wsResult.ToErrorActionResult(this) is { } wsError)
         {
-            return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
-        }
-        if (wsResult.Forbidden)
-        {
-            return Forbid();
+            return wsError;
         }
 
         IQueryable<Principal> query = db.Principals
@@ -133,13 +130,9 @@ public sealed class AuthController(
 
         var current = await principalAccessor.GetCurrentAsync(ct);
         var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
-        if (wsResult.NotFound)
+        if (wsResult.ToErrorActionResult(this) is { } wsError)
         {
-            return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
-        }
-        if (wsResult.Forbidden)
-        {
-            return Forbid();
+            return wsError;
         }
         if (wsResult.Workspace is not null && wsResult.Role.HasValue && wsResult.Role.Value < WorkspaceRole.Member)
         {

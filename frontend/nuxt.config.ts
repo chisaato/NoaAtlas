@@ -1,3 +1,5 @@
+import { writePrecacheManifest } from './scripts/precacheManifest.mjs'
+
 // 允许通过环境变量放行本地 HTTPS 反向代理域名，避免 Vite 拦截非 localhost Host 头
 const devAllowedHosts = (
   (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
@@ -23,9 +25,10 @@ export default defineNuxtConfig({
       },
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
+        { name: 'color-scheme', content: 'light dark' },
         { name: 'description', content: '个人与小团队项目任务管理与速记工作台' },
-        { name: 'theme-color', content: '#ffffff', media: '(prefers-color-scheme: light)' },
-        { name: 'theme-color', content: '#0f172a', media: '(prefers-color-scheme: dark)' },
+        { name: 'theme-color', content: '#f8fafc', media: '(prefers-color-scheme: light)' },
+        { name: 'theme-color', content: '#0b1120', media: '(prefers-color-scheme: dark)' },
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
         { name: 'apple-mobile-web-app-title', content: 'Noa.Atlas' },
@@ -44,6 +47,12 @@ export default defineNuxtConfig({
   vite: {
     server: {
       allowedHosts: devAllowedHosts.length > 0 ? devAllowedHosts : undefined
+    }
+  },
+
+  hooks: {
+    'nitro:build:public-assets'(nitro) {
+      writePrecacheManifest(nitro.options.output.publicDir)
     }
   },
 

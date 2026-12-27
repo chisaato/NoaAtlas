@@ -7,9 +7,10 @@ import {
   type TaskItem,
   type TaskPriority
 } from '~/types/atlas'
+import { groupTasksByAxis, type TaskGroupAxis, type TaskGroupBucket } from '~/utils/taskGrouping'
 
 export type ColumnAxis = 'category' | 'state' | 'priority'
-export type SwimlaneAxis = 'none' | 'category' | 'project' | 'assignee' | 'priority'
+export type SwimlaneAxis = TaskGroupAxis
 
 const props = defineProps<{
   tasks: TaskItem[]
@@ -62,47 +63,9 @@ const columns = computed<ColumnDef[]>(() => {
   }))
 })
 
-interface SwimlaneDef {
-  key: string
-  label: string
-  tasks: TaskItem[]
-}
-
-const swimlanes = computed<SwimlaneDef[]>(() => {
-  if (props.swimlaneAxis === 'none') {
-    return [{ key: 'all', label: '全部', tasks: props.tasks }]
-  }
-
-  const groups = new Map<string, { label: string; tasks: TaskItem[] }>()
-  for (const t of props.tasks) {
-    let key = 'unassigned'
-    let label = '未分组'
-    if (props.swimlaneAxis === 'category') {
-      key = t.stateCategory
-      label = CATEGORY_META[t.stateCategory].label
-    } else if (props.swimlaneAxis === 'project') {
-      key = t.projectId
-      label = t.projectPrefix ? `${t.projectPrefix} · ${t.projectName}` : t.projectName
-    } else if (props.swimlaneAxis === 'assignee') {
-      key = t.assigneePrincipalId ?? 'unassigned'
-      label = t.assigneeName ?? '未认领'
-    } else if (props.swimlaneAxis === 'priority') {
-      key = t.priority
-      label = PRIORITY_META[t.priority].label
-    }
-
-    if (!groups.has(key)) {
-      groups.set(key, { label, tasks: [] })
-    }
-    groups.get(key)!.tasks.push(t)
-  }
-
-  return Array.from(groups.entries()).map(([key, v]) => ({
-    key,
-    label: v.label,
-    tasks: v.tasks
-  }))
-})
+const swimlanes = computed<TaskGroupBucket[]>(() =>
+  groupTasksByAxis(props.tasks, props.swimlaneAxis, '全部')
+)
 
 function cellTasks(laneTasks: TaskItem[], col: ColumnDef): TaskItem[] {
   if (props.columnAxis === 'state' && col.stateId) {
@@ -144,7 +107,7 @@ function onDrop(col: ColumnDef) {
 </script>
 
 <template>
-  <div class="space-y-4 overflow-x-auto pb-2">
+  <div data-atlas-board-scroll class="space-y-4 overflow-x-auto pb-2">
     <div
       v-for="lane in swimlanes"
       :key="lane.key"
@@ -198,6 +161,15 @@ function onDrop(col: ColumnDef) {
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span class="font-mono text-xs text-muted tabular-nums">{{ task.displayKey }}</span>
+                  <UBadge
+                    v-if="task.id.startsWith('local-') || task.displayKey === '待同步'"
+                    color="warning"
+                    variant="subtle"
+                    size="xs"
+                    class="shrink-0"
+                  >
+                    待同步
+                  </UBadge>
                   <span v-if="task.emoji" class="text-xs leading-none">{{ task.emoji }}</span>
                 </div>
                 <button

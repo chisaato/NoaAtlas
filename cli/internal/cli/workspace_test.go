@@ -17,6 +17,7 @@ import (
 const (
 	testWorkspaceDefaultID = "01900000-0000-7000-8000-000000000701"
 	testWorkspaceAcmeID    = "01900000-0000-7000-8000-000000000702"
+	testWorkspaceDupID     = "01900000-0000-7000-8000-000000000704"
 	testWorkspaceNewID     = "01900000-0000-7000-8000-000000000703"
 )
 
@@ -29,9 +30,8 @@ func newMockWorkspaceServer(t *testing.T) (*httptest.Server, *string, *map[strin
 	workspaces := []map[string]any{
 		{
 			"id":               testWorkspaceDefaultID,
-			"slug":             "default",
 			"name":             "Default Workspace",
-			"description":      "系统默认工作区",
+			"description":      "默认工作区",
 			"ownerPrincipalId": testCreatorID,
 			"isDefault":        true,
 			"myRole":           "Owner",
@@ -42,7 +42,6 @@ func newMockWorkspaceServer(t *testing.T) (*httptest.Server, *string, *map[strin
 		},
 		{
 			"id":               testWorkspaceAcmeID,
-			"slug":             "acme",
 			"name":             "Acme Corp",
 			"description":      "Acme 团队工作区",
 			"ownerPrincipalId": testCreatorID,
@@ -52,6 +51,30 @@ func newMockWorkspaceServer(t *testing.T) (*httptest.Server, *string, *map[strin
 			"projectCount":     12,
 			"createdAt":        "2026-12-24T01:00:00Z",
 			"updatedAt":        "2026-12-24T01:00:00Z",
+		},
+		{
+			"id":               testWorkspaceDupID,
+			"name":             "Shared Name",
+			"description":      "同名空间 A",
+			"ownerPrincipalId": testCreatorID,
+			"isDefault":        false,
+			"myRole":           "Member",
+			"memberCount":      2,
+			"projectCount":     1,
+			"createdAt":        "2026-12-24T02:00:00Z",
+			"updatedAt":        "2026-12-24T02:00:00Z",
+		},
+		{
+			"id":               "01900000-0000-7000-8000-000000000705",
+			"name":             "Shared Name",
+			"description":      "同名空间 B",
+			"ownerPrincipalId": testCreatorID,
+			"isDefault":        false,
+			"myRole":           "Owner",
+			"memberCount":      1,
+			"projectCount":     0,
+			"createdAt":        "2026-12-24T03:00:00Z",
+			"updatedAt":        "2026-12-24T03:00:00Z",
 		},
 	}
 
@@ -74,13 +97,8 @@ func newMockWorkspaceServer(t *testing.T) (*httptest.Server, *string, *map[strin
 			lastCreatePayload = body
 			mu.Unlock()
 
-			slug := "new-team"
-			if s, ok := body["slug"].(string); ok && s != "" {
-				slug = s
-			}
 			writeJSON(w, http.StatusCreated, map[string]any{
 				"id":               testWorkspaceNewID,
-				"slug":             slug,
 				"name":             body["name"],
 				"description":      body["description"],
 				"ownerPrincipalId": testCreatorID,
@@ -97,9 +115,23 @@ func newMockWorkspaceServer(t *testing.T) (*httptest.Server, *string, *map[strin
 	})
 
 	mux.HandleFunc("/api/workspaces/", func(w http.ResponseWriter, r *http.Request) {
-		idOrSlug := strings.TrimPrefix(r.URL.Path, "/api/workspaces/")
+		rest := strings.TrimPrefix(r.URL.Path, "/api/workspaces/")
+		if strings.HasSuffix(rest, "/default") && r.Method == http.MethodPut {
+			targetID := strings.TrimSuffix(rest, "/default")
+			for i := range workspaces {
+				workspaces[i]["isDefault"] = workspaces[i]["id"] == targetID
+			}
+			for _, ws := range workspaces {
+				if ws["id"] == targetID {
+					writeJSON(w, http.StatusOK, ws)
+					return
+				}
+			}
+			writeJSON(w, http.StatusNotFound, api.ApiErrorResponse{Code: "workspace_not_found", Error: "未找到工作区"})
+			return
+		}
 		for _, ws := range workspaces {
-			if ws["id"] == idOrSlug || ws["slug"] == idOrSlug {
+			if ws["id"] == rest {
 				writeJSON(w, http.StatusOK, ws)
 				return
 			}
@@ -120,7 +152,7 @@ func newMockWorkspaceServer(t *testing.T) (*httptest.Server, *string, *map[strin
 	return httptest.NewServer(mux), &lastWorkspaceHeader, &lastCreatePayload, &mu
 }
 
-func TestWorkspaceCommands_ListUseCreate(t *testing.T) {
+func TestWorkspaceCommands_ListUseSetDefaultCreate(t *testing.T) {
 	srv, _, lastCreatePayload, mu := newMockWorkspaceServer(t)
 	defer srv.Close()
 
@@ -147,7 +179,7 @@ func TestWorkspaceCommands_ListUseCreate(t *testing.T) {
 		t.Fatalf("config.Save() error: %v", err)
 	}
 
-	t.Run("workspace list table", func(t *testing.T) {
+	t.Run("workspace list table without SLUG column", func(t *testing.T) {
 		var stdout bytes.Buffer
 		cmd := cli.NewRootCmd()
 		cmd.SetOut(&stdout)
@@ -156,7 +188,10 @@ func TestWorkspaceCommands_ListUseCreate(t *testing.T) {
 			t.Fatalf("workspace list failed: %v", err)
 		}
 		out := stdout.String()
-		for _, want := range []string{"ID", "SLUG", "NAME", "ROLE", "DEFAULT", "MEMBERS", "PROJECTS", testWorkspaceDefaultID, "default", "Default Workspace", "Owner", "yes", "3", "5", testWorkspaceAcmeID, "acme", "Acme Corp", "Admin", "no", "8", "12"} {
+		if strings.Contains(out, "SLUG") {
+			t.Errorf("expected table output not to contain SLUG column, got:\n%s", out)
+		}
+		for _, want := range []string{"ID", "NAME", "ROLE", "DEFAULT", "MEMBERS", "PROJECTS", testWorkspaceDefaultID, "Default Workspace", "Owner", "yes", "3", "5", testWorkspaceAcmeID, "Acme Corp", "Admin", "no", "8", "12"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("expected table output to contain %q, got:\n%s", want, out)
 			}
@@ -175,26 +210,40 @@ func TestWorkspaceCommands_ListUseCreate(t *testing.T) {
 		if err := json.Unmarshal(stdout.Bytes(), &items); err != nil {
 			t.Fatalf("invalid json output: %v\n%s", err, stdout.String())
 		}
-		if len(items) != 2 || items[1].Slug != "acme" || items[1].MemberCount != 8 || items[1].ProjectCount != 12 {
+		if len(items) < 2 || items[1].Name != "Acme Corp" || items[1].MemberCount != 8 || items[1].ProjectCount != 12 {
 			t.Fatalf("unexpected decoded workspaces: %+v", items)
 		}
 	})
 
-	t.Run("workspace use updates profile default_workspace", func(t *testing.T) {
+	t.Run("workspace use resolves name client-side and saves UUID", func(t *testing.T) {
 		var stdout bytes.Buffer
 		cmd := cli.NewRootCmd()
 		cmd.SetOut(&stdout)
-		cmd.SetArgs([]string{"workspace", "use", "acme"})
+		cmd.SetArgs([]string{"workspace", "use", "acme corp"})
 		if err := cmd.Execute(); err != nil {
-			t.Fatalf("workspace use acme failed: %v", err)
+			t.Fatalf("workspace use acme corp failed: %v", err)
 		}
 
 		cfg, err := config.Load(dir)
 		if err != nil {
 			t.Fatalf("config.Load failed: %v", err)
 		}
-		if got := cfg.Profiles["default"].DefaultWorkspace; got != "acme" {
-			t.Fatalf("expected default_workspace=acme, got %q", got)
+		if got := cfg.Profiles["default"].DefaultWorkspace; got != testWorkspaceAcmeID {
+			t.Fatalf("expected default_workspace=%s, got %q", testWorkspaceAcmeID, got)
+		}
+	})
+
+	t.Run("workspace use reports ambiguity for duplicate names", func(t *testing.T) {
+		cmd := cli.NewRootCmd()
+		cmd.SilenceUsage = true
+		cmd.SilenceErrors = true
+		cmd.SetArgs([]string{"workspace", "use", "Shared Name"})
+		err := cmd.Execute()
+		if err == nil {
+			t.Fatal("expected ambiguity error for duplicate workspace name, got nil")
+		}
+		if !strings.Contains(err.Error(), "ambiguous_workspace_name") || !strings.Contains(err.Error(), testWorkspaceDupID) {
+			t.Fatalf("expected ambiguous_workspace_name with candidate IDs, got %v", err)
 		}
 	})
 
@@ -215,16 +264,33 @@ func TestWorkspaceCommands_ListUseCreate(t *testing.T) {
 		if err != nil {
 			t.Fatalf("config.Load failed: %v", err)
 		}
-		if got := cfg.Profiles["default"].DefaultWorkspace; got != "acme" {
-			t.Fatalf("expected default_workspace to remain acme, got %q", got)
+		if got := cfg.Profiles["default"].DefaultWorkspace; got != testWorkspaceAcmeID {
+			t.Fatalf("expected default_workspace to remain %s, got %q", testWorkspaceAcmeID, got)
 		}
 	})
 
-	t.Run("workspace create sends payload and supports --json", func(t *testing.T) {
+	t.Run("workspace set-default updates server-side default", func(t *testing.T) {
 		var stdout bytes.Buffer
 		cmd := cli.NewRootCmd()
 		cmd.SetOut(&stdout)
-		cmd.SetArgs([]string{"workspace", "create", "Platform Team", "--slug", "platform", "--description", "核心平台组", "--json"})
+		cmd.SetArgs([]string{"workspace", "set-default", "Acme Corp", "--json"})
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("workspace set-default failed: %v", err)
+		}
+		var updated api.WorkspaceResponse
+		if err := json.Unmarshal(stdout.Bytes(), &updated); err != nil {
+			t.Fatalf("invalid json output: %v", err)
+		}
+		if updated.Id.String() != testWorkspaceAcmeID || !updated.IsDefault {
+			t.Fatalf("expected Acme Corp to be default, got %+v", updated)
+		}
+	})
+
+	t.Run("workspace create sends payload without slug", func(t *testing.T) {
+		var stdout bytes.Buffer
+		cmd := cli.NewRootCmd()
+		cmd.SetOut(&stdout)
+		cmd.SetArgs([]string{"workspace", "create", "Platform Team", "--description", "核心平台组", "--json"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("workspace create failed: %v", err)
 		}
@@ -232,15 +298,18 @@ func TestWorkspaceCommands_ListUseCreate(t *testing.T) {
 		mu.Lock()
 		payload := *lastCreatePayload
 		mu.Unlock()
-		if payload["name"] != "Platform Team" || payload["slug"] != "platform" || payload["description"] != "核心平台组" {
+		if payload["name"] != "Platform Team" || payload["description"] != "核心平台组" {
 			t.Fatalf("unexpected create payload: %+v", payload)
+		}
+		if _, hasSlug := payload["slug"]; hasSlug {
+			t.Fatalf("expected create payload to omit slug, got %+v", payload)
 		}
 
 		var created api.WorkspaceResponse
 		if err := json.Unmarshal(stdout.Bytes(), &created); err != nil {
 			t.Fatalf("invalid create json output: %v\n%s", err, stdout.String())
 		}
-		if created.Slug != "platform" || created.Name != "Platform Team" {
+		if created.Name != "Platform Team" {
 			t.Fatalf("unexpected created workspace: %+v", created)
 		}
 	})

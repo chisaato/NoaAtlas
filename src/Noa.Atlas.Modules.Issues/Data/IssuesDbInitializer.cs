@@ -141,26 +141,31 @@ public static class IssuesDbInitializer
         db.Principals.AddRange(owner, agent, alice);
 
         // 2.5 默认工作空间及成员关系（若已由 BootstrapAdminSeeder 创建则复用）
-        var defaultWorkspace = db.Workspaces.FirstOrDefault(w => w.IsDefault)
-            ?? db.Workspaces.FirstOrDefault(w => w.Slug == "default");
+        var settingsRow = db.InstanceSettings.FirstOrDefault(s => s.Id == 1);
+        var defaultWorkspace = settingsRow?.DefaultSharedWorkspaceId is Guid configuredWsId
+            ? db.Workspaces.FirstOrDefault(w => w.Id == configuredWsId)
+            : db.Workspaces.OrderBy(w => w.CreatedAt).FirstOrDefault();
         if (defaultWorkspace is null)
         {
             defaultWorkspace = new Workspace
             {
                 Id = Guid.CreateVersion7(),
-                Slug = "default",
                 Name = "Default Workspace",
                 Description = "默认工作空间",
-                IsDefault = true,
                 OwnerPrincipalId = owner.Id
             };
             db.Workspaces.Add(defaultWorkspace);
         }
 
+        if (settingsRow is not null && settingsRow.DefaultSharedWorkspaceId is null)
+        {
+            settingsRow.DefaultSharedWorkspaceId = defaultWorkspace.Id;
+        }
+
         db.WorkspaceMembers.AddRange(
-            new WorkspaceMember { WorkspaceId = defaultWorkspace.Id, PrincipalId = owner.Id, Role = WorkspaceRole.Owner },
-            new WorkspaceMember { WorkspaceId = defaultWorkspace.Id, PrincipalId = agent.Id, Role = WorkspaceRole.Member },
-            new WorkspaceMember { WorkspaceId = defaultWorkspace.Id, PrincipalId = alice.Id, Role = WorkspaceRole.Member }
+            new WorkspaceMember { WorkspaceId = defaultWorkspace.Id, PrincipalId = owner.Id, Role = WorkspaceRole.Owner, IsDefault = true },
+            new WorkspaceMember { WorkspaceId = defaultWorkspace.Id, PrincipalId = agent.Id, Role = WorkspaceRole.Member, IsDefault = true },
+            new WorkspaceMember { WorkspaceId = defaultWorkspace.Id, PrincipalId = alice.Id, Role = WorkspaceRole.Member, IsDefault = true }
         );
 
         // 仅在 Development 且显式开启 DevMock 时写入默认 Agent Token

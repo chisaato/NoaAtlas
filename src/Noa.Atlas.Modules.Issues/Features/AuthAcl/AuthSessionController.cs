@@ -1,7 +1,6 @@
 using System.Data;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -18,7 +17,7 @@ namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 
 [ApiController]
 [Route("api/auth")]
-public sealed partial class AuthSessionController(
+public sealed class AuthSessionController(
     IssuesDbContext db,
     PasswordService passwordService,
     JwtTokenService jwtTokenService,
@@ -38,7 +37,6 @@ public sealed partial class AuthSessionController(
         string? Email,
         string Password,
         string? WorkspaceName,
-        string? WorkspaceSlug,
         bool AllowLocalRegistration = false,
         bool AllowOidcCreateUser = false,
         string? SetupToken = null);
@@ -202,20 +200,6 @@ public sealed partial class AuthSessionController(
             return BadRequest(new ApiErrorResponse("invalid_workspace_name", "工作空间名称长度不能超过 120。"));
         }
 
-        string workspaceSlug;
-        if (!string.IsNullOrWhiteSpace(req.WorkspaceSlug))
-        {
-            workspaceSlug = req.WorkspaceSlug.Trim().ToLowerInvariant();
-            if (workspaceSlug.Length > 64 || !WorkspaceSlugRegex().IsMatch(workspaceSlug))
-            {
-                return BadRequest(new ApiErrorResponse("invalid_workspace_slug", "工作空间 Slug 仅支持小写字母、数字和连字符，且长度不超过 64。"));
-            }
-        }
-        else
-        {
-            workspaceSlug = DeriveWorkspaceSlug(workspaceName);
-        }
-
         var displayName = string.IsNullOrWhiteSpace(req.DisplayName) ? username : req.DisplayName.Trim();
 
         await settingsService.EnsureSettingsRowAsync(ct);
@@ -268,21 +252,16 @@ public sealed partial class AuthSessionController(
             profile.PrincipalId = principal.Id;
             db.Principals.Add(principal);
 
-            var workspace = await db.Workspaces.FirstOrDefaultAsync(w => w.IsDefault, ct);
+            var workspace = settingsRow.DefaultSharedWorkspaceId is Guid configuredWsId
+                ? await db.Workspaces.FirstOrDefaultAsync(w => w.Id == configuredWsId, ct)
+                : await db.Workspaces.OrderBy(w => w.CreatedAt).FirstOrDefaultAsync(ct);
             if (workspace is null)
             {
-                if (await db.Workspaces.AnyAsync(w => w.Slug == workspaceSlug, ct))
-                {
-                    return Conflict(new ApiErrorResponse("workspace_slug_conflict", $"工作空间 Slug '{workspaceSlug}' 已被占用。"));
-                }
-
                 workspace = new Workspace
                 {
                     Id = Guid.CreateVersion7(),
-                    Slug = workspaceSlug,
                     Name = workspaceName,
                     Description = "默认工作空间",
-                    IsDefault = true,
                     OwnerPrincipalId = principal.Id,
                     CreatedAt = now,
                     UpdatedAt = now
@@ -291,16 +270,8 @@ public sealed partial class AuthSessionController(
             }
             else
             {
-                if (!string.Equals(workspace.Slug, workspaceSlug, StringComparison.Ordinal) &&
-                    await db.Workspaces.AnyAsync(w => w.Id != workspace.Id && w.Slug == workspaceSlug, ct))
-                {
-                    return Conflict(new ApiErrorResponse("workspace_slug_conflict", $"工作空间 Slug '{workspaceSlug}' 已被占用。"));
-                }
-
                 workspace.Name = workspaceName;
-                workspace.Slug = workspaceSlug;
                 workspace.OwnerPrincipalId = principal.Id;
-                workspace.IsDefault = true;
                 workspace.UpdatedAt = now;
             }
 
@@ -313,6 +284,7 @@ public sealed partial class AuthSessionController(
                     WorkspaceId = workspace.Id,
                     PrincipalId = principal.Id,
                     Role = WorkspaceRole.Owner,
+                    IsDefault = true,
                     JoinedAt = now
                 });
             }
@@ -321,6 +293,7 @@ public sealed partial class AuthSessionController(
 
             settingsRow.AllowLocalRegistration = req.AllowLocalRegistration;
             settingsRow.AllowOidcCreateUser = req.AllowOidcCreateUser;
+            settingsRow.DefaultSharedWorkspaceId = workspace.Id;
             settingsRow.UpdatedAt = now;
             settingsRow.UpdatedByPrincipalId = principal.Id;
 
@@ -547,21 +520,4 @@ public sealed partial class AuthSessionController(
         profile.Kind,
         profile.IsInstanceAdmin,
         !string.IsNullOrWhiteSpace(profile.PasswordHash));
-
-    private static string DeriveWorkspaceSlug(string name)
-    {
-        var lowered = name.Trim().ToLowerInvariant();
-        var cleaned = NonSlugCharsRegex().Replace(lowered, "-").Trim('-');
-        if (string.IsNullOrWhiteSpace(cleaned))
-        {
-            return "default";
-        }
-        return cleaned.Length > 64 ? cleaned[..64].TrimEnd('-') : cleaned;
-    }
-
-    [GeneratedRegex("^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")]
-    private static partial Regex WorkspaceSlugRegex();
-
-    [GeneratedRegex("[^a-z0-9]+")]
-    private static partial Regex NonSlugCharsRegex();
 }

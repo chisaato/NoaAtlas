@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { handleAuthPageError } from '~/utils/authError'
 import type { AdminUserItem } from '~/types/atlas'
 
 useHead({
   title: '用户管理 · 超管后台 · Noa.Atlas'
 })
 
+const route = useRoute()
 const router = useRouter()
 const api = useAtlasApi()
 const ws = useAtlasWorkspace()
@@ -28,27 +30,22 @@ async function loadUsers() {
   try {
     users.value = await api.listAdminUsers()
   } catch (err) {
-    if (err instanceof Error && 'status' in err && (err as { status: number }).status === 401) {
-      await router.replace('/login?redirect=/admin/users')
-      return
-    }
+    if (await handleAuthPageError(err, router, route)) return
     toast.add({ title: '加载用户列表失败', description: err instanceof Error ? err.message : '未知错误', color: 'error' })
   } finally {
     loading.value = false
   }
 }
 
-watch(
-  () => [ws.meta.value.loaded, ws.meta.value.me?.isInstanceAdmin] as const,
-  ([loaded, isAdmin]) => {
-    if (loaded && isAdmin) {
-      void loadUsers()
-    }
-  },
-  { immediate: true }
-)
+useOnInstanceAdminReady(() => {
+  void loadUsers()
+})
 
 async function handleCreateUser() {
+  if (isOfflineNow()) {
+    useOfflineSync().notifyOnlineRequired('创建用户')
+    return
+  }
   creatingUser.value = true
   try {
     await api.createAdminUser({

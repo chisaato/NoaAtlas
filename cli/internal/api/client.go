@@ -32,7 +32,7 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("HTTP %d", e.StatusCode)
 }
 
-// WorkspaceHeaderName 是向后端传递当前工作区上下文（ID 或 Slug）的 HTTP 请求头名。
+// WorkspaceHeaderName 是向后端传递当前工作区上下文（UUID）的 HTTP 请求头名。
 const WorkspaceHeaderName = "X-Workspace-Id"
 
 // AtlasClient 封装生成的 ClientWithResponses，统一处理 Bearer 认证头、工作区头与错误映射。
@@ -118,7 +118,7 @@ func (c *AtlasClient) BearerToken() string {
 	return c.token
 }
 
-// Workspace 返回客户端绑定的工作区上下文（ID 或 Slug，若有）。
+// Workspace 返回客户端绑定的工作区上下文（UUID，若有）。
 func (c *AtlasClient) Workspace() string {
 	return c.workspace
 }
@@ -173,9 +173,24 @@ func (c *AtlasClient) ListWorkspaces(ctx context.Context) ([]WorkspaceResponse, 
 	return *resp.JSON200, nil
 }
 
-// GetWorkspace 按 ID 或 Slug 获取工作区详情。
-func (c *AtlasClient) GetWorkspace(ctx context.Context, idOrSlug string) (*WorkspaceResponse, error) {
-	resp, err := c.raw.GetWorkspaceWithResponse(ctx, idOrSlug)
+// GetWorkspace 按 UUID 获取工作区详情。
+func (c *AtlasClient) GetWorkspace(ctx context.Context, id openapi_types.UUID) (*WorkspaceResponse, error) {
+	resp, err := c.raw.GetWorkspaceWithResponse(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode() < 200 || resp.StatusCode() >= 300 {
+		return nil, parseAPIError(resp.StatusCode(), resp.Body)
+	}
+	if resp.JSON200 == nil {
+		return nil, fmt.Errorf("服务端返回空的工作区响应")
+	}
+	return resp.JSON200, nil
+}
+
+// SetDefaultWorkspace 将指定工作区设为当前用户的个人默认工作区。
+func (c *AtlasClient) SetDefaultWorkspace(ctx context.Context, id openapi_types.UUID) (*WorkspaceResponse, error) {
+	resp, err := c.raw.SetDefaultWorkspaceWithResponse(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -290,7 +305,7 @@ func (c *AtlasClient) CreateTask(ctx context.Context, payload CreateTaskPayload)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.raw.CreateTaskWithBodyWithResponse(ctx, "application/json", bytes.NewReader(data))
+	resp, err := c.raw.CreateTaskWithBodyWithResponse(ctx, nil, "application/json", bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
@@ -331,7 +346,7 @@ func (c *AtlasClient) AddTaskComment(ctx context.Context, idOrKey, contentMd str
 		v := true
 		body.IsAgentSummary = &v
 	}
-	resp, err := c.raw.AddTaskCommentWithResponse(ctx, idOrKey, body)
+	resp, err := c.raw.AddTaskCommentWithResponse(ctx, idOrKey, nil, body)
 	if err != nil {
 		return nil, err
 	}

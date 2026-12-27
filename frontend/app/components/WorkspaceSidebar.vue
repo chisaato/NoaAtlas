@@ -126,15 +126,12 @@ const principalSwitchItems = computed(() =>
 // 提取当前工作区名称与首字母徽章文案
 const workspaceName = computed(() => props.activeWorkspace?.name?.trim() || 'Noa.Atlas')
 
-const workspaceInitial = computed(() => {
-  const raw = props.activeWorkspace?.name?.trim()
-  if (!raw) return 'NA'
-  return Array.from(raw)[0]!.toUpperCase()
-})
+const workspaceInitial = computed(() => getDisplayInitial(props.activeWorkspace?.name, 'NA'))
 
 type WorkspaceSwitchItem = Omit<DropdownMenuItem, 'slot'> & {
   slot: 'workspace'
   workspaceRole: WorkspaceRole
+  isDefaultWorkspace?: boolean
 }
 
 type WorkspaceActionItem = Omit<DropdownMenuItem, 'slot'> & {
@@ -142,6 +139,9 @@ type WorkspaceActionItem = Omit<DropdownMenuItem, 'slot'> & {
 }
 
 type WorkspaceMenuItem = WorkspaceSwitchItem | WorkspaceActionItem
+
+const toast = useToast()
+const settingDefaultWorkspace = ref(false)
 
 const workspaceMenuItems = computed<WorkspaceMenuItem[][]>(() => {
   const workspaceItems: WorkspaceSwitchItem[] = props.workspaces.map((ws) => {
@@ -151,6 +151,7 @@ const workspaceMenuItems = computed<WorkspaceMenuItem[][]>(() => {
       icon: isCurrent ? 'i-lucide-check' : 'i-lucide-building-2',
       slot: 'workspace',
       workspaceRole: ws.myRole,
+      isDefaultWorkspace: ws.isDefault,
       onSelect: () => {
         closeMobileDrawer()
         if (!isCurrent) {
@@ -160,7 +161,38 @@ const workspaceMenuItems = computed<WorkspaceMenuItem[][]>(() => {
     }
   })
 
-  const actionItems: WorkspaceActionItem[] = [
+  const actionItems: WorkspaceActionItem[] = []
+  if (props.activeWorkspace && !props.activeWorkspace.isDefault) {
+    const targetWs = props.activeWorkspace
+    actionItems.push({
+      label: '设为我的默认工作区',
+      icon: 'i-lucide-star',
+      disabled: settingDefaultWorkspace.value,
+      onSelect: async () => {
+        closeMobileDrawer()
+        if (isOfflineNow()) {
+          useOfflineSync().notifyOnlineRequired('设置默认工作区')
+          return
+        }
+        settingDefaultWorkspace.value = true
+        try {
+          await api.setDefaultWorkspace(targetWs.id)
+          const wsStore = useAtlasWorkspace()
+          await wsStore.refreshMetadata({ force: true })
+          toast.add({ title: `已将「${targetWs.name}」设为我的默认工作区`, color: 'success' })
+        } catch (err) {
+          toast.add({
+            title: '设置默认工作区失败',
+            description: err instanceof Error ? err.message : '未知错误',
+            color: 'error'
+          })
+        } finally {
+          settingDefaultWorkspace.value = false
+        }
+      }
+    })
+  }
+  actionItems.push(
     {
       label: '工作区设置与成员',
       icon: 'i-lucide-settings',
@@ -178,7 +210,7 @@ const workspaceMenuItems = computed<WorkspaceMenuItem[][]>(() => {
         emit('createWorkspace')
       }
     }
-  ]
+  )
 
   return workspaceItems.length > 0 ? [workspaceItems, actionItems] : [actionItems]
 })
@@ -277,7 +309,7 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
             class="mx-auto flex size-10 items-center justify-center rounded-lg p-0"
             :aria-label="`切换工作区：${workspaceName}`"
           >
-            <span class="flex size-7 items-center justify-center rounded-md bg-primary text-white font-semibold text-xs">
+            <span class="flex size-7 items-center justify-center rounded-md bg-primary text-inverted font-semibold text-xs">
               {{ workspaceInitial }}
             </span>
           </UButton>
@@ -289,7 +321,7 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
             class="min-h-10 min-w-0 flex-1 justify-start gap-2 rounded-lg px-1.5 text-left"
             :aria-label="`切换工作区：${workspaceName}`"
           >
-            <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-white font-semibold text-xs">
+            <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-inverted font-semibold text-xs">
               {{ workspaceInitial }}
             </span>
             <span class="truncate text-sm font-semibold text-default">
@@ -299,15 +331,24 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
           </UButton>
 
           <template #workspace-trailing="{ item }">
-            <UBadge
-              v-if="item.workspaceRole"
-              :color="WORKSPACE_ROLE_META[item.workspaceRole].color"
-              variant="subtle"
-              size="xs"
-              class="shrink-0"
-            >
-              {{ WORKSPACE_ROLE_META[item.workspaceRole].label }}
-            </UBadge>
+            <div class="flex items-center gap-1 shrink-0">
+              <UBadge
+                v-if="item.isDefaultWorkspace"
+                color="primary"
+                variant="soft"
+                size="xs"
+              >
+                默认
+              </UBadge>
+              <UBadge
+                v-if="item.workspaceRole"
+                :color="WORKSPACE_ROLE_META[item.workspaceRole].color"
+                variant="subtle"
+                size="xs"
+              >
+                {{ WORKSPACE_ROLE_META[item.workspaceRole].label }}
+              </UBadge>
+            </div>
           </template>
         </UDropdownMenu>
 
@@ -368,7 +409,7 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
                 :name="proj.depth > 0 ? 'i-lucide-corner-down-right' : 'i-lucide-box'"
                 class="size-4 shrink-0 text-muted"
               />
-              <span class="truncate">{{ proj.keyPrefix ? `${proj.keyPrefix} · ` : '' }}{{ proj.name }}</span>
+              <span class="truncate" :title="proj.keyPrefix ? `${proj.keyPrefix} · ${proj.name}` : proj.name">{{ proj.name }}</span>
               <span class="ml-auto font-mono text-xs text-muted tabular-nums lg:group-hover:opacity-0 transition-opacity">{{ proj.taskCount }}</span>
             </UButton>
             <UButton

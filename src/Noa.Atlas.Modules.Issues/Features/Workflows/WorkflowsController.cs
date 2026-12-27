@@ -38,6 +38,7 @@ public sealed class WorkflowsController(
     [HttpGet]
     [EndpointName("listWorkflows")]
     [ProducesResponseType(typeof(IReadOnlyList<WorkflowResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
@@ -45,13 +46,9 @@ public sealed class WorkflowsController(
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
-        if (wsResult.NotFound)
+        if (wsResult.ToErrorActionResult(this) is { } wsError)
         {
-            return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
-        }
-        if (wsResult.Forbidden)
-        {
-            return Forbid();
+            return wsError;
         }
 
         Guid? currentWorkspaceId = wsResult.Workspace?.Id;

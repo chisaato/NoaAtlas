@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+using System.Data;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
@@ -13,7 +13,7 @@ namespace Noa.Atlas.Modules.Issues.Features.Workspaces;
 
 [ApiController]
 [Route("api/workspaces")]
-public sealed partial class WorkspacesController(
+public sealed class WorkspacesController(
     IssuesDbContext db,
     ICurrentPrincipalAccessor principalAccessor,
     WorkspaceAccessService workspaceAccess,
@@ -34,18 +34,22 @@ public sealed partial class WorkspacesController(
         }
 
         var wsIds = roles.Keys.ToList();
+        var userDefaultIds = (await db.WorkspaceMembers
+            .AsNoTracking()
+            .Where(m => m.PrincipalId == current.PrincipalId && m.IsDefault && wsIds.Contains(m.WorkspaceId))
+            .Select(m => m.WorkspaceId)
+            .ToListAsync(ct))
+            .ToHashSet();
+
         var items = await db.Workspaces
             .AsNoTracking()
             .Where(w => wsIds.Contains(w.Id))
-            .OrderByDescending(w => w.IsDefault)
-            .ThenBy(w => w.CreatedAt)
+            .OrderBy(w => w.CreatedAt)
             .Select(w => new
             {
                 w.Id,
-                w.Slug,
                 w.Name,
                 w.Description,
-                w.IsDefault,
                 w.OwnerPrincipalId,
                 MemberCount = w.Members.Count,
                 ProjectCount = w.Projects.Count,
@@ -57,16 +61,17 @@ public sealed partial class WorkspacesController(
         var result = items
             .Select(w => new WorkspaceResponse(
                 w.Id,
-                w.Slug,
                 w.Name,
                 w.Description,
-                w.IsDefault,
+                userDefaultIds.Contains(w.Id),
                 w.OwnerPrincipalId,
                 roles[w.Id],
                 w.MemberCount,
                 w.ProjectCount,
                 w.CreatedAt,
                 w.UpdatedAt))
+            .OrderByDescending(w => w.IsDefault)
+            .ThenBy(w => w.CreatedAt)
             .ToList();
 
         return Ok(result);
@@ -77,7 +82,6 @@ public sealed partial class WorkspacesController(
     [ProducesResponseType(typeof(WorkspaceResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<WorkspaceResponse>> Create([FromBody] CreateWorkspaceRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Name))
@@ -87,25 +91,14 @@ public sealed partial class WorkspacesController(
 
         var current = await principalAccessor.GetCurrentAsync(ct);
         var now = timeProvider.GetUtcNow();
-
-        var slug = NormalizeSlug(req.Slug, req.Name);
-        if (string.IsNullOrWhiteSpace(slug) || slug.Length > 64 || !SlugRegex().IsMatch(slug))
-        {
-            return BadRequest(new ApiErrorResponse("invalid_slug", "工作空间 Slug 仅支持小写字母、数字和连字符，且长度不超过 64。"));
-        }
-
-        if (await db.Workspaces.AnyAsync(w => w.Slug == slug, ct))
-        {
-            return Conflict(new ApiErrorResponse("workspace_slug_conflict", $"工作空间 Slug '{slug}' 已被占用。"));
-        }
+        var hasDefault = await db.WorkspaceMembers
+            .AnyAsync(m => m.PrincipalId == current.PrincipalId && m.IsDefault, ct);
 
         var workspace = new Workspace
         {
             Id = Guid.CreateVersion7(),
-            Slug = slug,
             Name = req.Name.Trim(),
             Description = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim(),
-            IsDefault = false,
             OwnerPrincipalId = current.PrincipalId,
             CreatedAt = now,
             UpdatedAt = now
@@ -117,26 +110,27 @@ public sealed partial class WorkspacesController(
             WorkspaceId = workspace.Id,
             PrincipalId = current.PrincipalId,
             Role = WorkspaceRole.Owner,
+            IsDefault = !hasDefault,
             JoinedAt = now
         });
 
         await userProvisioningService.EnsureDefaultScratchpadAsync(current.PrincipalId, workspace.Id, now, ct);
         await db.SaveChangesAsync(ct);
 
-        var response = await BuildWorkspaceResponseAsync(workspace.Id, WorkspaceRole.Owner, ct);
+        var response = await BuildWorkspaceResponseAsync(workspace.Id, current.PrincipalId, WorkspaceRole.Owner, ct);
         return Created($"/api/workspaces/{workspace.Id}", response);
     }
 
-    [HttpGet("{idOrSlug}")]
+    [HttpGet("{id:guid}")]
     [EndpointName("getWorkspace")]
     [ProducesResponseType(typeof(WorkspaceResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<WorkspaceResponse>> Get(string idOrSlug, CancellationToken ct)
+    public async Task<ActionResult<WorkspaceResponse>> Get(Guid id, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        var workspace = await FindWorkspaceAsync(idOrSlug, asNoTracking: true, ct);
+        var workspace = await FindWorkspaceAsync(id, asNoTracking: true, ct);
         if (workspace is null)
         {
             return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
@@ -148,24 +142,77 @@ public sealed partial class WorkspacesController(
             return Forbid();
         }
 
-        return Ok(await BuildWorkspaceResponseAsync(workspace.Id, role.Value, ct));
+        return Ok(await BuildWorkspaceResponseAsync(workspace.Id, current.PrincipalId, role.Value, ct));
     }
 
-    [HttpPatch("{idOrSlug}")]
+    [HttpPut("{id:guid}/default")]
+    [EndpointName("setDefaultWorkspace")]
+    [ProducesResponseType(typeof(WorkspaceResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<WorkspaceResponse>> SetDefault(Guid id, CancellationToken ct)
+    {
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        var workspace = await FindWorkspaceAsync(id, asNoTracking: true, ct);
+        if (workspace is null)
+        {
+            return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
+        }
+
+        var role = await workspaceAccess.GetMemberRoleAsync(current.PrincipalId, workspace.Id, ct);
+        if (!role.HasValue)
+        {
+            return Forbid();
+        }
+
+        var targetMember = await db.WorkspaceMembers
+            .FirstOrDefaultAsync(m => m.WorkspaceId == workspace.Id && m.PrincipalId == current.PrincipalId, ct);
+        if (targetMember is null)
+        {
+            return BadRequest(new ApiErrorResponse("direct_membership_required", "仅支持将直属加入的工作空间设为个人默认工作空间。"));
+        }
+
+        if (!targetMember.IsDefault)
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+
+            // 先清除当前用户原有的默认标记并 flush，避免触发 PostgreSQL 部分唯一索引冲突
+            var previousDefaults = await db.WorkspaceMembers
+                .Where(m => m.PrincipalId == current.PrincipalId && m.IsDefault && m.WorkspaceId != workspace.Id)
+                .ToListAsync(ct);
+            if (previousDefaults.Count > 0)
+            {
+                foreach (var prev in previousDefaults)
+                {
+                    prev.IsDefault = false;
+                }
+                await db.SaveChangesAsync(ct);
+            }
+
+            targetMember.IsDefault = true;
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+
+        return Ok(await BuildWorkspaceResponseAsync(workspace.Id, current.PrincipalId, role.Value, ct));
+    }
+
+    [HttpPatch("{id:guid}")]
     [EndpointName("updateWorkspace")]
     [ProducesResponseType(typeof(WorkspaceResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
-    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<WorkspaceResponse>> Update(
-        string idOrSlug,
+        Guid id,
         [FromBody] UpdateWorkspaceRequest req,
         CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        var workspace = await FindWorkspaceAsync(idOrSlug, asNoTracking: false, ct);
+        var workspace = await FindWorkspaceAsync(id, asNoTracking: false, ct);
         if (workspace is null)
         {
             return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
@@ -191,41 +238,23 @@ public sealed partial class WorkspacesController(
             workspace.Description = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim();
         }
 
-        if (req.Slug is not null)
-        {
-            var nextSlug = req.Slug.Trim().ToLowerInvariant();
-            if (string.IsNullOrWhiteSpace(nextSlug) || nextSlug.Length > 64 || !SlugRegex().IsMatch(nextSlug))
-            {
-                return BadRequest(new ApiErrorResponse("invalid_slug", "工作空间 Slug 仅支持小写字母、数字和连字符，且长度不超过 64。"));
-            }
-
-            if (!string.Equals(workspace.Slug, nextSlug, StringComparison.Ordinal))
-            {
-                if (await db.Workspaces.AnyAsync(w => w.Slug == nextSlug && w.Id != workspace.Id, ct))
-                {
-                    return Conflict(new ApiErrorResponse("workspace_slug_conflict", $"工作空间 Slug '{nextSlug}' 已被占用。"));
-                }
-                workspace.Slug = nextSlug;
-            }
-        }
-
         workspace.UpdatedAt = timeProvider.GetUtcNow();
         await db.SaveChangesAsync(ct);
 
-        return Ok(await BuildWorkspaceResponseAsync(workspace.Id, role.Value, ct));
+        return Ok(await BuildWorkspaceResponseAsync(workspace.Id, current.PrincipalId, role.Value, ct));
     }
 
-    [HttpDelete("{idOrSlug}")]
+    [HttpDelete("{id:guid}")]
     [EndpointName("deleteWorkspace")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Delete(string idOrSlug, CancellationToken ct)
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        var workspace = await FindWorkspaceAsync(idOrSlug, asNoTracking: false, ct);
+        var workspace = await FindWorkspaceAsync(id, asNoTracking: false, ct);
         if (workspace is null)
         {
             return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
@@ -237,9 +266,14 @@ public sealed partial class WorkspacesController(
             return Forbid();
         }
 
-        if (workspace.IsDefault)
+        var settings = await db.InstanceSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == 1, ct);
+        if (settings is not null &&
+            settings.WorkspaceOnboardingMode == WorkspaceOnboardingMode.SharedDefaultWorkspace &&
+            settings.DefaultSharedWorkspaceId == workspace.Id)
         {
-            return BadRequest(new ApiErrorResponse("cannot_delete_default_workspace", "不能删除系统默认工作空间。"));
+            return BadRequest(new ApiErrorResponse("cannot_delete_default_workspace", "不能删除当前实例新用户默认加入的共享工作空间。"));
         }
 
         var totalWorkspaces = await db.Workspaces.CountAsync(ct);
@@ -247,6 +281,13 @@ public sealed partial class WorkspacesController(
         {
             return BadRequest(new ApiErrorResponse("cannot_delete_last_workspace", "不能删除仅剩的唯一工作空间。"));
         }
+
+        // 记录将该空间设为个人默认的用户，删除后自动顺延到其最早加入的其他空间
+        var affectedDefaultPrincipalIds = await db.WorkspaceMembers
+            .AsNoTracking()
+            .Where(m => m.WorkspaceId == workspace.Id && m.IsDefault)
+            .Select(m => m.PrincipalId)
+            .ToListAsync(ct);
 
         // 先清理 Restrict 外键关联的资源（Project ACL、Projects、Cycles），再删除 Workspace
         var projectIds = await db.Projects
@@ -285,19 +326,25 @@ public sealed partial class WorkspacesController(
 
         db.Workspaces.Remove(workspace);
         await db.SaveChangesAsync(ct);
+
+        if (affectedDefaultPrincipalIds.Count > 0)
+        {
+            await ReassignDefaultWorkspacesAsync(affectedDefaultPrincipalIds, ct);
+        }
+
         return NoContent();
     }
 
-    [HttpGet("{idOrSlug}/members")]
+    [HttpGet("{id:guid}/members")]
     [EndpointName("listWorkspaceMembers")]
     [ProducesResponseType(typeof(IReadOnlyList<WorkspaceMemberResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<IReadOnlyList<WorkspaceMemberResponse>>> ListMembers(string idOrSlug, CancellationToken ct)
+    public async Task<ActionResult<IReadOnlyList<WorkspaceMemberResponse>>> ListMembers(Guid id, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        var workspace = await FindWorkspaceAsync(idOrSlug, asNoTracking: true, ct);
+        var workspace = await FindWorkspaceAsync(id, asNoTracking: true, ct);
         if (workspace is null)
         {
             return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
@@ -332,7 +379,7 @@ public sealed partial class WorkspacesController(
         return Ok(members);
     }
 
-    [HttpPut("{idOrSlug}/members/{principalId:guid}")]
+    [HttpPut("{id:guid}/members/{principalId:guid}")]
     [EndpointName("upsertWorkspaceMember")]
     [ProducesResponseType(typeof(WorkspaceMemberResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
@@ -340,13 +387,13 @@ public sealed partial class WorkspacesController(
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<WorkspaceMemberResponse>> UpsertMember(
-        string idOrSlug,
+        Guid id,
         Guid principalId,
         [FromBody] UpsertWorkspaceMemberRequest req,
         CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        var workspace = await FindWorkspaceAsync(idOrSlug, asNoTracking: true, ct);
+        var workspace = await FindWorkspaceAsync(id, asNoTracking: true, ct);
         if (workspace is null)
         {
             return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
@@ -427,17 +474,17 @@ public sealed partial class WorkspacesController(
             existing.JoinedAt));
     }
 
-    [HttpDelete("{idOrSlug}/members/{principalId:guid}")]
+    [HttpDelete("{id:guid}/members/{principalId:guid}")]
     [EndpointName("removeWorkspaceMember")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> RemoveMember(string idOrSlug, Guid principalId, CancellationToken ct)
+    public async Task<IActionResult> RemoveMember(Guid id, Guid principalId, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        var workspace = await FindWorkspaceAsync(idOrSlug, asNoTracking: true, ct);
+        var workspace = await FindWorkspaceAsync(id, asNoTracking: true, ct);
         if (workspace is null)
         {
             return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
@@ -495,25 +542,59 @@ public sealed partial class WorkspacesController(
             }
         }
 
+        var wasDefault = existing.IsDefault;
         db.WorkspaceMembers.Remove(existing);
         await db.SaveChangesAsync(ct);
+
+        if (wasDefault)
+        {
+            await ReassignDefaultWorkspacesAsync([principalId], ct);
+        }
+
         return NoContent();
     }
 
-    private async Task<Workspace?> FindWorkspaceAsync(string idOrSlug, bool asNoTracking, CancellationToken ct)
+    private async Task ReassignDefaultWorkspacesAsync(IReadOnlyCollection<Guid> principalIds, CancellationToken ct)
     {
-        var query = asNoTracking ? db.Workspaces.AsNoTracking() : db.Workspaces;
-        var trimmed = idOrSlug.Trim();
-        if (Guid.TryParse(trimmed, out var id))
+        var changed = false;
+        foreach (var principalId in principalIds)
         {
-            return await query.FirstOrDefaultAsync(w => w.Id == id, ct);
+            var hasDefault = await db.WorkspaceMembers
+                .AnyAsync(m => m.PrincipalId == principalId && m.IsDefault, ct);
+            if (hasDefault)
+            {
+                continue;
+            }
+
+            var fallback = await db.WorkspaceMembers
+                .Where(m => m.PrincipalId == principalId)
+                .OrderBy(m => m.JoinedAt)
+                .ThenBy(m => m.WorkspaceId)
+                .FirstOrDefaultAsync(ct);
+            if (fallback is not null)
+            {
+                fallback.IsDefault = true;
+                changed = true;
+            }
         }
 
-        var normalized = trimmed.ToLowerInvariant();
-        return await query.FirstOrDefaultAsync(w => w.Slug == normalized, ct);
+        if (changed)
+        {
+            await db.SaveChangesAsync(ct);
+        }
     }
 
-    private async Task<WorkspaceResponse> BuildWorkspaceResponseAsync(Guid workspaceId, WorkspaceRole myRole, CancellationToken ct)
+    private async Task<Workspace?> FindWorkspaceAsync(Guid id, bool asNoTracking, CancellationToken ct)
+    {
+        var query = asNoTracking ? db.Workspaces.AsNoTracking() : db.Workspaces;
+        return await query.FirstOrDefaultAsync(w => w.Id == id, ct);
+    }
+
+    private async Task<WorkspaceResponse> BuildWorkspaceResponseAsync(
+        Guid workspaceId,
+        Guid currentPrincipalId,
+        WorkspaceRole myRole,
+        CancellationToken ct)
     {
         var w = await db.Workspaces
             .AsNoTracking()
@@ -521,11 +602,10 @@ public sealed partial class WorkspacesController(
             .Select(x => new
             {
                 x.Id,
-                x.Slug,
                 x.Name,
                 x.Description,
-                x.IsDefault,
                 x.OwnerPrincipalId,
+                IsDefault = x.Members.Any(m => m.PrincipalId == currentPrincipalId && m.IsDefault),
                 MemberCount = x.Members.Count,
                 ProjectCount = x.Projects.Count,
                 x.CreatedAt,
@@ -535,7 +615,6 @@ public sealed partial class WorkspacesController(
 
         return new WorkspaceResponse(
             w.Id,
-            w.Slug,
             w.Name,
             w.Description,
             w.IsDefault,
@@ -546,22 +625,4 @@ public sealed partial class WorkspacesController(
             w.CreatedAt,
             w.UpdatedAt);
     }
-
-    private static string NormalizeSlug(string? rawSlug, string fallbackName)
-    {
-        var source = string.IsNullOrWhiteSpace(rawSlug) ? fallbackName : rawSlug;
-        var lowered = source.Trim().ToLowerInvariant();
-        var cleaned = NonSlugCharsRegex().Replace(lowered, "-").Trim('-');
-        if (string.IsNullOrWhiteSpace(cleaned))
-        {
-            cleaned = $"ws-{Guid.CreateVersion7():N}"[..11];
-        }
-        return cleaned.Length > 64 ? cleaned[..64].TrimEnd('-') : cleaned;
-    }
-
-    [GeneratedRegex("^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")]
-    private static partial Regex SlugRegex();
-
-    [GeneratedRegex("[^a-z0-9]+")]
-    private static partial Regex NonSlugCharsRegex();
 }

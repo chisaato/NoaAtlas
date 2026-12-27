@@ -139,12 +139,13 @@ public sealed class OpenApiContractTests
             // WorkspacesController
             ("/api/workspaces", "get", "listWorkspaces"),
             ("/api/workspaces", "post", "createWorkspace"),
-            ("/api/workspaces/{idOrSlug}", "get", "getWorkspace"),
-            ("/api/workspaces/{idOrSlug}", "patch", "updateWorkspace"),
-            ("/api/workspaces/{idOrSlug}", "delete", "deleteWorkspace"),
-            ("/api/workspaces/{idOrSlug}/members", "get", "listWorkspaceMembers"),
-            ("/api/workspaces/{idOrSlug}/members/{principalId}", "put", "upsertWorkspaceMember"),
-            ("/api/workspaces/{idOrSlug}/members/{principalId}", "delete", "removeWorkspaceMember"),
+            ("/api/workspaces/{id}", "get", "getWorkspace"),
+            ("/api/workspaces/{id}", "patch", "updateWorkspace"),
+            ("/api/workspaces/{id}", "delete", "deleteWorkspace"),
+            ("/api/workspaces/{id}/default", "put", "setDefaultWorkspace"),
+            ("/api/workspaces/{id}/members", "get", "listWorkspaceMembers"),
+            ("/api/workspaces/{id}/members/{principalId}", "put", "upsertWorkspaceMember"),
+            ("/api/workspaces/{id}/members/{principalId}", "delete", "removeWorkspaceMember"),
             // AttachmentsController
             ("/api/attachments", "post", "uploadAttachment"),
             ("/api/attachments", "get", "listAttachments"),
@@ -175,6 +176,7 @@ public sealed class OpenApiContractTests
         {
             "TaskListItemResponse",
             "TaskDetailResponse",
+            "TaskContentConflictResponse",
             "TaskChildSummaryResponse",
             "TaskLinkDetailResponse",
             "TaskActivityResponse",
@@ -200,6 +202,7 @@ public sealed class OpenApiContractTests
             "ExternalIdentityItemDto",
             "ExternalIdentityListResponse",
             "AdminSettingsResponse",
+            "AdminWorkspaceOptionDto",
             "ConfiguredOidcProviderDto",
             "AdminUserListItemResponse",
             "AdminCreatedUserResponse",
@@ -263,7 +266,8 @@ public sealed class OpenApiContractTests
             "TaskLinkSemantics",
             "TaskLinkDirection",
             "ViewDisplayType",
-            "WorkspaceRole"
+            "WorkspaceRole",
+            "WorkspaceOnboardingMode"
         })
         {
             Assert.True(schemas.ContainsKey(enumName), $"缺少枚举 schema: {enumName}");

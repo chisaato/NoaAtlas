@@ -48,7 +48,6 @@ public sealed class WorkspacePermissionsTests
         Assert.Equal(JsonValueKind.Array, workspaces.ValueKind);
         var defaultWs = workspaces.EnumerateArray().First(w => w.GetProperty("isDefault").GetBoolean());
         var defaultWsId = defaultWs.GetProperty("id").GetGuid();
-        Assert.Equal("default", defaultWs.GetProperty("slug").GetString());
         Assert.Equal("Owner", defaultWs.GetProperty("myRole").GetString());
 
         // 2. 禁止删除默认 Workspace
@@ -77,8 +76,7 @@ public sealed class WorkspacePermissionsTests
         // 4. 在新建的独立 Workspace 中，验证保护最后一位 Owner 不能降级或移出
         var soloWsRes = await adminClient.PostAsJsonAsync("/api/workspaces", new
         {
-            name = "Solo Guard Workspace",
-            slug = "solo-guard"
+            name = "Solo Guard Workspace"
         });
         Assert.Equal(HttpStatusCode.Created, soloWsRes.StatusCode);
         var soloWsId = (await soloWsRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
@@ -124,7 +122,6 @@ public sealed class WorkspacePermissionsTests
         var createWsRes = await ownerClient.PostAsJsonAsync("/api/workspaces", new
         {
             name = "Alpha Studio",
-            slug = "alpha-studio",
             description = "双层权限验证工作空间"
         });
         Assert.Equal(HttpStatusCode.Created, createWsRes.StatusCode);
@@ -145,10 +142,10 @@ public sealed class WorkspacePermissionsTests
         Assert.Equal(HttpStatusCode.Forbidden, (await wsAdminClient.DeleteAsync(
             $"/api/workspaces/{alphaWsId}/members/{ownerSession.PrincipalId}")).StatusCode);
 
-        // 所有客户端绑定 X-Workspace-Id: alpha-studio（测试 slug 解析）
+        // 所有客户端绑定 X-Workspace-Id（纯 UUID）
         foreach (var c in new[] { ownerClient, wsAdminClient, wsMemberClient, wsGuestClient, outsiderClient })
         {
-            c.DefaultRequestHeaders.Add("X-Workspace-Id", "alpha-studio");
+            c.DefaultRequestHeaders.Add("X-Workspace-Id", alphaWsId.ToString());
         }
 
         // 1. 非成员被拒
@@ -323,8 +320,7 @@ public sealed class WorkspacePermissionsTests
         // 创建第二个 Workspace（不加 peer）
         var betaRes = await ownerClient.PostAsJsonAsync("/api/workspaces", new
         {
-            name = "Beta Lab",
-            slug = "beta-lab"
+            name = "Beta Lab"
         });
         Assert.Equal(HttpStatusCode.Created, betaRes.StatusCode);
         var betaWsId = (await betaRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
@@ -395,5 +391,248 @@ public sealed class WorkspacePermissionsTests
 
         // 5. 可以删除非默认且非唯一的 Workspace
         Assert.Equal(HttpStatusCode.NoContent, (await ownerClient.DeleteAsync($"/api/workspaces/{betaWsId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Project_Workflow_Inheritance_And_ClearWorkflowId_Work_EndToEnd()
+    {
+        await using var fixture = await AtlasTestFixture.CreateAsync();
+        await using var factory = fixture.CreateFactory();
+
+        var anon = factory.CreateApiClient();
+        var adminSession = await AuthTestHelpers.LoginAsync(anon);
+        var ownerClient = factory.CreateApiClient();
+        AuthTestHelpers.SetBearer(ownerClient, adminSession.AccessToken);
+
+        // 1. 创建未指定 workflowId 的顶层正式项目与隐性速记本：应保持 workflowId=null 并解析为默认方案
+        var formalRes = await ownerClient.PostAsJsonAsync("/api/projects", new
+        {
+            name = "Default Workflow Formal",
+            keyPrefix = "DWF",
+            isImplicit = false,
+            visibility = "Workspace"
+        });
+        Assert.Equal(HttpStatusCode.Created, formalRes.StatusCode);
+        var formal = await formalRes.Content.ReadFromJsonAsync<JsonElement>();
+        var formalId = formal.GetProperty("id").GetGuid();
+        Assert.Equal(JsonValueKind.Null, formal.GetProperty("workflowId").ValueKind);
+        Assert.Equal("simple", formal.GetProperty("effectiveWorkflow").GetProperty("key").GetString());
+
+        var implicitRes = await ownerClient.PostAsJsonAsync("/api/projects", new
+        {
+            name = "Default Workflow Scratch",
+            isImplicit = true,
+            visibility = "Private"
+        });
+        Assert.Equal(HttpStatusCode.Created, implicitRes.StatusCode);
+        var implicitProj = await implicitRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(JsonValueKind.Null, implicitProj.GetProperty("workflowId").ValueKind);
+        Assert.Equal("todo", implicitProj.GetProperty("effectiveWorkflow").GetProperty("key").GetString());
+
+        // 2. 获取 engineering 工作流并显式覆写到正式项目
+        var workflows = await ownerClient.GetFromJsonAsync<JsonElement>("/api/workflows");
+        var engineeringId = workflows.EnumerateArray()
+            .First(w => w.GetProperty("key").GetString() == "engineering")
+            .GetProperty("id").GetGuid();
+
+        var overrideRes = await ownerClient.PatchAsJsonAsync($"/api/projects/{formalId}", new
+        {
+            workflowId = engineeringId
+        });
+        Assert.Equal(HttpStatusCode.OK, overrideRes.StatusCode);
+        var overridden = await overrideRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(engineeringId, overridden.GetProperty("workflowId").GetGuid());
+        Assert.Equal("engineering", overridden.GetProperty("effectiveWorkflow").GetProperty("key").GetString());
+
+        // 3. 创建子项目（继承父级 engineering），再清除父级覆写确认双方同时回退到默认 simple
+        var childRes = await ownerClient.PostAsJsonAsync("/api/projects", new
+        {
+            name = "Inherited Child",
+            parentId = formalId,
+            visibility = "Workspace"
+        });
+        Assert.Equal(HttpStatusCode.Created, childRes.StatusCode);
+        var child = await childRes.Content.ReadFromJsonAsync<JsonElement>();
+        var childId = child.GetProperty("id").GetGuid();
+        Assert.Equal(JsonValueKind.Null, child.GetProperty("workflowId").ValueKind);
+        Assert.Equal("engineering", child.GetProperty("effectiveWorkflow").GetProperty("key").GetString());
+
+        var clearRes = await ownerClient.PatchAsJsonAsync($"/api/projects/{formalId}", new
+        {
+            clearWorkflowId = true
+        });
+        Assert.Equal(HttpStatusCode.OK, clearRes.StatusCode);
+        var cleared = await clearRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(JsonValueKind.Null, cleared.GetProperty("workflowId").ValueKind);
+        Assert.Equal("simple", cleared.GetProperty("effectiveWorkflow").GetProperty("key").GetString());
+
+        var projects = await ownerClient.GetFromJsonAsync<JsonElement>("/api/projects");
+        var refreshedChild = projects.EnumerateArray().First(p => p.GetProperty("id").GetGuid() == childId);
+        Assert.Equal("simple", refreshedChild.GetProperty("effectiveWorkflow").GetProperty("key").GetString());
+    }
+
+    [Fact]
+    public async Task DuplicateWorkspaceNamesAllowed_AndNonGuidWorkspaceIdentifiersRejected()
+    {
+        await using var fixture = await AtlasTestFixture.CreateAsync();
+        await using var factory = fixture.CreateFactory();
+
+        var anon = factory.CreateApiClient();
+        var adminSession = await AuthTestHelpers.LoginAsync(anon);
+        var adminClient = factory.CreateApiClient();
+        AuthTestHelpers.SetBearer(adminClient, adminSession.AccessToken);
+
+        var aliceSession = await CreateUserAndLoginAsync(factory, adminClient, "alice_dup");
+        var aliceClient = factory.CreateApiClient();
+        AuthTestHelpers.SetBearer(aliceClient, aliceSession.AccessToken);
+
+        // 1. 不同用户均可创建名为 "Default Workspace" 的工作区
+        var adminWs1Res = await adminClient.PostAsJsonAsync("/api/workspaces", new { name = "Default Workspace" });
+        Assert.Equal(HttpStatusCode.Created, adminWs1Res.StatusCode);
+        var adminWs1 = await adminWs1Res.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(adminWs1.TryGetProperty("slug", out _));
+
+        // 2. 同一用户也可创建多个同名工作区
+        var adminWs2Res = await adminClient.PostAsJsonAsync("/api/workspaces", new { name = "Default Workspace" });
+        Assert.Equal(HttpStatusCode.Created, adminWs2Res.StatusCode);
+        var adminWs2 = await adminWs2Res.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.NotEqual(adminWs1.GetProperty("id").GetGuid(), adminWs2.GetProperty("id").GetGuid());
+
+        var aliceWsRes = await aliceClient.PostAsJsonAsync("/api/workspaces", new { name = "Default Workspace" });
+        Assert.Equal(HttpStatusCode.Created, aliceWsRes.StatusCode);
+
+        // 3. 非 GUID 单资源路由返回 404
+        var nonGuidRouteRes = await adminClient.GetAsync("/api/workspaces/not-a-guid");
+        Assert.Equal(HttpStatusCode.NotFound, nonGuidRouteRes.StatusCode);
+
+        // 4. 非 GUID X-Workspace-Id / ?workspaceId= 返回 400 invalid_workspace_id
+        using (var req = new HttpRequestMessage(HttpMethod.Get, "/api/projects"))
+        {
+            req.Headers.Add("X-Workspace-Id", "default");
+            var res = await adminClient.SendAsync(req);
+            Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+            var body = await res.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("invalid_workspace_id", body.GetProperty("code").GetString());
+        }
+
+        var queryRes = await adminClient.GetAsync("/api/projects?workspaceId=default");
+        Assert.Equal(HttpStatusCode.BadRequest, queryRes.StatusCode);
+        var queryBody = await queryRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("invalid_workspace_id", queryBody.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task UserLevelDefaultWorkspace_AndOnboardingPolicies_WorkEndToEnd()
+    {
+        await using var fixture = await AtlasTestFixture.CreateAsync();
+        await using var factory = fixture.CreateFactory();
+
+        var anon = factory.CreateApiClient();
+        var adminSession = await AuthTestHelpers.LoginAsync(anon);
+        var adminClient = factory.CreateApiClient();
+        AuthTestHelpers.SetBearer(adminClient, adminSession.AccessToken);
+
+        // 1. 核验迁移后的数据库列与部分唯一索引
+        using (var scope = factory.Services.CreateScope())
+        {
+            var connStr = scope.ServiceProvider.GetRequiredService<IConfiguration>()
+                .GetSection("ConnectionStrings:Default").Value!;
+            await using var conn = new NpgsqlConnection(connStr);
+            await conn.OpenAsync();
+
+            await using var colCmd = conn.CreateCommand();
+            colCmd.CommandText = """
+                SELECT COUNT(*)::int
+                FROM information_schema.columns
+                WHERE table_schema = 'issues'
+                  AND table_name = 'workspaces'
+                  AND column_name IN ('slug', 'is_default')
+                """;
+            Assert.Equal(0, (int)(await colCmd.ExecuteScalarAsync() ?? -1));
+
+            await using var idxCmd = conn.CreateCommand();
+            idxCmd.CommandText = """
+                SELECT COUNT(*)::int
+                FROM pg_indexes
+                WHERE schemaname = 'issues'
+                  AND tablename = 'workspace_members'
+                  AND indexname = 'ix_workspace_members_principal_default'
+                """;
+            Assert.Equal(1, (int)(await idxCmd.ExecuteScalarAsync() ?? 0));
+        }
+
+        // 2. 创建共享空间并验证用户 A / 用户 B 可分别设置不同默认空间
+        var initialAdminWs = await adminClient.GetFromJsonAsync<JsonElement>("/api/workspaces");
+        var sharedWsId = initialAdminWs.EnumerateArray().First(w => w.GetProperty("isDefault").GetBoolean()).GetProperty("id").GetGuid();
+
+        var secondWsRes = await adminClient.PostAsJsonAsync("/api/workspaces", new { name = "Second Shared" });
+        Assert.Equal(HttpStatusCode.Created, secondWsRes.StatusCode);
+        var secondWsId = (await secondWsRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var userASession = await CreateUserAndLoginAsync(factory, adminClient, "user_default_a");
+        var userBSession = await CreateUserAndLoginAsync(factory, adminClient, "user_default_b");
+        var userAClient = factory.CreateApiClient();
+        AuthTestHelpers.SetBearer(userAClient, userASession.AccessToken);
+        var userBClient = factory.CreateApiClient();
+        AuthTestHelpers.SetBearer(userBClient, userBSession.AccessToken);
+
+        // 非成员调用 PUT /api/workspaces/{id}/default 返回 403
+        Assert.Equal(HttpStatusCode.Forbidden, (await userAClient.PutAsync($"/api/workspaces/{secondWsId}/default", null)).StatusCode);
+
+        // 加入 userA 到 secondWs 并设为 userA 的默认空间，userB 保持 sharedWs 为默认
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.PutAsJsonAsync(
+            $"/api/workspaces/{secondWsId}/members/{userASession.PrincipalId}", new { role = "Member" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await userAClient.PutAsync($"/api/workspaces/{secondWsId}/default", null)).StatusCode);
+
+        var projInSecond = await userAClient.PostAsJsonAsync("/api/projects", new { name = "UserA Default Proj", visibility = "Workspace" });
+        Assert.Equal(HttpStatusCode.Created, projInSecond.StatusCode);
+        Assert.Equal(secondWsId, (await projInSecond.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("workspaceId").GetGuid());
+
+        var userBProjects = await userBClient.GetFromJsonAsync<JsonElement>("/api/projects");
+        Assert.All(userBProjects.EnumerateArray(), p => Assert.Equal(sharedWsId, p.GetProperty("workspaceId").GetGuid()));
+
+        // 3. 超管传入不存在的 defaultSharedWorkspaceId 返回 400
+        var invalidSharedRes = await adminClient.PatchAsJsonAsync("/api/admin/settings", new
+        {
+            defaultSharedWorkspaceId = Guid.NewGuid()
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidSharedRes.StatusCode);
+        Assert.Equal("invalid_default_shared_workspace",
+            (await invalidSharedRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+
+        // 4. 切换为 PersonalWorkspacePerUser 模式后，新用户获得各自名为 Default Workspace 的独立空间且互不可见
+        var switchModeRes = await adminClient.PatchAsJsonAsync("/api/admin/settings", new
+        {
+            workspaceOnboardingMode = "PersonalWorkspacePerUser"
+        });
+        Assert.Equal(HttpStatusCode.OK, switchModeRes.StatusCode);
+        var modeBody = await switchModeRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("PersonalWorkspacePerUser", modeBody.GetProperty("workspaceOnboardingMode").GetString());
+
+        var p1Session = await CreateUserAndLoginAsync(factory, adminClient, "tenant_p1");
+        var p2Session = await CreateUserAndLoginAsync(factory, adminClient, "tenant_p2");
+        var p1Client = factory.CreateApiClient();
+        AuthTestHelpers.SetBearer(p1Client, p1Session.AccessToken);
+        var p2Client = factory.CreateApiClient();
+        AuthTestHelpers.SetBearer(p2Client, p2Session.AccessToken);
+
+        var p1Workspaces = await p1Client.GetFromJsonAsync<JsonElement>("/api/workspaces");
+        var p2Workspaces = await p2Client.GetFromJsonAsync<JsonElement>("/api/workspaces");
+        Assert.Single(p1Workspaces.EnumerateArray());
+        Assert.Single(p2Workspaces.EnumerateArray());
+
+        var p1WsId = p1Workspaces[0].GetProperty("id").GetGuid();
+        var p2WsId = p2Workspaces[0].GetProperty("id").GetGuid();
+        Assert.NotEqual(p1WsId, p2WsId);
+        Assert.Equal("Default Workspace", p1Workspaces[0].GetProperty("name").GetString());
+        Assert.Equal("Default Workspace", p2Workspaces[0].GetProperty("name").GetString());
+        Assert.Equal("Owner", p1Workspaces[0].GetProperty("myRole").GetString());
+        Assert.True(p1Workspaces[0].GetProperty("isDefault").GetBoolean());
+        Assert.Equal("Owner", p2Workspaces[0].GetProperty("myRole").GetString());
+        Assert.True(p2Workspaces[0].GetProperty("isDefault").GetBoolean());
+
+        // 互相不能访问对方个人工作区
+        Assert.Equal(HttpStatusCode.Forbidden, (await p1Client.GetAsync($"/api/workspaces/{p2WsId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await p2Client.GetAsync($"/api/workspaces/{p1WsId}")).StatusCode);
     }
 }

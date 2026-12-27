@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { handleAuthPageError } from '~/utils/authError'
 import type { InviteCodeItem } from '~/types/atlas'
 
 useHead({
   title: '邀请码 · 超管后台 · Noa.Atlas'
 })
 
+const route = useRoute()
 const router = useRouter()
 const api = useAtlasApi()
 const ws = useAtlasWorkspace()
@@ -27,27 +29,22 @@ async function loadInvites() {
   try {
     invites.value = await api.listInvites()
   } catch (err) {
-    if (err instanceof Error && 'status' in err && (err as { status: number }).status === 401) {
-      await router.replace('/login?redirect=/admin/invites')
-      return
-    }
+    if (await handleAuthPageError(err, router, route)) return
     toast.add({ title: '加载邀请码失败', description: err instanceof Error ? err.message : '未知错误', color: 'error' })
   } finally {
     loading.value = false
   }
 }
 
-watch(
-  () => [ws.meta.value.loaded, ws.meta.value.me?.isInstanceAdmin] as const,
-  ([loaded, isAdmin]) => {
-    if (loaded && isAdmin) {
-      void loadInvites()
-    }
-  },
-  { immediate: true }
-)
+useOnInstanceAdminReady(() => {
+  void loadInvites()
+})
 
 async function handleCreateInvite() {
+  if (isOfflineNow()) {
+    useOfflineSync().notifyOnlineRequired('生成邀请码')
+    return
+  }
   creatingInvite.value = true
   try {
     const created = await api.createInvite({
@@ -66,6 +63,10 @@ async function handleCreateInvite() {
 }
 
 async function handleRevokeInvite(id: string) {
+  if (isOfflineNow()) {
+    useOfflineSync().notifyOnlineRequired('作废邀请码')
+    return
+  }
   try {
     await api.revokeInvite(id)
     invites.value = await api.listInvites()

@@ -46,7 +46,7 @@ flag.global.no-images: 禁用 Kitty 终端内联图片渲染
 flag.global.output: "输出格式：table|wide|json|yaml|md"
 flag.global.profile: CLI 配置档名称（覆盖 ATLAS_PROFILE 与 current_profile）
 flag.global.project: 按项目 Key 前缀或 ID 筛选
-flag.global.workspace: 工作空间 ID 或 Slug（覆盖 ATLAS_WORKSPACE 与 default_workspace）
+flag.global.workspace: 工作空间 UUID（覆盖 ATLAS_WORKSPACE 与 default_workspace）
 flag.graph.cycle: 按周期名称或 ID 筛选
 flag.graph.output: "输出格式：table|json|yaml|dot"
 flag.graph.root: 从指定根任务 Key 或 ID 展开星图

@@ -16,12 +16,21 @@ import {
   type TaskPriority,
   type TaskResolution
 } from '~/types/atlas'
+import { isLocalTaskId } from '~/utils/offlineOutbox'
 import {
   buildLinkOptionItems,
   buildTaskMarkdownLink,
   getLinkArrow,
   parseLinkOptionValue
 } from '~/utils/taskLinks'
+import {
+  mergeTaskDetailWithDraft,
+  readScrollPosition,
+  readTaskDetailDraft,
+  writeScrollPosition,
+  writeTaskDetailDraft,
+  type TaskDetailDirtyField
+} from '~/utils/pagePersistence'
 
 const props = withDefaults(defineProps<{
   task: TaskDetail
@@ -32,9 +41,13 @@ const props = withDefaults(defineProps<{
   linkCandidates: TaskItem[]
   linkTypes?: TaskLinkTypeItem[]
   saveState?: 'idle' | 'saving' | 'saved' | 'error'
+  detailPending?: boolean
+  serverResetSeq?: number
 }>(), {
   linkTypes: () => [],
-  saveState: 'idle'
+  saveState: 'idle',
+  detailPending: false,
+  serverResetSeq: 0
 })
 
 const emit = defineEmits<{
@@ -50,18 +63,86 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+const cache = useAtlasCache()
 
+const isOnline = ref(typeof navigator === 'undefined' ? true : navigator.onLine)
+const onlineRestricted = computed(() => !isOnline.value || props.task.id.startsWith('local-'))
+
+function handleNetworkChange() {
+  if (typeof navigator !== 'undefined') {
+    isOnline.value = navigator.onLine
+  }
+}
+
+watch(
+  () => props.serverResetSeq,
+  (nextSeq, prevSeq) => {
+    if (!nextSeq || nextSeq === prevSeq) return
+    dirtyFields.value = new Set()
+    titleDraft.value = props.task.title
+    descDraft.value = props.task.descriptionMd ?? ''
+    const ns = cache.resolveNamespace()
+    if (ns && props.task.id) {
+      clearTaskDetailDraft(ns.userId, ns.workspaceId, props.task.id)
+    }
+  }
+)
+
+const scrollContainerRef = ref<HTMLElement | null>(null)
 const titleDraft = ref('')
 const titleSaving = ref(false)
 const descDraft = ref('')
 const shortKeyDraft = ref('')
 const commentDraft = ref('')
 const childTitleDraft = ref('')
+const dirtyFields = ref<Set<TaskDetailDirtyField>>(new Set())
+const currentLoadedTaskId = ref<string | null>(null)
 const linkTargetKey = ref('')
 const linkOptionValue = ref('blocks:Outward')
 const linkSubmitting = ref(false)
 const deleteModalOpen = ref(false)
 const cancelDeleteBtnRef = ref<{ $el?: HTMLElement } | HTMLElement | null>(null)
+
+function persistDetailDraft() {
+  const ns = cache.resolveNamespace()
+  const taskId = props.task.id
+  if (!ns || !taskId) return
+  writeTaskDetailDraft(ns.userId, ns.workspaceId, taskId, {
+    title: titleDraft.value,
+    descriptionMd: descDraft.value,
+    comment: commentDraft.value,
+    childTitle: childTitleDraft.value,
+    dirtyFields: Array.from(dirtyFields.value),
+    updatedAt: Date.now()
+  })
+}
+
+function setFieldDirty(field: TaskDetailDirtyField, dirty: boolean) {
+  const next = new Set(dirtyFields.value)
+  if (dirty) {
+    next.add(field)
+  } else {
+    next.delete(field)
+  }
+  dirtyFields.value = next
+  persistDetailDraft()
+}
+
+function handleTitleInput() {
+  setFieldDirty('title', titleDraft.value !== props.task.title)
+}
+
+function handleDescriptionUpdate(val: string) {
+  setFieldDirty('description', val !== (props.task.descriptionMd ?? ''))
+}
+
+function handleCommentInput() {
+  setFieldDirty('comment', commentDraft.value.length > 0)
+}
+
+function handleChildTitleInput() {
+  setFieldDirty('childTitle', childTitleDraft.value.length > 0)
+}
 
 function focusCancelDelete(e: Event) {
   e.preventDefault()
@@ -77,14 +158,66 @@ function focusCancelDelete(e: Event) {
 watch(
   () => props.task,
   (t) => {
-    titleDraft.value = t.title
-    descDraft.value = t.descriptionMd ?? ''
+    const ns = cache.resolveNamespace()
+    const isTaskSwitch = currentLoadedTaskId.value !== t.id
+    if (isTaskSwitch) {
+      currentLoadedTaskId.value = t.id
+      const saved = ns ? readTaskDetailDraft(ns.userId, ns.workspaceId, t.id) : null
+      const merged = mergeTaskDetailWithDraft(t, saved)
+      titleDraft.value = merged.title
+      descDraft.value = merged.descriptionMd
+      commentDraft.value = merged.comment
+      childTitleDraft.value = merged.childTitle
+      dirtyFields.value = new Set(merged.dirtyFields)
+      shortKeyDraft.value = t.shortKey ?? ''
+      titleSaving.value = false
+      deleteModalOpen.value = false
+      if (ns) {
+        const scrollPos = readScrollPosition(ns.userId, ns.workspaceId, `task:${t.id}`)
+        if (scrollPos) {
+          void nextTick(() => {
+            if (scrollContainerRef.value) {
+              scrollContainerRef.value.scrollTop = scrollPos.top
+            }
+          })
+        }
+      }
+      return
+    }
+
+    // 同一任务 SWR 回源刷新：绝不覆盖处于 dirty 状态的本地草稿
+    if (!dirtyFields.value.has('title')) {
+      titleDraft.value = t.title
+    }
+    if (!dirtyFields.value.has('description')) {
+      descDraft.value = t.descriptionMd ?? ''
+    }
     shortKeyDraft.value = t.shortKey ?? ''
     titleSaving.value = false
-    deleteModalOpen.value = false
   },
   { immediate: true }
 )
+
+onMounted(() => {
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', handleNetworkChange)
+    window.addEventListener('offline', handleNetworkChange)
+  }
+})
+
+onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('online', handleNetworkChange)
+    window.removeEventListener('offline', handleNetworkChange)
+  }
+  const ns = cache.resolveNamespace()
+  if (ns && scrollContainerRef.value && props.task.id) {
+    writeScrollPosition(ns.userId, ns.workspaceId, `task:${props.task.id}`, {
+      top: scrollContainerRef.value.scrollTop,
+      left: scrollContainerRef.value.scrollLeft
+    })
+  }
+})
 
 const currentProject = computed(() =>
   props.projects.find(p => p.id === props.task.projectId)
@@ -208,10 +341,12 @@ const moreMenuItems = computed<DropdownMenuItem[][]>(() => [
   ],
   [
     {
-      label: '删除任务',
+      label: onlineRestricted.value ? '删除任务（需联网操作）' : '删除任务',
       icon: 'i-lucide-trash-2',
       color: 'error',
+      disabled: onlineRestricted.value,
       onSelect: () => {
+        if (onlineRestricted.value) return
         deleteModalOpen.value = true
       }
     }
@@ -224,9 +359,14 @@ function saveTitle() {
   const next = titleDraft.value.trim()
   if (next && next !== props.task.title) {
     titleSaving.value = true
-    emit('patch', props.task.id, { title: next }, () => {
+    emit('patch', props.task.id, { title: next }, (ok: boolean) => {
       titleSaving.value = false
+      if (ok) {
+        setFieldDirty('title', false)
+      }
     })
+  } else {
+    setFieldDirty('title', false)
   }
 }
 
@@ -246,7 +386,13 @@ function saveShortKey() {
 
 function saveDescription(val: string) {
   if (val !== (props.task.descriptionMd ?? '')) {
-    emit('patch', props.task.id, { descriptionMd: val })
+    emit('patch', props.task.id, { descriptionMd: val }, (ok: boolean) => {
+      if (ok) {
+        setFieldDirty('description', false)
+      }
+    })
+  } else {
+    setFieldDirty('description', false)
   }
 }
 
@@ -254,6 +400,7 @@ function submitChild() {
   if (!childTitleDraft.value.trim()) return
   emit('addChild', props.task.id, props.task.projectId, childTitleDraft.value.trim())
   childTitleDraft.value = ''
+  setFieldDirty('childTitle', false)
 }
 
 function submitLink() {
@@ -272,6 +419,7 @@ function submitComment() {
   if (!commentDraft.value.trim()) return
   emit('comment', props.task.id, commentDraft.value.trim())
   commentDraft.value = ''
+  setFieldDirty('comment', false)
 }
 
 async function writeClipboard(text: string, title: string, description?: string) {
@@ -327,7 +475,18 @@ function confirmDeleteTask() {
           </UButton>
           <span class="text-sm text-muted shrink-0">/</span>
           <div class="flex items-center gap-1 min-w-0">
-            <span class="font-mono text-sm text-muted truncate tabular-nums">#{{ task.number }}</span>
+            <span class="font-mono text-sm text-muted truncate tabular-nums">
+              {{ isLocalTaskId(task.id) ? '待同步' : `#${task.number}` }}
+            </span>
+            <UBadge
+              v-if="isLocalTaskId(task.id)"
+              color="warning"
+              variant="subtle"
+              size="xs"
+              class="shrink-0"
+            >
+              本地暂存
+            </UBadge>
             <span v-if="task.shortKey" class="font-mono text-sm font-semibold text-primary truncate">
               {{ task.shortKey }}
             </span>
@@ -375,7 +534,7 @@ function confirmDeleteTask() {
     </div>
 
     <!-- Linear 风格居中无缝画布 -->
-    <div class="flex-1 min-h-0 overflow-y-auto pb-safe-4">
+    <div ref="scrollContainerRef" class="flex-1 min-h-0 overflow-y-auto pb-safe-4">
       <div class="mx-auto w-full max-w-5xl px-4 py-5 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
         <div class="flex flex-col lg:flex-row lg:items-start gap-8 lg:gap-12 xl:gap-16">
           <!-- 左侧正文与协作流 -->
@@ -385,6 +544,7 @@ function confirmDeleteTask() {
                 v-model="titleDraft"
                 type="text"
                 class="w-full bg-transparent text-2xl sm:text-[26px] font-semibold leading-snug tracking-tight text-default focus:outline-none border-b border-transparent focus:border-primary pb-1"
+                @input="handleTitleInput"
                 @blur="saveTitle"
                 @keydown.enter="onTitleKeydown"
               >
@@ -393,18 +553,24 @@ function confirmDeleteTask() {
                 v-model="descDraft"
                 :project-id="task.projectId"
                 :task-id="task.id"
+                @update:model-value="handleDescriptionUpdate"
                 @save="saveDescription"
                 @navigate-task="emit('navigateTask', $event)"
               />
             </div>
 
             <!-- WBS 子任务 -->
-            <div class="py-6 space-y-3">
+            <div class="py-6 space-y-3" :aria-busy="detailPending ? 'true' : undefined">
               <h3 class="text-xs font-medium text-muted">
-                子任务 ({{ task.children.length }})
+                子任务 ({{ detailPending ? '…' : task.children.length }})
               </h3>
 
-              <div v-if="task.children.length > 0" class="rounded-lg border border-default/80 divide-y divide-default/80 overflow-hidden">
+              <div v-if="detailPending" class="space-y-2" aria-busy="true">
+                <USkeleton class="h-10 w-full rounded-lg motion-reduce:animate-none" />
+                <USkeleton class="h-10 w-4/5 rounded-lg motion-reduce:animate-none" />
+              </div>
+
+              <div v-else-if="task.children.length > 0" class="rounded-lg border border-default/80 divide-y divide-default/80 overflow-hidden">
                 <button
                   v-for="child in task.children"
                   :key="child.id"
@@ -428,6 +594,7 @@ function confirmDeleteTask() {
                   placeholder="新增子任务标题，回车拆解..."
                   class="flex-1"
                   :ui="{ base: 'text-base sm:text-sm' }"
+                  @update:model-value="handleChildTitleInput"
                 />
                 <UButton
                   type="submit"
@@ -442,12 +609,16 @@ function confirmDeleteTask() {
             </div>
 
             <!-- DAG 依赖与方向化关联 -->
-            <div class="py-6 space-y-3">
+            <div class="py-6 space-y-3" :aria-busy="detailPending ? 'true' : undefined">
               <h3 class="text-xs font-medium text-muted">
-                依赖与关联 ({{ task.links.length }})
+                依赖与关联 ({{ detailPending ? '…' : task.links.length }})
               </h3>
 
-              <div v-if="task.links.length > 0" class="rounded-lg border border-default/80 divide-y divide-default/80 overflow-hidden">
+              <div v-if="detailPending" class="space-y-2" aria-busy="true">
+                <USkeleton class="h-10 w-full rounded-lg motion-reduce:animate-none" />
+              </div>
+
+              <div v-else-if="task.links.length > 0" class="rounded-lg border border-default/80 divide-y divide-default/80 overflow-hidden">
                 <div
                   v-for="(link, idx) in task.links"
                   :key="`${link.sourceTaskId}-${link.targetTaskId}-${link.linkTypeKey}-${idx}`"
@@ -489,6 +660,8 @@ function confirmDeleteTask() {
                     color="neutral"
                     variant="ghost"
                     icon="i-lucide-unlink"
+                    :disabled="onlineRestricted"
+                    :title="onlineRestricted ? '需联网操作' : '移除关联'"
                     aria-label="移除关联"
                     @click="emit('removeLink', task.id, link.counterpartTaskId || (link.sourceTaskId === task.id ? link.targetTaskId : link.sourceTaskId), { linkTypeKey: link.linkTypeKey, direction: link.direction })"
                   />
@@ -501,6 +674,7 @@ function confirmDeleteTask() {
                   :items="linkOptionItems"
                   size="sm"
                   class="w-full sm:w-44"
+                  :disabled="onlineRestricted"
                   aria-label="关联关系与方向"
                 />
                 <USelect
@@ -509,27 +683,33 @@ function confirmDeleteTask() {
                   placeholder="选择目标任务"
                   size="sm"
                   class="w-full sm:flex-1 sm:min-w-48"
+                  :disabled="onlineRestricted"
                 />
                 <UButton
                   type="submit"
                   size="sm"
                   color="neutral"
                   variant="soft"
-                  label="建立关联"
+                  :label="onlineRestricted ? '需联网操作' : '建立关联'"
                   class="w-full sm:w-auto justify-center"
                   :loading="linkSubmitting"
-                  :disabled="!linkTargetKey"
+                  :disabled="onlineRestricted || !linkTargetKey"
                 />
               </form>
             </div>
 
             <!-- 动态与评论 -->
-            <div class="pt-6 space-y-3">
+            <div class="pt-6 space-y-3" :aria-busy="detailPending ? 'true' : undefined">
               <h3 class="text-xs font-medium text-muted">
-                动态与评论 ({{ task.activities.length }})
+                动态与评论 ({{ detailPending ? '…' : task.activities.length }})
               </h3>
 
-              <div v-if="task.activities.length > 0" class="space-y-2.5">
+              <div v-if="detailPending" class="space-y-2.5" aria-busy="true">
+                <USkeleton class="h-16 w-full rounded-lg motion-reduce:animate-none" />
+                <USkeleton class="h-14 w-11/12 rounded-lg motion-reduce:animate-none" />
+              </div>
+
+              <div v-else-if="task.activities.length > 0" class="space-y-2.5">
                 <div
                   v-for="act in task.activities"
                   :key="act.id"
@@ -557,6 +737,7 @@ function confirmDeleteTask() {
                   placeholder="记录进展或上下文..."
                   class="w-full"
                   :ui="{ base: 'text-base sm:text-sm' }"
+                  @update:model-value="handleCommentInput"
                 />
                 <div class="flex justify-end">
                   <UButton type="submit" size="sm" color="primary" label="发表评论" :disabled="!commentDraft.trim()" />

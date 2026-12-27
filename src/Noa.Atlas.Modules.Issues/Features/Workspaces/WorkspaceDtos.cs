@@ -4,19 +4,16 @@ namespace Noa.Atlas.Modules.Issues.Features.Workspaces;
 
 public sealed record CreateWorkspaceRequest(
     string Name,
-    string? Slug = null,
     string? Description = null);
 
 public sealed record UpdateWorkspaceRequest(
     string? Name = null,
-    string? Slug = null,
     string? Description = null);
 
 public sealed record UpsertWorkspaceMemberRequest(WorkspaceRole Role);
 
 public sealed record WorkspaceResponse(
     Guid Id,
-    string Slug,
     string Name,
     string? Description,
     bool IsDefault,

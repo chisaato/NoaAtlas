@@ -85,7 +85,7 @@ func NewRootCmdWithArgs(rawArgs []string) *cobra.Command {
 		},
 	}
 	rootCmd.PersistentFlags().StringVar(&profileFlag, "profile", "", "CLI profile name (overrides ATLAS_PROFILE and current_profile)")
-	rootCmd.PersistentFlags().StringVar(&workspaceFlag, "workspace", "", "Workspace ID or slug (overrides ATLAS_WORKSPACE and default_workspace)")
+	rootCmd.PersistentFlags().StringVar(&workspaceFlag, "workspace", "", "Workspace UUID (overrides ATLAS_WORKSPACE and default_workspace)")
 	rootCmd.PersistentFlags().StringVar(&langFlag, "lang", "", "CLI output language (e.g. en, zh-CN; overrides ATLAS_LANG and system locale)")
 	rootCmd.PersistentFlags().BoolVar(&noImages, "no-images", false, "Disable inline Kitty terminal image rendering")
 

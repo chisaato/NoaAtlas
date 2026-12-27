@@ -11,19 +11,28 @@ import {
   type WorkspaceItem
 } from '~/types/atlas'
 import type { ScopeKind } from '~/composables/useAtlasWorkspace'
+import { buildTaskDetailFromEntity, toTaskEntity } from '~/composables/useAtlasCache'
+import { isOfflineNow } from '~/composables/useOfflineSync'
+import { isTransientAuthError, isUnauthorizedError } from '~/utils/authError'
+import { extractContentConflict, isLocalTaskId, isTransientOfflineError } from '~/utils/offlineOutbox'
 
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const api = useAtlasApi()
 const ws = useAtlasWorkspace()
+const cache = useAtlasCache()
+const sync = useOfflineSync()
 
 const taskIdParam = computed(() => String(route.params.id ?? ''))
 
 const task = ref<TaskDetail | null>(null)
 const linkCandidates = ref<TaskItem[]>([])
 const loading = ref(true)
+const detailPending = ref(false)
+const serverResetSeq = ref(0)
 const loadError = ref<string | null>(null)
+let latestLoadSeq = 0
 
 // 弹窗状态（侧栏触发的新建任务/项目/Cycle/View 在详情页同样可用）
 const createTaskOpen = ref(false)
@@ -70,40 +79,128 @@ async function syncCanonicalRoute(detail: TaskDetail) {
   }
 }
 
-async function loadTask() {
-  if (!taskIdParam.value) return
-  loading.value = true
-  loadError.value = null
+async function loadLinkCandidates(projectId: string, seq: number) {
   try {
-    if (!ws.meta.value.loaded) {
-      await ws.refreshMetadata()
-    }
-    const detail = await api.getTask(taskIdParam.value)
-    task.value = detail
-    await syncCanonicalRoute(detail)
-    // 候选连线列表仅拉取当前任务所属项目子树，避免全表扫描
-    linkCandidates.value = await api.listTasks({
-      projectId: detail.projectId,
+    // 候选连线列表仅拉取当前任务所属项目子树，避免阻塞详情首屏与全表扫描
+    const list = await api.listTasks({
+      projectId,
       includeSubtree: true
     })
-  } catch (err) {
-    if (err instanceof Error && 'status' in err && (err as { status: number }).status === 401) {
-      await router.replace(`/login?redirect=${encodeURIComponent(route.fullPath)}`)
-      return
+    if (seq === latestLoadSeq) {
+      linkCandidates.value = list
     }
-    if (err instanceof Error && err.name === 'AuthTransientError') {
-      loadError.value = err.message
-      return
-    }
-    task.value = null
-    loadError.value = err instanceof Error ? err.message : '读取任务失败'
-  } finally {
-    loading.value = false
+  } catch {
+    // 候选列表失败不影响正文阅读与编辑
   }
 }
 
-onMounted(() => {
+async function loadTask(opts?: { force?: boolean }) {
+  if (!taskIdParam.value) return
+  const seq = ++latestLoadSeq
+  const paramKey = taskIdParam.value
+
+  // 1) 同步尝试内存热缓存（完整详情优先，其次列表实体预览）
+  let hasFullCache = false
+  let hasPreview = false
+  const syncDetail = cache.getCachedTaskDetailSync(paramKey)
+  if (syncDetail) {
+    task.value = syncDetail
+    hasFullCache = true
+  } else {
+    const syncEntity = cache.getCachedTaskEntitySync(paramKey)
+    if (syncEntity) {
+      task.value = buildTaskDetailFromEntity(syncEntity)
+      hasPreview = true
+    } else {
+      const storedDetail = await cache.readCachedTaskDetail(paramKey)
+      if (seq !== latestLoadSeq) return
+      if (storedDetail) {
+        task.value = storedDetail
+        hasFullCache = true
+      } else {
+        const storedEntity = await cache.readCachedTaskEntity(paramKey)
+        if (seq !== latestLoadSeq) return
+        if (storedEntity) {
+          task.value = buildTaskDetailFromEntity(storedEntity)
+          hasPreview = true
+        }
+      }
+    }
+  }
+
+  loading.value = !hasFullCache && !hasPreview
+  detailPending.value = !hasFullCache && hasPreview
+  loadError.value = null
+
+  const revalidateKey = `detail:${task.value?.id ?? paramKey.toUpperCase()}`
+  if (isLocalTaskId(paramKey)) {
+    loading.value = false
+    detailPending.value = false
+    return
+  }
+  if (!opts?.force && hasFullCache && !cache.shouldRevalidate(revalidateKey)) {
+    if (task.value?.projectId) {
+      void loadLinkCandidates(task.value.projectId, seq)
+    }
+    return
+  }
+
+  try {
+    if (!ws.meta.value.loaded) {
+      await ws.hydrateCachedMetadata()
+      if (!ws.meta.value.loaded) {
+        await ws.refreshMetadata()
+      } else {
+        void ws.refreshMetadata()
+      }
+    }
+    const detail = await api.getTask(paramKey)
+    if (seq !== latestLoadSeq) return
+    task.value = detail
+    detailPending.value = false
+    loading.value = false
+    cache.markRevalidated(`detail:${detail.id}`)
+    void cache.writeCachedTaskDetail(detail)
+    void cache.replaceTaskInCachedLists(toTaskEntity(detail))
+    await syncCanonicalRoute(detail)
+    void loadLinkCandidates(detail.projectId, seq)
+  } catch (err) {
+    if (seq !== latestLoadSeq) return
+    if (isUnauthorizedError(err)) {
+      await router.replace(`/login?redirect=${encodeURIComponent(route.fullPath)}`)
+      return
+    }
+    if (isTransientAuthError(err)) {
+      detailPending.value = false
+      loadError.value = task.value ? null : (err instanceof Error ? err.message : '网络瞬断')
+      return
+    }
+    if (!task.value) {
+      loadError.value = err instanceof Error ? err.message : '读取任务失败'
+    }
+    detailPending.value = false
+  } finally {
+    if (seq === latestLoadSeq) {
+      loading.value = false
+    }
+  }
+}
+
+function handleDetailRevalidate() {
+  if (document.visibilityState === 'hidden') return
+  if (!navigator.onLine) return
   void loadTask()
+}
+
+onMounted(() => {
+  window.addEventListener('online', handleDetailRevalidate)
+  document.addEventListener('visibilitychange', handleDetailRevalidate)
+  void loadTask()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('online', handleDetailRevalidate)
+  document.removeEventListener('visibilitychange', handleDetailRevalidate)
 })
 
 watch(taskIdParam, (nextParam) => {
@@ -113,6 +210,16 @@ watch(taskIdParam, (nextParam) => {
   }
   void loadTask()
 })
+
+watch(
+  () => sync.lastServerAppliedTask.value,
+  (applied) => {
+    if (!applied || !task.value) return
+    if (applied.task.id !== task.value.id) return
+    task.value = applied.task
+    serverResetSeq.value += 1
+  }
+)
 
 function goBackToWorkspace() {
   if (!ws.scopeId.value && task.value?.projectId) {
@@ -149,17 +256,81 @@ async function handleDeleteView(v: SavedViewItem) {
 async function handlePatch(idOrKey: string, payload: Record<string, unknown>, done?: (ok: boolean) => void) {
   if (saveResetTimer) clearTimeout(saveResetTimer)
   saveState.value = 'saving'
+  const currentTask = task.value
+  const modifiesContent = 'title' in payload || 'descriptionMd' in payload
+  const requestPayload: Record<string, unknown> = {
+    ...payload,
+    ...(modifiesContent && currentTask?.updatedAt && !isLocalTaskId(idOrKey)
+      ? { expectedUpdatedAt: currentTask.updatedAt }
+      : {})
+  }
+
+  const enqueueLocal = async () => {
+    if (currentTask) {
+      task.value = {
+        ...currentTask,
+        ...(typeof payload.title === 'string' ? { title: payload.title } : {}),
+        ...(typeof payload.descriptionMd === 'string' ? { descriptionMd: payload.descriptionMd } : {}),
+        ...(typeof payload.priority === 'string' ? { priority: payload.priority as TaskPriority } : {}),
+        ...(typeof payload.stateId === 'string' ? { stateId: payload.stateId } : {})
+      }
+    }
+    await sync.enqueueUpdateTask(
+      {
+        taskId: idOrKey,
+        ...requestPayload,
+        baseTitle: currentTask?.title,
+        baseDescriptionMd: currentTask?.descriptionMd ?? null
+      },
+      currentTask ? `${currentTask.displayKey} ${currentTask.title}` : idOrKey
+    )
+    saveState.value = 'saved'
+    done?.(true)
+    toast.add({ title: '已暂存修改，恢复联网后自动同步', color: 'warning' })
+  }
+
   try {
-    const updated = await api.updateTask(idOrKey, payload)
+    if (isOfflineNow() || isLocalTaskId(idOrKey)) {
+      await enqueueLocal()
+      return
+    }
+    const updated = await api.updateTask(idOrKey, requestPayload)
     task.value = updated
+    void cache.writeCachedTaskDetail(updated)
+    void cache.replaceTaskInCachedLists(toTaskEntity(updated))
     saveState.value = 'saved'
     done?.(true)
     saveResetTimer = setTimeout(() => {
       if (saveState.value === 'saved') saveState.value = 'idle'
     }, 2000)
     await syncCanonicalRoute(updated)
-    await ws.refreshMetadata()
+    await ws.refreshMetadata({ force: true })
   } catch (err) {
+    if (isTransientOfflineError(err)) {
+      await enqueueLocal()
+      return
+    }
+    const conflict = extractContentConflict(err)
+    if (conflict) {
+      await sync.enqueueContentConflict(
+        {
+          taskId: idOrKey,
+          ...requestPayload,
+          baseTitle: currentTask?.title,
+          baseDescriptionMd: currentTask?.descriptionMd ?? null
+        },
+        currentTask ? `${currentTask.displayKey} ${currentTask.title}` : idOrKey,
+        conflict
+      )
+      saveState.value = 'error'
+      done?.(false)
+      toast.add({
+        title: '检测到正文冲突',
+        description: '已在同步队列抽屉中打开对比，请选择覆盖或采用云端版本。',
+        color: 'warning'
+      })
+      return
+    }
     saveState.value = 'error'
     done?.(false)
     toast.add({ title: '更新失败', description: err instanceof Error ? err.message : '未知错误', color: 'error' })
@@ -167,10 +338,14 @@ async function handlePatch(idOrKey: string, payload: Record<string, unknown>, do
 }
 
 async function handleDelete(idOrKey: string) {
+  if (isOfflineNow() || isLocalTaskId(idOrKey)) {
+    sync.notifyOnlineRequired('删除任务')
+    return
+  }
   try {
     await api.deleteTask(idOrKey)
     toast.add({ title: '任务已删除', color: 'neutral' })
-    await ws.refreshMetadata()
+    await ws.refreshMetadata({ force: true })
     void router.push('/')
   } catch (err) {
     toast.add({ title: '删除失败', description: err instanceof Error ? err.message : '未知错误', color: 'error' })
@@ -178,20 +353,63 @@ async function handleDelete(idOrKey: string) {
 }
 
 async function handleComment(idOrKey: string, contentMd: string) {
+  const queueComment = async () => {
+    const optimisticActivity = await sync.enqueueAddComment(idOrKey, contentMd, task.value?.displayKey ?? idOrKey)
+    if (task.value) {
+      task.value = {
+        ...task.value,
+        activities: [...task.value.activities, optimisticActivity]
+      }
+    }
+    toast.add({ title: '评论已暂存，联网后自动同步', color: 'warning' })
+  }
+
   try {
+    if (isOfflineNow() || isLocalTaskId(idOrKey)) {
+      await queueComment()
+      return
+    }
     await api.addComment(idOrKey, contentMd)
-    task.value = await api.getTask(idOrKey)
+    const refreshed = await api.getTask(idOrKey)
+    task.value = refreshed
+    void cache.writeCachedTaskDetail(refreshed)
   } catch (err) {
+    if (isTransientOfflineError(err)) {
+      await queueComment()
+      return
+    }
     toast.add({ title: '发送失败', description: err instanceof Error ? err.message : '未知错误', color: 'error' })
   }
 }
 
 async function handleAddChild(parentId: string, projectId: string, title: string) {
+  const queueChild = async () => {
+    const optimisticSubtask = await sync.enqueueAddSubtask(parentId, projectId, title)
+    if (task.value) {
+      task.value = {
+        ...task.value,
+        childTotal: task.value.childTotal + 1,
+        children: [...task.value.children, optimisticSubtask]
+      }
+    }
+    toast.add({ title: '子任务已暂存，联网后自动同步', color: 'warning' })
+  }
+
   try {
+    if (isOfflineNow() || isLocalTaskId(parentId)) {
+      await queueChild()
+      return
+    }
     await api.createTask({ projectId, parentTaskId: parentId, title })
-    task.value = await api.getTask(parentId)
-    await ws.refreshMetadata()
+    const refreshed = await api.getTask(parentId)
+    task.value = refreshed
+    void cache.writeCachedTaskDetail(refreshed)
+    await ws.refreshMetadata({ force: true })
   } catch (err) {
+    if (isTransientOfflineError(err)) {
+      await queueChild()
+      return
+    }
     toast.add({ title: '添加子任务失败', description: err instanceof Error ? err.message : '未知错误', color: 'error' })
   }
 }
@@ -202,6 +420,11 @@ async function handleAddLink(
   options: { linkTypeKey: string; direction: TaskLinkDirection },
   done: (ok: boolean) => void
 ) {
+  if (isOfflineNow() || isLocalTaskId(sourceKey) || isLocalTaskId(targetKey)) {
+    done(false)
+    sync.notifyOnlineRequired('建立任务依赖关联')
+    return
+  }
   try {
     await api.addLink(sourceKey, targetKey, options)
     done(true)
@@ -217,6 +440,10 @@ async function handleRemoveLink(
   targetKey: string,
   options: { linkTypeKey: string; direction: TaskLinkDirection }
 ) {
+  if (isOfflineNow() || isLocalTaskId(sourceKey) || isLocalTaskId(targetKey)) {
+    sync.notifyOnlineRequired('移除任务依赖关联')
+    return
+  }
   try {
     await api.removeLink(sourceKey, targetKey, options)
     if (task.value) {
@@ -258,7 +485,42 @@ async function handleCreateTask(
   done: (ok: boolean) => void
 ) {
   createTaskSubmitting.value = true
+  const enqueueLocalCreate = async () => {
+    const project = ws.meta.value.projects.find(p => p.id === payload.projectId)
+    const optimistic = await sync.enqueueCreateTask(
+      {
+        title: payload.title,
+        projectId: payload.projectId,
+        priority: payload.priority,
+        cycleId: payload.cycleId,
+        emoji: payload.emoji,
+        descriptionMd: payload.descriptionMd
+      },
+      project
+    )
+    done(true)
+    if (payload.continuousAdd) {
+      toast.add({
+        title: '已暂存离线任务',
+        description: `${optimistic.title}，联网后自动同步`,
+        color: 'warning'
+      })
+      return
+    }
+    createTaskOpen.value = false
+    toast.add({
+      title: '已暂存离线任务',
+      description: '恢复网络后将自动同步并分配正式编号。',
+      color: 'warning'
+    })
+    void router.push(`/tasks/${encodeURIComponent(optimistic.id)}`)
+  }
+
   try {
+    if (isOfflineNow()) {
+      await enqueueLocalCreate()
+      return
+    }
     const created = await api.createTask({
       title: payload.title,
       projectId: payload.projectId,
@@ -269,7 +531,7 @@ async function handleCreateTask(
     })
     done(true)
     const targetKey = getTaskRouteKey(created)
-    await ws.refreshMetadata()
+    await ws.refreshMetadata({ force: true })
     if (payload.continuousAdd) {
       toast.add({
         title: `已创建 ${created.displayKey}`,
@@ -286,6 +548,10 @@ async function handleCreateTask(
     toast.add({ title: `已创建 ${created.displayKey}`, description: created.title, color: 'success' })
     void router.push(`/tasks/${encodeURIComponent(targetKey)}`)
   } catch (err) {
+    if (isTransientOfflineError(err)) {
+      await enqueueLocalCreate()
+      return
+    }
     done(false)
     toast.add({ title: '创建任务失败', description: err instanceof Error ? err.message : '未知错误', color: 'error' })
   } finally {
@@ -422,11 +688,11 @@ async function handleWorkspaceCreated(created: WorkspaceItem) {
     />
 
     <UDashboardPanel>
-      <div v-if="loading" class="p-8 max-w-4xl mx-auto space-y-4">
-        <USkeleton class="h-6 w-40" />
-        <USkeleton class="h-9 w-3/4" />
-        <USkeleton class="h-44 w-full" />
-      </div>
+      <TaskDetailSkeleton
+        v-if="loading"
+        :back-label="backLabel"
+        @back="goBackToWorkspace"
+      />
 
       <div v-else-if="loadError || !task" class="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
         <UIcon name="i-lucide-file-x" class="size-8 text-muted" />
@@ -444,6 +710,8 @@ async function handleWorkspaceCreated(created: WorkspaceItem) {
         :link-candidates="linkCandidates"
         :link-types="ws.meta.value.linkTypes"
         :save-state="saveState"
+        :detail-pending="detailPending"
+        :server-reset-seq="serverResetSeq"
         @back="goBackToWorkspace"
         @patch="handlePatch"
         @delete="handleDelete"

@@ -463,7 +463,6 @@ type CreateTokenRequest struct {
 type CreateWorkspaceRequest struct {
 	Description *string `json:"description"`
 	Name        string  `json:"name"`
-	Slug        *string `json:"slug"`
 }
 
 // CreatedApiTokenResponse defines model for CreatedApiTokenResponse.
@@ -774,6 +773,16 @@ type TaskCommentResponse struct {
 	TaskId           openapi_types.UUID `json:"taskId"`
 }
 
+// TaskContentConflictResponse defines model for TaskContentConflictResponse.
+type TaskContentConflictResponse struct {
+	Code                string             `json:"code"`
+	Error               string             `json:"error"`
+	ServerDescriptionMd *string            `json:"serverDescriptionMd"`
+	ServerTitle         string             `json:"serverTitle"`
+	ServerUpdatedAt     time.Time          `json:"serverUpdatedAt"`
+	Task                TaskDetailResponse `json:"task"`
+}
+
 // TaskDetailResponse defines model for TaskDetailResponse.
 type TaskDetailResponse struct {
 	Activities             []TaskActivityResponse           `json:"activities"`
@@ -953,13 +962,14 @@ type TaskResolution string
 
 // UpdateProjectRequest defines model for UpdateProjectRequest.
 type UpdateProjectRequest struct {
-	ClearKeyPrefix *bool                            `json:"clearKeyPrefix,omitempty"`
-	Description    *string                          `json:"description"`
-	IsImplicit     *bool                            `json:"isImplicit"`
-	KeyPrefix      *string                          `json:"keyPrefix"`
-	Name           *string                          `json:"name"`
-	Visibility     *UpdateProjectRequest_Visibility `json:"visibility,omitempty"`
-	WorkflowId     *openapi_types.UUID              `json:"workflowId"`
+	ClearKeyPrefix  *bool                            `json:"clearKeyPrefix,omitempty"`
+	ClearWorkflowId *bool                            `json:"clearWorkflowId,omitempty"`
+	Description     *string                          `json:"description"`
+	IsImplicit      *bool                            `json:"isImplicit"`
+	KeyPrefix       *string                          `json:"keyPrefix"`
+	Name            *string                          `json:"name"`
+	Visibility      *UpdateProjectRequest_Visibility `json:"visibility,omitempty"`
+	WorkflowId      *openapi_types.UUID              `json:"workflowId"`
 }
 
 // UpdateProjectRequestVisibility0 defines model for UpdateProjectRequest.Visibility.0.
@@ -977,6 +987,7 @@ type UpdateTaskRequest struct {
 	ClearParent         *bool                            `json:"clearParent,omitempty"`
 	DescriptionMd       *string                          `json:"descriptionMd"`
 	Emoji               *string                          `json:"emoji"`
+	ExpectedUpdatedAt   *time.Time                       `json:"expectedUpdatedAt"`
 	IsAgentSummary      *bool                            `json:"isAgentSummary,omitempty"`
 	MoveToProjectId     *openapi_types.UUID              `json:"moveToProjectId"`
 	NewShortKey         *string                          `json:"newShortKey"`
@@ -1018,7 +1029,6 @@ type UpdateTaskRequest_TargetCategory struct {
 type UpdateWorkspaceRequest struct {
 	Description *string `json:"description"`
 	Name        *string `json:"name"`
-	Slug        *string `json:"slug"`
 }
 
 // UpsertViewRequest defines model for UpsertViewRequest.
@@ -1101,7 +1111,6 @@ type WorkspaceResponse struct {
 	Name             string             `json:"name"`
 	OwnerPrincipalId openapi_types.UUID `json:"ownerPrincipalId"`
 	ProjectCount     int32              `json:"projectCount"`
-	Slug             string             `json:"slug"`
 	UpdatedAt        time.Time          `json:"updatedAt"`
 }
 
@@ -1153,6 +1162,16 @@ type ListTasksParams struct {
 	ReadyOnly       *bool               `form:"readyOnly,omitempty" json:"readyOnly,omitempty"`
 	IncludeImplicit *bool               `form:"includeImplicit,omitempty" json:"includeImplicit,omitempty"`
 	Q               *string             `form:"q,omitempty" json:"q,omitempty"`
+}
+
+// CreateTaskParams defines parameters for CreateTask.
+type CreateTaskParams struct {
+	IdempotencyKey *string `json:"Idempotency-Key,omitempty"`
+}
+
+// AddTaskCommentParams defines parameters for AddTaskComment.
+type AddTaskCommentParams struct {
+	IdempotencyKey *string `json:"Idempotency-Key,omitempty"`
 }
 
 // RemoveTaskLinkParams defines parameters for RemoveTaskLink.
@@ -2652,15 +2671,15 @@ type ClientInterface interface {
 
 	// CreateTaskWithBody performs a POST /api/tasks (the `CreateTask` operationId) request,
 	// with any type of body and a specified content type.
-	CreateTaskWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateTaskWithBody(ctx context.Context, params *CreateTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateTaskWithApplicationWildcardPlusJSONBody performs a POST /api/tasks (the `CreateTask` operationId) request.
 	// Takes a body of the `application/*+json` content type.
-	CreateTaskWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateTaskApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateTaskWithApplicationWildcardPlusJSONBody(ctx context.Context, params *CreateTaskParams, body CreateTaskApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateTask performs a POST /api/tasks (the `CreateTask` operationId) request.
 	// Takes a body of the `application/json` content type.
-	CreateTask(ctx context.Context, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateTask(ctx context.Context, params *CreateTaskParams, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteTask performs a DELETE /api/tasks/{idOrKey} (the `DeleteTask` operationId) request.
 	DeleteTask(ctx context.Context, idOrKey string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2682,15 +2701,15 @@ type ClientInterface interface {
 
 	// AddTaskCommentWithBody performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request,
 	// with any type of body and a specified content type.
-	AddTaskCommentWithBody(ctx context.Context, idOrKey string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AddTaskCommentWithBody(ctx context.Context, idOrKey string, params *AddTaskCommentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AddTaskCommentWithApplicationWildcardPlusJSONBody performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request.
 	// Takes a body of the `application/*+json` content type.
-	AddTaskCommentWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrKey string, body AddTaskCommentApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AddTaskCommentWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrKey string, params *AddTaskCommentParams, body AddTaskCommentApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AddTaskComment performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request.
 	// Takes a body of the `application/json` content type.
-	AddTaskComment(ctx context.Context, idOrKey string, body AddTaskCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AddTaskComment(ctx context.Context, idOrKey string, params *AddTaskCommentParams, body AddTaskCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RemoveTaskLink performs a DELETE /api/tasks/{idOrKey}/links (the `RemoveTaskLink` operationId) request.
 	RemoveTaskLink(ctx context.Context, idOrKey string, params *RemoveTaskLinkParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2767,41 +2786,44 @@ type ClientInterface interface {
 	// Takes a body of the `application/json` content type.
 	CreateWorkspace(ctx context.Context, body CreateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// DeleteWorkspace performs a DELETE /api/workspaces/{idOrSlug} (the `DeleteWorkspace` operationId) request.
-	DeleteWorkspace(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// DeleteWorkspace performs a DELETE /api/workspaces/{id} (the `DeleteWorkspace` operationId) request.
+	DeleteWorkspace(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetWorkspace performs a GET /api/workspaces/{idOrSlug} (the `GetWorkspace` operationId) request.
-	GetWorkspace(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// GetWorkspace performs a GET /api/workspaces/{id} (the `GetWorkspace` operationId) request.
+	GetWorkspace(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateWorkspaceWithBody performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request,
+	// UpdateWorkspaceWithBody performs a PATCH /api/workspaces/{id} (the `UpdateWorkspace` operationId) request,
 	// with any type of body and a specified content type.
-	UpdateWorkspaceWithBody(ctx context.Context, idOrSlug string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateWorkspaceWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateWorkspaceWithApplicationWildcardPlusJSONBody performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request.
+	// UpdateWorkspaceWithApplicationWildcardPlusJSONBody performs a PATCH /api/workspaces/{id} (the `UpdateWorkspace` operationId) request.
 	// Takes a body of the `application/*+json` content type.
-	UpdateWorkspaceWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrSlug string, body UpdateWorkspaceApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateWorkspaceWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, body UpdateWorkspaceApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateWorkspace performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request.
+	// UpdateWorkspace performs a PATCH /api/workspaces/{id} (the `UpdateWorkspace` operationId) request.
 	// Takes a body of the `application/json` content type.
-	UpdateWorkspace(ctx context.Context, idOrSlug string, body UpdateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateWorkspace(ctx context.Context, id openapi_types.UUID, body UpdateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListWorkspaceMembers performs a GET /api/workspaces/{idOrSlug}/members (the `ListWorkspaceMembers` operationId) request.
-	ListWorkspaceMembers(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// SetDefaultWorkspace performs a PUT /api/workspaces/{id}/default (the `SetDefaultWorkspace` operationId) request.
+	SetDefaultWorkspace(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RemoveWorkspaceMember performs a DELETE /api/workspaces/{idOrSlug}/members/{principalId} (the `RemoveWorkspaceMember` operationId) request.
-	RemoveWorkspaceMember(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// ListWorkspaceMembers performs a GET /api/workspaces/{id}/members (the `ListWorkspaceMembers` operationId) request.
+	ListWorkspaceMembers(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpsertWorkspaceMemberWithBody performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request,
+	// RemoveWorkspaceMember performs a DELETE /api/workspaces/{id}/members/{principalId} (the `RemoveWorkspaceMember` operationId) request.
+	RemoveWorkspaceMember(ctx context.Context, id openapi_types.UUID, principalId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpsertWorkspaceMemberWithBody performs a PUT /api/workspaces/{id}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request,
 	// with any type of body and a specified content type.
-	UpsertWorkspaceMemberWithBody(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpsertWorkspaceMemberWithBody(ctx context.Context, id openapi_types.UUID, principalId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBody performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
+	// UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBody performs a PUT /api/workspaces/{id}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
 	// Takes a body of the `application/*+json` content type.
-	UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, principalId openapi_types.UUID, body UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpsertWorkspaceMember performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
+	// UpsertWorkspaceMember performs a PUT /api/workspaces/{id}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
 	// Takes a body of the `application/json` content type.
-	UpsertWorkspaceMember(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpsertWorkspaceMember(ctx context.Context, id openapi_types.UUID, principalId openapi_types.UUID, body UpsertWorkspaceMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // ListAttachments performs a GET /api/attachments (the `ListAttachments` operationId) request.
@@ -3408,8 +3430,8 @@ func (c *Client) ListTasks(ctx context.Context, params *ListTasksParams, reqEdit
 
 // CreateTaskWithBody performs a POST /api/tasks (the `CreateTask` operationId) request,
 // with any type of body and a specified content type.
-func (c *Client) CreateTaskWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateTaskRequestWithBody(c.Server, contentType, body)
+func (c *Client) CreateTaskWithBody(ctx context.Context, params *CreateTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTaskRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3422,8 +3444,8 @@ func (c *Client) CreateTaskWithBody(ctx context.Context, contentType string, bod
 
 // CreateTaskWithApplicationWildcardPlusJSONBody performs a POST /api/tasks (the `CreateTask` operationId) request.
 // Takes a body of the `application/*+json` content type.
-func (c *Client) CreateTaskWithApplicationWildcardPlusJSONBody(ctx context.Context, body CreateTaskApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateTaskRequestWithApplicationWildcardPlusJSONBody(c.Server, body)
+func (c *Client) CreateTaskWithApplicationWildcardPlusJSONBody(ctx context.Context, params *CreateTaskParams, body CreateTaskApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTaskRequestWithApplicationWildcardPlusJSONBody(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3436,8 +3458,8 @@ func (c *Client) CreateTaskWithApplicationWildcardPlusJSONBody(ctx context.Conte
 
 // CreateTask performs a POST /api/tasks (the `CreateTask` operationId) request.
 // Takes a body of the `application/json` content type.
-func (c *Client) CreateTask(ctx context.Context, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateTaskRequest(c.Server, body)
+func (c *Client) CreateTask(ctx context.Context, params *CreateTaskParams, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTaskRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3518,8 +3540,8 @@ func (c *Client) UpdateTask(ctx context.Context, idOrKey string, body UpdateTask
 
 // AddTaskCommentWithBody performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request,
 // with any type of body and a specified content type.
-func (c *Client) AddTaskCommentWithBody(ctx context.Context, idOrKey string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAddTaskCommentRequestWithBody(c.Server, idOrKey, contentType, body)
+func (c *Client) AddTaskCommentWithBody(ctx context.Context, idOrKey string, params *AddTaskCommentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddTaskCommentRequestWithBody(c.Server, idOrKey, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3532,8 +3554,8 @@ func (c *Client) AddTaskCommentWithBody(ctx context.Context, idOrKey string, con
 
 // AddTaskCommentWithApplicationWildcardPlusJSONBody performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request.
 // Takes a body of the `application/*+json` content type.
-func (c *Client) AddTaskCommentWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrKey string, body AddTaskCommentApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAddTaskCommentRequestWithApplicationWildcardPlusJSONBody(c.Server, idOrKey, body)
+func (c *Client) AddTaskCommentWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrKey string, params *AddTaskCommentParams, body AddTaskCommentApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddTaskCommentRequestWithApplicationWildcardPlusJSONBody(c.Server, idOrKey, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3546,8 +3568,8 @@ func (c *Client) AddTaskCommentWithApplicationWildcardPlusJSONBody(ctx context.C
 
 // AddTaskComment performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request.
 // Takes a body of the `application/json` content type.
-func (c *Client) AddTaskComment(ctx context.Context, idOrKey string, body AddTaskCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAddTaskCommentRequest(c.Server, idOrKey, body)
+func (c *Client) AddTaskComment(ctx context.Context, idOrKey string, params *AddTaskCommentParams, body AddTaskCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddTaskCommentRequest(c.Server, idOrKey, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3843,9 +3865,9 @@ func (c *Client) CreateWorkspace(ctx context.Context, body CreateWorkspaceJSONRe
 	return c.Client.Do(req)
 }
 
-// DeleteWorkspace performs a DELETE /api/workspaces/{idOrSlug} (the `DeleteWorkspace` operationId) request.
-func (c *Client) DeleteWorkspace(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewDeleteWorkspaceRequest(c.Server, idOrSlug)
+// DeleteWorkspace performs a DELETE /api/workspaces/{id} (the `DeleteWorkspace` operationId) request.
+func (c *Client) DeleteWorkspace(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteWorkspaceRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -3856,9 +3878,9 @@ func (c *Client) DeleteWorkspace(ctx context.Context, idOrSlug string, reqEditor
 	return c.Client.Do(req)
 }
 
-// GetWorkspace performs a GET /api/workspaces/{idOrSlug} (the `GetWorkspace` operationId) request.
-func (c *Client) GetWorkspace(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetWorkspaceRequest(c.Server, idOrSlug)
+// GetWorkspace performs a GET /api/workspaces/{id} (the `GetWorkspace` operationId) request.
+func (c *Client) GetWorkspace(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkspaceRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -3869,10 +3891,10 @@ func (c *Client) GetWorkspace(ctx context.Context, idOrSlug string, reqEditors .
 	return c.Client.Do(req)
 }
 
-// UpdateWorkspaceWithBody performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request,
+// UpdateWorkspaceWithBody performs a PATCH /api/workspaces/{id} (the `UpdateWorkspace` operationId) request,
 // with any type of body and a specified content type.
-func (c *Client) UpdateWorkspaceWithBody(ctx context.Context, idOrSlug string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpdateWorkspaceRequestWithBody(c.Server, idOrSlug, contentType, body)
+func (c *Client) UpdateWorkspaceWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateWorkspaceRequestWithBody(c.Server, id, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3883,10 +3905,10 @@ func (c *Client) UpdateWorkspaceWithBody(ctx context.Context, idOrSlug string, c
 	return c.Client.Do(req)
 }
 
-// UpdateWorkspaceWithApplicationWildcardPlusJSONBody performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request.
+// UpdateWorkspaceWithApplicationWildcardPlusJSONBody performs a PATCH /api/workspaces/{id} (the `UpdateWorkspace` operationId) request.
 // Takes a body of the `application/*+json` content type.
-func (c *Client) UpdateWorkspaceWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrSlug string, body UpdateWorkspaceApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpdateWorkspaceRequestWithApplicationWildcardPlusJSONBody(c.Server, idOrSlug, body)
+func (c *Client) UpdateWorkspaceWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, body UpdateWorkspaceApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateWorkspaceRequestWithApplicationWildcardPlusJSONBody(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3897,10 +3919,10 @@ func (c *Client) UpdateWorkspaceWithApplicationWildcardPlusJSONBody(ctx context.
 	return c.Client.Do(req)
 }
 
-// UpdateWorkspace performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request.
+// UpdateWorkspace performs a PATCH /api/workspaces/{id} (the `UpdateWorkspace` operationId) request.
 // Takes a body of the `application/json` content type.
-func (c *Client) UpdateWorkspace(ctx context.Context, idOrSlug string, body UpdateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpdateWorkspaceRequest(c.Server, idOrSlug, body)
+func (c *Client) UpdateWorkspace(ctx context.Context, id openapi_types.UUID, body UpdateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateWorkspaceRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3911,9 +3933,9 @@ func (c *Client) UpdateWorkspace(ctx context.Context, idOrSlug string, body Upda
 	return c.Client.Do(req)
 }
 
-// ListWorkspaceMembers performs a GET /api/workspaces/{idOrSlug}/members (the `ListWorkspaceMembers` operationId) request.
-func (c *Client) ListWorkspaceMembers(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListWorkspaceMembersRequest(c.Server, idOrSlug)
+// SetDefaultWorkspace performs a PUT /api/workspaces/{id}/default (the `SetDefaultWorkspace` operationId) request.
+func (c *Client) SetDefaultWorkspace(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetDefaultWorkspaceRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -3924,9 +3946,9 @@ func (c *Client) ListWorkspaceMembers(ctx context.Context, idOrSlug string, reqE
 	return c.Client.Do(req)
 }
 
-// RemoveWorkspaceMember performs a DELETE /api/workspaces/{idOrSlug}/members/{principalId} (the `RemoveWorkspaceMember` operationId) request.
-func (c *Client) RemoveWorkspaceMember(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRemoveWorkspaceMemberRequest(c.Server, idOrSlug, principalId)
+// ListWorkspaceMembers performs a GET /api/workspaces/{id}/members (the `ListWorkspaceMembers` operationId) request.
+func (c *Client) ListWorkspaceMembers(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWorkspaceMembersRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -3937,10 +3959,23 @@ func (c *Client) RemoveWorkspaceMember(ctx context.Context, idOrSlug string, pri
 	return c.Client.Do(req)
 }
 
-// UpsertWorkspaceMemberWithBody performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request,
+// RemoveWorkspaceMember performs a DELETE /api/workspaces/{id}/members/{principalId} (the `RemoveWorkspaceMember` operationId) request.
+func (c *Client) RemoveWorkspaceMember(ctx context.Context, id openapi_types.UUID, principalId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveWorkspaceMemberRequest(c.Server, id, principalId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpsertWorkspaceMemberWithBody performs a PUT /api/workspaces/{id}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request,
 // with any type of body and a specified content type.
-func (c *Client) UpsertWorkspaceMemberWithBody(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpsertWorkspaceMemberRequestWithBody(c.Server, idOrSlug, principalId, contentType, body)
+func (c *Client) UpsertWorkspaceMemberWithBody(ctx context.Context, id openapi_types.UUID, principalId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpsertWorkspaceMemberRequestWithBody(c.Server, id, principalId, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3951,10 +3986,10 @@ func (c *Client) UpsertWorkspaceMemberWithBody(ctx context.Context, idOrSlug str
 	return c.Client.Do(req)
 }
 
-// UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBody performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
+// UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBody performs a PUT /api/workspaces/{id}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
 // Takes a body of the `application/*+json` content type.
-func (c *Client) UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBody(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpsertWorkspaceMemberRequestWithApplicationWildcardPlusJSONBody(c.Server, idOrSlug, principalId, body)
+func (c *Client) UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBody(ctx context.Context, id openapi_types.UUID, principalId openapi_types.UUID, body UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpsertWorkspaceMemberRequestWithApplicationWildcardPlusJSONBody(c.Server, id, principalId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3965,10 +4000,10 @@ func (c *Client) UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBody(ctx co
 	return c.Client.Do(req)
 }
 
-// UpsertWorkspaceMember performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
+// UpsertWorkspaceMember performs a PUT /api/workspaces/{id}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
 // Takes a body of the `application/json` content type.
-func (c *Client) UpsertWorkspaceMember(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpsertWorkspaceMemberRequest(c.Server, idOrSlug, principalId, body)
+func (c *Client) UpsertWorkspaceMember(ctx context.Context, id openapi_types.UUID, principalId openapi_types.UUID, body UpsertWorkspaceMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpsertWorkspaceMemberRequest(c.Server, id, principalId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5164,29 +5199,29 @@ func NewListTasksRequest(server string, params *ListTasksParams) (*http.Request,
 }
 
 // NewCreateTaskRequestWithApplicationWildcardPlusJSONBody calls the generic CreateTask builder with application/*+json body
-func NewCreateTaskRequestWithApplicationWildcardPlusJSONBody(server string, body CreateTaskApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+func NewCreateTaskRequestWithApplicationWildcardPlusJSONBody(server string, params *CreateTaskParams, body CreateTaskApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateTaskRequestWithBody(server, "application/*+json", bodyReader)
+	return NewCreateTaskRequestWithBody(server, params, "application/*+json", bodyReader)
 }
 
 // NewCreateTaskRequest calls the generic CreateTask builder with application/json body
-func NewCreateTaskRequest(server string, body CreateTaskJSONRequestBody) (*http.Request, error) {
+func NewCreateTaskRequest(server string, params *CreateTaskParams, body CreateTaskJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewCreateTaskRequestWithBody(server, "application/json", bodyReader)
+	return NewCreateTaskRequestWithBody(server, params, "application/json", bodyReader)
 }
 
 // NewCreateTaskRequestWithBody constructs an http.Request for the CreateTask method, with any body, and a specified content type
-func NewCreateTaskRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateTaskRequestWithBody(server string, params *CreateTaskParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -5210,6 +5245,21 @@ func NewCreateTaskRequestWithBody(server string, contentType string, body io.Rea
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -5341,29 +5391,29 @@ func NewUpdateTaskRequestWithBody(server string, idOrKey string, contentType str
 }
 
 // NewAddTaskCommentRequestWithApplicationWildcardPlusJSONBody calls the generic AddTaskComment builder with application/*+json body
-func NewAddTaskCommentRequestWithApplicationWildcardPlusJSONBody(server string, idOrKey string, body AddTaskCommentApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+func NewAddTaskCommentRequestWithApplicationWildcardPlusJSONBody(server string, idOrKey string, params *AddTaskCommentParams, body AddTaskCommentApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewAddTaskCommentRequestWithBody(server, idOrKey, "application/*+json", bodyReader)
+	return NewAddTaskCommentRequestWithBody(server, idOrKey, params, "application/*+json", bodyReader)
 }
 
 // NewAddTaskCommentRequest calls the generic AddTaskComment builder with application/json body
-func NewAddTaskCommentRequest(server string, idOrKey string, body AddTaskCommentJSONRequestBody) (*http.Request, error) {
+func NewAddTaskCommentRequest(server string, idOrKey string, params *AddTaskCommentParams, body AddTaskCommentJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewAddTaskCommentRequestWithBody(server, idOrKey, "application/json", bodyReader)
+	return NewAddTaskCommentRequestWithBody(server, idOrKey, params, "application/json", bodyReader)
 }
 
 // NewAddTaskCommentRequestWithBody constructs an http.Request for the AddTaskComment method, with any body, and a specified content type
-func NewAddTaskCommentRequestWithBody(server string, idOrKey string, contentType string, body io.Reader) (*http.Request, error) {
+func NewAddTaskCommentRequestWithBody(server string, idOrKey string, params *AddTaskCommentParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5394,6 +5444,21 @@ func NewAddTaskCommentRequestWithBody(server string, idOrKey string, contentType
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -5992,12 +6057,12 @@ func NewCreateWorkspaceRequestWithBody(server string, contentType string, body i
 }
 
 // NewDeleteWorkspaceRequest constructs an http.Request for the DeleteWorkspace method
-func NewDeleteWorkspaceRequest(server string, idOrSlug string) (*http.Request, error) {
+func NewDeleteWorkspaceRequest(server string, id openapi_types.UUID) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrSlug", idOrSlug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -6026,12 +6091,12 @@ func NewDeleteWorkspaceRequest(server string, idOrSlug string) (*http.Request, e
 }
 
 // NewGetWorkspaceRequest constructs an http.Request for the GetWorkspace method
-func NewGetWorkspaceRequest(server string, idOrSlug string) (*http.Request, error) {
+func NewGetWorkspaceRequest(server string, id openapi_types.UUID) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrSlug", idOrSlug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -6060,34 +6125,34 @@ func NewGetWorkspaceRequest(server string, idOrSlug string) (*http.Request, erro
 }
 
 // NewUpdateWorkspaceRequestWithApplicationWildcardPlusJSONBody calls the generic UpdateWorkspace builder with application/*+json body
-func NewUpdateWorkspaceRequestWithApplicationWildcardPlusJSONBody(server string, idOrSlug string, body UpdateWorkspaceApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+func NewUpdateWorkspaceRequestWithApplicationWildcardPlusJSONBody(server string, id openapi_types.UUID, body UpdateWorkspaceApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewUpdateWorkspaceRequestWithBody(server, idOrSlug, "application/*+json", bodyReader)
+	return NewUpdateWorkspaceRequestWithBody(server, id, "application/*+json", bodyReader)
 }
 
 // NewUpdateWorkspaceRequest calls the generic UpdateWorkspace builder with application/json body
-func NewUpdateWorkspaceRequest(server string, idOrSlug string, body UpdateWorkspaceJSONRequestBody) (*http.Request, error) {
+func NewUpdateWorkspaceRequest(server string, id openapi_types.UUID, body UpdateWorkspaceJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewUpdateWorkspaceRequestWithBody(server, idOrSlug, "application/json", bodyReader)
+	return NewUpdateWorkspaceRequestWithBody(server, id, "application/json", bodyReader)
 }
 
 // NewUpdateWorkspaceRequestWithBody constructs an http.Request for the UpdateWorkspace method, with any body, and a specified content type
-func NewUpdateWorkspaceRequestWithBody(server string, idOrSlug string, contentType string, body io.Reader) (*http.Request, error) {
+func NewUpdateWorkspaceRequestWithBody(server string, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrSlug", idOrSlug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -6117,13 +6182,47 @@ func NewUpdateWorkspaceRequestWithBody(server string, idOrSlug string, contentTy
 	return req, nil
 }
 
-// NewListWorkspaceMembersRequest constructs an http.Request for the ListWorkspaceMembers method
-func NewListWorkspaceMembersRequest(server string, idOrSlug string) (*http.Request, error) {
+// NewSetDefaultWorkspaceRequest constructs an http.Request for the SetDefaultWorkspace method
+func NewSetDefaultWorkspaceRequest(server string, id openapi_types.UUID) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrSlug", idOrSlug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/workspaces/" + pathParam0 + "/default"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListWorkspaceMembersRequest constructs an http.Request for the ListWorkspaceMembers method
+func NewListWorkspaceMembersRequest(server string, id openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -6152,12 +6251,12 @@ func NewListWorkspaceMembersRequest(server string, idOrSlug string) (*http.Reque
 }
 
 // NewRemoveWorkspaceMemberRequest constructs an http.Request for the RemoveWorkspaceMember method
-func NewRemoveWorkspaceMemberRequest(server string, idOrSlug string, principalId openapi_types.UUID) (*http.Request, error) {
+func NewRemoveWorkspaceMemberRequest(server string, id openapi_types.UUID, principalId openapi_types.UUID) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrSlug", idOrSlug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -6193,34 +6292,34 @@ func NewRemoveWorkspaceMemberRequest(server string, idOrSlug string, principalId
 }
 
 // NewUpsertWorkspaceMemberRequestWithApplicationWildcardPlusJSONBody calls the generic UpsertWorkspaceMember builder with application/*+json body
-func NewUpsertWorkspaceMemberRequestWithApplicationWildcardPlusJSONBody(server string, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+func NewUpsertWorkspaceMemberRequestWithApplicationWildcardPlusJSONBody(server string, id openapi_types.UUID, principalId openapi_types.UUID, body UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewUpsertWorkspaceMemberRequestWithBody(server, idOrSlug, principalId, "application/*+json", bodyReader)
+	return NewUpsertWorkspaceMemberRequestWithBody(server, id, principalId, "application/*+json", bodyReader)
 }
 
 // NewUpsertWorkspaceMemberRequest calls the generic UpsertWorkspaceMember builder with application/json body
-func NewUpsertWorkspaceMemberRequest(server string, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberJSONRequestBody) (*http.Request, error) {
+func NewUpsertWorkspaceMemberRequest(server string, id openapi_types.UUID, principalId openapi_types.UUID, body UpsertWorkspaceMemberJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewUpsertWorkspaceMemberRequestWithBody(server, idOrSlug, principalId, "application/json", bodyReader)
+	return NewUpsertWorkspaceMemberRequestWithBody(server, id, principalId, "application/json", bodyReader)
 }
 
 // NewUpsertWorkspaceMemberRequestWithBody constructs an http.Request for the UpsertWorkspaceMember method, with any body, and a specified content type
-func NewUpsertWorkspaceMemberRequestWithBody(server string, idOrSlug string, principalId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+func NewUpsertWorkspaceMemberRequestWithBody(server string, id openapi_types.UUID, principalId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "idOrSlug", idOrSlug, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -6515,15 +6614,15 @@ type ClientWithResponsesInterface interface {
 	// with any type of body and a specified content type.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	CreateTaskWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error)
+	CreateTaskWithBodyWithResponse(ctx context.Context, params *CreateTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error)
 
 	// CreateTaskWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/tasks (the `CreateTask` operationId) request.
 	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
-	CreateTaskWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateTaskApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error)
+	CreateTaskWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, params *CreateTaskParams, body CreateTaskApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error)
 
 	// CreateTaskWithResponse performs a POST /api/tasks (the `CreateTask` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	CreateTaskWithResponse(ctx context.Context, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error)
+	CreateTaskWithResponse(ctx context.Context, params *CreateTaskParams, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error)
 
 	// DeleteTaskWithResponse performs a DELETE /api/tasks/{idOrKey} (the `DeleteTask` operationId) request.
 	//
@@ -6553,15 +6652,15 @@ type ClientWithResponsesInterface interface {
 	// with any type of body and a specified content type.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	AddTaskCommentWithBodyWithResponse(ctx context.Context, idOrKey string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error)
+	AddTaskCommentWithBodyWithResponse(ctx context.Context, idOrKey string, params *AddTaskCommentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error)
 
 	// AddTaskCommentWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request.
 	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
-	AddTaskCommentWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrKey string, body AddTaskCommentApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error)
+	AddTaskCommentWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrKey string, params *AddTaskCommentParams, body AddTaskCommentApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error)
 
 	// AddTaskCommentWithResponse performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	AddTaskCommentWithResponse(ctx context.Context, idOrKey string, body AddTaskCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error)
+	AddTaskCommentWithResponse(ctx context.Context, idOrKey string, params *AddTaskCommentParams, body AddTaskCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error)
 
 	// RemoveTaskLinkWithResponse performs a DELETE /api/tasks/{idOrKey}/links (the `RemoveTaskLink` operationId) request.
 	//
@@ -6664,53 +6763,58 @@ type ClientWithResponsesInterface interface {
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	CreateWorkspaceWithResponse(ctx context.Context, body CreateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkspaceResponse, error)
 
-	// DeleteWorkspaceWithResponse performs a DELETE /api/workspaces/{idOrSlug} (the `DeleteWorkspace` operationId) request.
+	// DeleteWorkspaceWithResponse performs a DELETE /api/workspaces/{id} (the `DeleteWorkspace` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	DeleteWorkspaceWithResponse(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*DeleteWorkspaceResponse, error)
+	DeleteWorkspaceWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteWorkspaceResponse, error)
 
-	// GetWorkspaceWithResponse performs a GET /api/workspaces/{idOrSlug} (the `GetWorkspace` operationId) request.
+	// GetWorkspaceWithResponse performs a GET /api/workspaces/{id} (the `GetWorkspace` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	GetWorkspaceWithResponse(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*GetWorkspaceResponse, error)
+	GetWorkspaceWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetWorkspaceResponse, error)
 
-	// UpdateWorkspaceWithBodyWithResponse performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request,
+	// UpdateWorkspaceWithBodyWithResponse performs a PATCH /api/workspaces/{id} (the `UpdateWorkspace` operationId) request,
 	// with any type of body and a specified content type.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	UpdateWorkspaceWithBodyWithResponse(ctx context.Context, idOrSlug string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error)
+	UpdateWorkspaceWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error)
 
-	// UpdateWorkspaceWithApplicationWildcardPlusJSONBodyWithResponse performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request.
+	// UpdateWorkspaceWithApplicationWildcardPlusJSONBodyWithResponse performs a PATCH /api/workspaces/{id} (the `UpdateWorkspace` operationId) request.
 	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
-	UpdateWorkspaceWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrSlug string, body UpdateWorkspaceApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error)
+	UpdateWorkspaceWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateWorkspaceApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error)
 
-	// UpdateWorkspaceWithResponse performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request.
+	// UpdateWorkspaceWithResponse performs a PATCH /api/workspaces/{id} (the `UpdateWorkspace` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	UpdateWorkspaceWithResponse(ctx context.Context, idOrSlug string, body UpdateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error)
+	UpdateWorkspaceWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error)
 
-	// ListWorkspaceMembersWithResponse performs a GET /api/workspaces/{idOrSlug}/members (the `ListWorkspaceMembers` operationId) request.
+	// SetDefaultWorkspaceWithResponse performs a PUT /api/workspaces/{id}/default (the `SetDefaultWorkspace` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	ListWorkspaceMembersWithResponse(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*ListWorkspaceMembersResponse, error)
+	SetDefaultWorkspaceWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*SetDefaultWorkspaceResponse, error)
 
-	// RemoveWorkspaceMemberWithResponse performs a DELETE /api/workspaces/{idOrSlug}/members/{principalId} (the `RemoveWorkspaceMember` operationId) request.
+	// ListWorkspaceMembersWithResponse performs a GET /api/workspaces/{id}/members (the `ListWorkspaceMembers` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	RemoveWorkspaceMemberWithResponse(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemoveWorkspaceMemberResponse, error)
+	ListWorkspaceMembersWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListWorkspaceMembersResponse, error)
 
-	// UpsertWorkspaceMemberWithBodyWithResponse performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request,
+	// RemoveWorkspaceMemberWithResponse performs a DELETE /api/workspaces/{id}/members/{principalId} (the `RemoveWorkspaceMember` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	RemoveWorkspaceMemberWithResponse(ctx context.Context, id openapi_types.UUID, principalId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemoveWorkspaceMemberResponse, error)
+
+	// UpsertWorkspaceMemberWithBodyWithResponse performs a PUT /api/workspaces/{id}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request,
 	// with any type of body and a specified content type.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	UpsertWorkspaceMemberWithBodyWithResponse(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error)
+	UpsertWorkspaceMemberWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, principalId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error)
 
-	// UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBodyWithResponse performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
+	// UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBodyWithResponse performs a PUT /api/workspaces/{id}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
 	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
-	UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error)
+	UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, principalId openapi_types.UUID, body UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error)
 
-	// UpsertWorkspaceMemberWithResponse performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
+	// UpsertWorkspaceMemberWithResponse performs a PUT /api/workspaces/{id}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	UpsertWorkspaceMemberWithResponse(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error)
+	UpsertWorkspaceMemberWithResponse(ctx context.Context, id openapi_types.UUID, principalId openapi_types.UUID, body UpsertWorkspaceMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error)
 }
 
 type ListAttachmentsResponse struct {
@@ -7227,6 +7331,8 @@ type ListCyclesResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *[]CycleResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
 	// JSON403 the response for an HTTP 403 `application/json` response
@@ -7238,6 +7344,11 @@ type ListCyclesResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListCyclesResponse) GetJSON200() *[]CycleResponse {
 	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ListCyclesResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
 }
 
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
@@ -7674,6 +7785,8 @@ type ListPrincipalsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *[]PrincipalItemResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
 	// JSON403 the response for an HTTP 403 `application/json` response
@@ -7685,6 +7798,11 @@ type ListPrincipalsResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListPrincipalsResponse) GetJSON200() *[]PrincipalItemResponse {
 	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ListPrincipalsResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
 }
 
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
@@ -7812,6 +7930,8 @@ type ListProjectsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *[]ProjectResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
 	// JSON403 the response for an HTTP 403 `application/json` response
@@ -7823,6 +7943,11 @@ type ListProjectsResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListProjectsResponse) GetJSON200() *[]ProjectResponse {
 	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ListProjectsResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
 }
 
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
@@ -8170,6 +8295,8 @@ type CreateTaskResponse struct {
 	JSON401 *ApiErrorResponse
 	// JSON403 the response for an HTTP 403 `application/json` response
 	JSON403 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -8190,6 +8317,11 @@ func (r CreateTaskResponse) GetJSON401() *ApiErrorResponse {
 // GetJSON403 returns the response for an HTTP 403 `application/json` response
 func (r CreateTaskResponse) GetJSON403() *ApiErrorResponse {
 	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CreateTaskResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -8351,6 +8483,8 @@ type UpdateTaskResponse struct {
 	JSON403 *ApiErrorResponse
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *TaskContentConflictResponse
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -8376,6 +8510,11 @@ func (r UpdateTaskResponse) GetJSON403() *ApiErrorResponse {
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
 func (r UpdateTaskResponse) GetJSON404() *ApiErrorResponse {
 	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r UpdateTaskResponse) GetJSON409() *TaskContentConflictResponse {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -8420,6 +8559,8 @@ type AddTaskCommentResponse struct {
 	JSON403 *ApiErrorResponse
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -8445,6 +8586,11 @@ func (r AddTaskCommentResponse) GetJSON403() *ApiErrorResponse {
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
 func (r AddTaskCommentResponse) GetJSON404() *ApiErrorResponse {
 	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r AddTaskCommentResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -8901,6 +9047,8 @@ type ListViewsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *[]SavedViewResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
 	// JSON403 the response for an HTTP 403 `application/json` response
@@ -8912,6 +9060,11 @@ type ListViewsResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListViewsResponse) GetJSON200() *[]SavedViewResponse {
 	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ListViewsResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
 }
 
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
@@ -9080,6 +9233,8 @@ type ListWorkflowsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *[]WorkflowResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
 	// JSON403 the response for an HTTP 403 `application/json` response
@@ -9091,6 +9246,11 @@ type ListWorkflowsResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListWorkflowsResponse) GetJSON200() *[]WorkflowResponse {
 	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ListWorkflowsResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
 }
 
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
@@ -9194,8 +9354,6 @@ type CreateWorkspaceResponse struct {
 	JSON400 *ApiErrorResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ApiErrorResponse
-	// JSON409 the response for an HTTP 409 `application/json` response
-	JSON409 *ApiErrorResponse
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
@@ -9211,11 +9369,6 @@ func (r CreateWorkspaceResponse) GetJSON400() *ApiErrorResponse {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r CreateWorkspaceResponse) GetJSON401() *ApiErrorResponse {
 	return r.JSON401
-}
-
-// GetJSON409 returns the response for an HTTP 409 `application/json` response
-func (r CreateWorkspaceResponse) GetJSON409() *ApiErrorResponse {
-	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -9384,8 +9537,6 @@ type UpdateWorkspaceResponse struct {
 	JSON403 *ApiErrorResponse
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *ApiErrorResponse
-	// JSON409 the response for an HTTP 409 `application/json` response
-	JSON409 *ApiErrorResponse
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -9413,11 +9564,6 @@ func (r UpdateWorkspaceResponse) GetJSON404() *ApiErrorResponse {
 	return r.JSON404
 }
 
-// GetJSON409 returns the response for an HTTP 409 `application/json` response
-func (r UpdateWorkspaceResponse) GetJSON409() *ApiErrorResponse {
-	return r.JSON409
-}
-
 // GetBody returns the raw response body bytes
 func (r UpdateWorkspaceResponse) GetBody() []byte {
 	return r.Body
@@ -9441,6 +9587,75 @@ func (r UpdateWorkspaceResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateWorkspaceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetDefaultWorkspaceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkspaceResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ApiErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ApiErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ApiErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ApiErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetDefaultWorkspaceResponse) GetJSON200() *WorkspaceResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r SetDefaultWorkspaceResponse) GetJSON400() *ApiErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r SetDefaultWorkspaceResponse) GetJSON401() *ApiErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r SetDefaultWorkspaceResponse) GetJSON403() *ApiErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r SetDefaultWorkspaceResponse) GetJSON404() *ApiErrorResponse {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r SetDefaultWorkspaceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetDefaultWorkspaceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetDefaultWorkspaceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetDefaultWorkspaceResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -10118,8 +10333,8 @@ func (c *ClientWithResponses) ListTasksWithResponse(ctx context.Context, params 
 // with any type of body and a specified content type.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) CreateTaskWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error) {
-	rsp, err := c.CreateTaskWithBody(ctx, contentType, body, reqEditors...)
+func (c *ClientWithResponses) CreateTaskWithBodyWithResponse(ctx context.Context, params *CreateTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error) {
+	rsp, err := c.CreateTaskWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -10128,8 +10343,8 @@ func (c *ClientWithResponses) CreateTaskWithBodyWithResponse(ctx context.Context
 
 // CreateTaskWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/tasks (the `CreateTask` operationId) request.
 // Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) CreateTaskWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, body CreateTaskApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error) {
-	rsp, err := c.CreateTaskWithApplicationWildcardPlusJSONBody(ctx, body, reqEditors...)
+func (c *ClientWithResponses) CreateTaskWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, params *CreateTaskParams, body CreateTaskApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error) {
+	rsp, err := c.CreateTaskWithApplicationWildcardPlusJSONBody(ctx, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -10138,8 +10353,8 @@ func (c *ClientWithResponses) CreateTaskWithApplicationWildcardPlusJSONBodyWithR
 
 // CreateTaskWithResponse performs a POST /api/tasks (the `CreateTask` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) CreateTaskWithResponse(ctx context.Context, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error) {
-	rsp, err := c.CreateTask(ctx, body, reqEditors...)
+func (c *ClientWithResponses) CreateTaskWithResponse(ctx context.Context, params *CreateTaskParams, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error) {
+	rsp, err := c.CreateTask(ctx, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -10204,8 +10419,8 @@ func (c *ClientWithResponses) UpdateTaskWithResponse(ctx context.Context, idOrKe
 // with any type of body and a specified content type.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AddTaskCommentWithBodyWithResponse(ctx context.Context, idOrKey string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error) {
-	rsp, err := c.AddTaskCommentWithBody(ctx, idOrKey, contentType, body, reqEditors...)
+func (c *ClientWithResponses) AddTaskCommentWithBodyWithResponse(ctx context.Context, idOrKey string, params *AddTaskCommentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error) {
+	rsp, err := c.AddTaskCommentWithBody(ctx, idOrKey, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -10214,8 +10429,8 @@ func (c *ClientWithResponses) AddTaskCommentWithBodyWithResponse(ctx context.Con
 
 // AddTaskCommentWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request.
 // Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AddTaskCommentWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrKey string, body AddTaskCommentApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error) {
-	rsp, err := c.AddTaskCommentWithApplicationWildcardPlusJSONBody(ctx, idOrKey, body, reqEditors...)
+func (c *ClientWithResponses) AddTaskCommentWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrKey string, params *AddTaskCommentParams, body AddTaskCommentApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error) {
+	rsp, err := c.AddTaskCommentWithApplicationWildcardPlusJSONBody(ctx, idOrKey, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -10224,8 +10439,8 @@ func (c *ClientWithResponses) AddTaskCommentWithApplicationWildcardPlusJSONBodyW
 
 // AddTaskCommentWithResponse performs a POST /api/tasks/{idOrKey}/activities (the `AddTaskComment` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AddTaskCommentWithResponse(ctx context.Context, idOrKey string, body AddTaskCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error) {
-	rsp, err := c.AddTaskComment(ctx, idOrKey, body, reqEditors...)
+func (c *ClientWithResponses) AddTaskCommentWithResponse(ctx context.Context, idOrKey string, params *AddTaskCommentParams, body AddTaskCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*AddTaskCommentResponse, error) {
+	rsp, err := c.AddTaskComment(ctx, idOrKey, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -10459,108 +10674,119 @@ func (c *ClientWithResponses) CreateWorkspaceWithResponse(ctx context.Context, b
 	return ParseCreateWorkspaceResponse(rsp)
 }
 
-// DeleteWorkspaceWithResponse performs a DELETE /api/workspaces/{idOrSlug} (the `DeleteWorkspace` operationId) request.
+// DeleteWorkspaceWithResponse performs a DELETE /api/workspaces/{id} (the `DeleteWorkspace` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) DeleteWorkspaceWithResponse(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*DeleteWorkspaceResponse, error) {
-	rsp, err := c.DeleteWorkspace(ctx, idOrSlug, reqEditors...)
+func (c *ClientWithResponses) DeleteWorkspaceWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteWorkspaceResponse, error) {
+	rsp, err := c.DeleteWorkspace(ctx, id, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseDeleteWorkspaceResponse(rsp)
 }
 
-// GetWorkspaceWithResponse performs a GET /api/workspaces/{idOrSlug} (the `GetWorkspace` operationId) request.
+// GetWorkspaceWithResponse performs a GET /api/workspaces/{id} (the `GetWorkspace` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) GetWorkspaceWithResponse(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*GetWorkspaceResponse, error) {
-	rsp, err := c.GetWorkspace(ctx, idOrSlug, reqEditors...)
+func (c *ClientWithResponses) GetWorkspaceWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetWorkspaceResponse, error) {
+	rsp, err := c.GetWorkspace(ctx, id, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseGetWorkspaceResponse(rsp)
 }
 
-// UpdateWorkspaceWithBodyWithResponse performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request,
+// UpdateWorkspaceWithBodyWithResponse performs a PATCH /api/workspaces/{id} (the `UpdateWorkspace` operationId) request,
 // with any type of body and a specified content type.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) UpdateWorkspaceWithBodyWithResponse(ctx context.Context, idOrSlug string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error) {
-	rsp, err := c.UpdateWorkspaceWithBody(ctx, idOrSlug, contentType, body, reqEditors...)
+func (c *ClientWithResponses) UpdateWorkspaceWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error) {
+	rsp, err := c.UpdateWorkspaceWithBody(ctx, id, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseUpdateWorkspaceResponse(rsp)
 }
 
-// UpdateWorkspaceWithApplicationWildcardPlusJSONBodyWithResponse performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request.
+// UpdateWorkspaceWithApplicationWildcardPlusJSONBodyWithResponse performs a PATCH /api/workspaces/{id} (the `UpdateWorkspace` operationId) request.
 // Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) UpdateWorkspaceWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrSlug string, body UpdateWorkspaceApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error) {
-	rsp, err := c.UpdateWorkspaceWithApplicationWildcardPlusJSONBody(ctx, idOrSlug, body, reqEditors...)
+func (c *ClientWithResponses) UpdateWorkspaceWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateWorkspaceApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error) {
+	rsp, err := c.UpdateWorkspaceWithApplicationWildcardPlusJSONBody(ctx, id, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseUpdateWorkspaceResponse(rsp)
 }
 
-// UpdateWorkspaceWithResponse performs a PATCH /api/workspaces/{idOrSlug} (the `UpdateWorkspace` operationId) request.
+// UpdateWorkspaceWithResponse performs a PATCH /api/workspaces/{id} (the `UpdateWorkspace` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) UpdateWorkspaceWithResponse(ctx context.Context, idOrSlug string, body UpdateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error) {
-	rsp, err := c.UpdateWorkspace(ctx, idOrSlug, body, reqEditors...)
+func (c *ClientWithResponses) UpdateWorkspaceWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateWorkspaceResponse, error) {
+	rsp, err := c.UpdateWorkspace(ctx, id, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseUpdateWorkspaceResponse(rsp)
 }
 
-// ListWorkspaceMembersWithResponse performs a GET /api/workspaces/{idOrSlug}/members (the `ListWorkspaceMembers` operationId) request.
+// SetDefaultWorkspaceWithResponse performs a PUT /api/workspaces/{id}/default (the `SetDefaultWorkspace` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) ListWorkspaceMembersWithResponse(ctx context.Context, idOrSlug string, reqEditors ...RequestEditorFn) (*ListWorkspaceMembersResponse, error) {
-	rsp, err := c.ListWorkspaceMembers(ctx, idOrSlug, reqEditors...)
+func (c *ClientWithResponses) SetDefaultWorkspaceWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*SetDefaultWorkspaceResponse, error) {
+	rsp, err := c.SetDefaultWorkspace(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetDefaultWorkspaceResponse(rsp)
+}
+
+// ListWorkspaceMembersWithResponse performs a GET /api/workspaces/{id}/members (the `ListWorkspaceMembers` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListWorkspaceMembersWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListWorkspaceMembersResponse, error) {
+	rsp, err := c.ListWorkspaceMembers(ctx, id, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseListWorkspaceMembersResponse(rsp)
 }
 
-// RemoveWorkspaceMemberWithResponse performs a DELETE /api/workspaces/{idOrSlug}/members/{principalId} (the `RemoveWorkspaceMember` operationId) request.
+// RemoveWorkspaceMemberWithResponse performs a DELETE /api/workspaces/{id}/members/{principalId} (the `RemoveWorkspaceMember` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) RemoveWorkspaceMemberWithResponse(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemoveWorkspaceMemberResponse, error) {
-	rsp, err := c.RemoveWorkspaceMember(ctx, idOrSlug, principalId, reqEditors...)
+func (c *ClientWithResponses) RemoveWorkspaceMemberWithResponse(ctx context.Context, id openapi_types.UUID, principalId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemoveWorkspaceMemberResponse, error) {
+	rsp, err := c.RemoveWorkspaceMember(ctx, id, principalId, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseRemoveWorkspaceMemberResponse(rsp)
 }
 
-// UpsertWorkspaceMemberWithBodyWithResponse performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request,
+// UpsertWorkspaceMemberWithBodyWithResponse performs a PUT /api/workspaces/{id}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request,
 // with any type of body and a specified content type.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) UpsertWorkspaceMemberWithBodyWithResponse(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error) {
-	rsp, err := c.UpsertWorkspaceMemberWithBody(ctx, idOrSlug, principalId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) UpsertWorkspaceMemberWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, principalId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error) {
+	rsp, err := c.UpsertWorkspaceMemberWithBody(ctx, id, principalId, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseUpsertWorkspaceMemberResponse(rsp)
 }
 
-// UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBodyWithResponse performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
+// UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBodyWithResponse performs a PUT /api/workspaces/{id}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
 // Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error) {
-	rsp, err := c.UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBody(ctx, idOrSlug, principalId, body, reqEditors...)
+func (c *ClientWithResponses) UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, id openapi_types.UUID, principalId openapi_types.UUID, body UpsertWorkspaceMemberApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error) {
+	rsp, err := c.UpsertWorkspaceMemberWithApplicationWildcardPlusJSONBody(ctx, id, principalId, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseUpsertWorkspaceMemberResponse(rsp)
 }
 
-// UpsertWorkspaceMemberWithResponse performs a PUT /api/workspaces/{idOrSlug}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
+// UpsertWorkspaceMemberWithResponse performs a PUT /api/workspaces/{id}/members/{principalId} (the `UpsertWorkspaceMember` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) UpsertWorkspaceMemberWithResponse(ctx context.Context, idOrSlug string, principalId openapi_types.UUID, body UpsertWorkspaceMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error) {
-	rsp, err := c.UpsertWorkspaceMember(ctx, idOrSlug, principalId, body, reqEditors...)
+func (c *ClientWithResponses) UpsertWorkspaceMemberWithResponse(ctx context.Context, id openapi_types.UUID, principalId openapi_types.UUID, body UpsertWorkspaceMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*UpsertWorkspaceMemberResponse, error) {
+	rsp, err := c.UpsertWorkspaceMember(ctx, id, principalId, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -11052,6 +11278,13 @@ func ParseListCyclesResponse(rsp *http.Response) (*ListCyclesResponse, error) {
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest ApiErrorResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -11074,6 +11307,9 @@ func ParseListCyclesResponse(rsp *http.Response) (*ListCyclesResponse, error) {
 		response.JSON404 = &dest
 
 	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
@@ -11460,6 +11696,13 @@ func ParseListPrincipalsResponse(rsp *http.Response) (*ListPrincipalsResponse, e
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest ApiErrorResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -11482,6 +11725,9 @@ func ParseListPrincipalsResponse(rsp *http.Response) (*ListPrincipalsResponse, e
 		response.JSON404 = &dest
 
 	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
@@ -11598,6 +11844,13 @@ func ParseListProjectsResponse(rsp *http.Response) (*ListProjectsResponse, error
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest ApiErrorResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -11620,6 +11873,9 @@ func ParseListProjectsResponse(rsp *http.Response) (*ListProjectsResponse, error
 		response.JSON404 = &dest
 
 	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
@@ -11974,6 +12230,13 @@ func ParseCreateTaskResponse(rsp *http.Response) (*CreateTaskResponse, error) {
 		}
 		response.JSON403 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case rsp.StatusCode == 200:
 	// Content-type (text/plain) unsupported
 
@@ -11984,6 +12247,9 @@ func ParseCreateTaskResponse(rsp *http.Response) (*CreateTaskResponse, error) {
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
 		// Content-type (text/plain) unsupported
 
 	}
@@ -12151,6 +12417,13 @@ func ParseUpdateTaskResponse(rsp *http.Response) (*UpdateTaskResponse, error) {
 		}
 		response.JSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest TaskContentConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case rsp.StatusCode == 200:
 	// Content-type (text/plain) unsupported
 
@@ -12164,6 +12437,9 @@ func ParseUpdateTaskResponse(rsp *http.Response) (*UpdateTaskResponse, error) {
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 404:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
 		// Content-type (text/plain) unsupported
 
 	}
@@ -12220,6 +12496,13 @@ func ParseAddTaskCommentResponse(rsp *http.Response) (*AddTaskCommentResponse, e
 		}
 		response.JSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case rsp.StatusCode == 200:
 	// Content-type (text/plain) unsupported
 
@@ -12233,6 +12516,9 @@ func ParseAddTaskCommentResponse(rsp *http.Response) (*AddTaskCommentResponse, e
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 404:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
 		// Content-type (text/plain) unsupported
 
 	}
@@ -12666,6 +12952,13 @@ func ParseListViewsResponse(rsp *http.Response) (*ListViewsResponse, error) {
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest ApiErrorResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -12688,6 +12981,9 @@ func ParseListViewsResponse(rsp *http.Response) (*ListViewsResponse, error) {
 		response.JSON404 = &dest
 
 	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
@@ -12836,6 +13132,13 @@ func ParseListWorkflowsResponse(rsp *http.Response) (*ListWorkflowsResponse, err
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest ApiErrorResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -12858,6 +13161,9 @@ func ParseListWorkflowsResponse(rsp *http.Response) (*ListWorkflowsResponse, err
 		response.JSON404 = &dest
 
 	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
@@ -12948,13 +13254,6 @@ func ParseCreateWorkspaceResponse(rsp *http.Response) (*CreateWorkspaceResponse,
 		}
 		response.JSON401 = &dest
 
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest ApiErrorResponse
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON409 = &dest
-
 	case rsp.StatusCode == 201:
 	// Content-type (text/plain) unsupported
 
@@ -12962,9 +13261,6 @@ func ParseCreateWorkspaceResponse(rsp *http.Response) (*CreateWorkspaceResponse,
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 401:
-	// Content-type (text/plain) unsupported
-
-	case rsp.StatusCode == 409:
 		// Content-type (text/plain) unsupported
 
 	}
@@ -13142,12 +13438,74 @@ func ParseUpdateWorkspaceResponse(rsp *http.Response) (*UpdateWorkspaceResponse,
 		}
 		response.JSON404 = &dest
 
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+	case rsp.StatusCode == 200:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 400:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 401:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 403:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 404:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseSetDefaultWorkspaceResponse parses an HTTP response from a SetDefaultWorkspaceWithResponse call
+func ParseSetDefaultWorkspaceResponse(rsp *http.Response) (*SetDefaultWorkspaceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetDefaultWorkspaceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkspaceResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest ApiErrorResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
-		response.JSON409 = &dest
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
 
 	case rsp.StatusCode == 200:
 	// Content-type (text/plain) unsupported
@@ -13162,9 +13520,6 @@ func ParseUpdateWorkspaceResponse(rsp *http.Response) (*UpdateWorkspaceResponse,
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 404:
-	// Content-type (text/plain) unsupported
-
-	case rsp.StatusCode == 409:
 		// Content-type (text/plain) unsupported
 
 	}

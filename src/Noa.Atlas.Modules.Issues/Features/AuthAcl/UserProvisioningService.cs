@@ -49,62 +49,94 @@ public sealed class UserProvisioningService(
 
         db.Principals.Add(principal);
 
-        var defaultWorkspace = await EnsureDefaultWorkspaceAsync(principal.Id, now, ct);
+        var settings = await db.InstanceSettings
+            .FirstOrDefaultAsync(s => s.Id == 1, ct);
+        var onboardingMode = settings?.WorkspaceOnboardingMode ?? WorkspaceOnboardingMode.SharedDefaultWorkspace;
 
-        var role = isInstanceAdmin || defaultWorkspace.OwnerPrincipalId == principal.Id
-            ? WorkspaceRole.Owner
-            : await ResolveDefaultWorkspaceRoleAsync(ct);
+        Workspace targetWorkspace;
+        WorkspaceRole role;
+        if (!isInstanceAdmin && onboardingMode == WorkspaceOnboardingMode.PersonalWorkspacePerUser)
+        {
+            targetWorkspace = new Workspace
+            {
+                Id = Guid.CreateVersion7(),
+                Name = "Default Workspace",
+                Description = "个人默认工作空间",
+                OwnerPrincipalId = principal.Id,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            db.Workspaces.Add(targetWorkspace);
+            role = WorkspaceRole.Owner;
+        }
+        else
+        {
+            targetWorkspace = await EnsureSharedDefaultWorkspaceAsync(principal.Id, now, ct);
+            role = isInstanceAdmin || targetWorkspace.OwnerPrincipalId == principal.Id
+                ? WorkspaceRole.Owner
+                : await ResolveDefaultWorkspaceRoleAsync(ct);
+        }
 
+        var hasDefault = await db.WorkspaceMembers
+            .AnyAsync(m => m.PrincipalId == principal.Id && m.IsDefault, ct);
         var hasMembership = await db.WorkspaceMembers
-            .AnyAsync(m => m.WorkspaceId == defaultWorkspace.Id && m.PrincipalId == principal.Id, ct);
+            .AnyAsync(m => m.WorkspaceId == targetWorkspace.Id && m.PrincipalId == principal.Id, ct);
         if (!hasMembership)
         {
             db.WorkspaceMembers.Add(new WorkspaceMember
             {
-                WorkspaceId = defaultWorkspace.Id,
+                WorkspaceId = targetWorkspace.Id,
                 PrincipalId = principal.Id,
                 Role = role,
+                IsDefault = !hasDefault,
                 JoinedAt = now
             });
         }
 
-        await EnsureDefaultScratchpadAsync(principal.Id, defaultWorkspace.Id, now, ct);
+        await EnsureDefaultScratchpadAsync(principal.Id, targetWorkspace.Id, now, ct);
         await db.SaveChangesAsync(ct);
 
         return principal;
     }
 
-    public async Task<Workspace> EnsureDefaultWorkspaceAsync(
+    public async Task<Workspace> EnsureSharedDefaultWorkspaceAsync(
         Guid fallbackOwnerPrincipalId,
         DateTimeOffset now,
         CancellationToken ct = default)
     {
-        var workspace = await db.Workspaces
-            .FirstOrDefaultAsync(w => w.IsDefault, ct)
-            ?? await db.Workspaces.FirstOrDefaultAsync(w => w.Slug == "default", ct);
+        var settings = await db.InstanceSettings
+            .FirstOrDefaultAsync(s => s.Id == 1, ct);
 
-        if (workspace is not null)
+        Workspace? workspace = null;
+        if (settings?.DefaultSharedWorkspaceId is Guid configuredId)
         {
-            if (!workspace.IsDefault)
-            {
-                workspace.IsDefault = true;
-                workspace.UpdatedAt = now;
-            }
-            return workspace;
+            workspace = await db.Workspaces.FirstOrDefaultAsync(w => w.Id == configuredId, ct);
         }
 
-        workspace = new Workspace
+        workspace ??= await db.Workspaces
+            .OrderBy(w => w.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        if (workspace is null)
         {
-            Id = Guid.CreateVersion7(),
-            Slug = "default",
-            Name = "Default Workspace",
-            Description = "默认工作空间",
-            IsDefault = true,
-            OwnerPrincipalId = fallbackOwnerPrincipalId,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
-        db.Workspaces.Add(workspace);
+            workspace = new Workspace
+            {
+                Id = Guid.CreateVersion7(),
+                Name = "Default Workspace",
+                Description = "默认工作空间",
+                OwnerPrincipalId = fallbackOwnerPrincipalId,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            db.Workspaces.Add(workspace);
+        }
+
+        if (settings is not null && settings.DefaultSharedWorkspaceId is null)
+        {
+            settings.DefaultSharedWorkspaceId = workspace.Id;
+            settings.UpdatedAt = now;
+        }
+
         return workspace;
     }
 
@@ -113,7 +145,7 @@ public sealed class UserProvisioningService(
         DateTimeOffset now,
         CancellationToken ct = default)
     {
-        var defaultWorkspace = await EnsureDefaultWorkspaceAsync(ownerPrincipalId, now, ct);
+        var defaultWorkspace = await EnsureSharedDefaultWorkspaceAsync(ownerPrincipalId, now, ct);
         await EnsureDefaultScratchpadAsync(ownerPrincipalId, defaultWorkspace.Id, now, ct);
     }
 

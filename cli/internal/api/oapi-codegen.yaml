@@ -51,6 +51,7 @@ output-options:
     - getWorkspace
     - updateWorkspace
     - deleteWorkspace
+    - setDefaultWorkspace
     - listWorkspaceMembers
     - upsertWorkspaceMember
     - removeWorkspaceMember

@@ -20,7 +20,7 @@ const emit = defineEmits<{
   expand: []
 }>()
 
-const { draft, resetAfterCreate } = useTaskComposer()
+const { draft, draftRestored, clearDraft, resetAfterCreate } = useTaskComposer()
 const titleInputRef = ref<HTMLInputElement | null>(null)
 
 const projectItems = computed(() =>
@@ -113,6 +113,20 @@ function onTitleKeydown(e: KeyboardEvent) {
       class="flex-1 min-h-0 overflow-y-auto"
       :class="variant === 'page' ? 'mx-auto w-full max-w-4xl px-4 py-6 sm:px-8 sm:py-10 space-y-5' : 'space-y-4'"
     >
+      <div
+        v-if="draftRestored"
+        class="flex items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/8 px-3 py-2 text-xs text-default"
+      >
+        <span class="truncate">已恢复未提交草稿</span>
+        <button
+          type="button"
+          class="shrink-0 font-medium text-primary hover:underline"
+          @click="clearDraft({ projectId: draft.projectId })"
+        >
+          清空重写
+        </button>
+      </div>
+
       <div class="flex items-start gap-2">
         <USelect
           v-model="draft.emoji"
