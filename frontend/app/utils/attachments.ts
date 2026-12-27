@@ -1,3 +1,5 @@
+export const ATTACHMENT_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,application/pdf,application/zip,text/plain,text/markdown,application/json'
+
 export function formatAttachmentMarkdown(fileName: string, url: string, isImage: boolean): string {
   const safeName = fileName.replace(/[\[\]]/g, '\\$&')
   return isImage ? `![${safeName}](${url})` : `[${safeName}](${url})`

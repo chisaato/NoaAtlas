@@ -156,7 +156,9 @@ public sealed class TasksController(
         string? NewValue,
         string? DetailMd,
         bool IsAgentSummary,
-        DateTimeOffset CreatedAt);
+        DateTimeOffset CreatedAt,
+        string? CoAuthorType = null,
+        string? CoAuthorName = null);
 
     public sealed record TaskDetailResponse(
         Guid Id,
@@ -208,7 +210,9 @@ public sealed class TasksController(
         string Action,
         string? DetailMd,
         bool IsAgentSummary,
-        DateTimeOffset CreatedAt);
+        DateTimeOffset CreatedAt,
+        string? CoAuthorType = null,
+        string? CoAuthorName = null);
 
     [HttpGet]
     [EndpointName("listTasks")]
@@ -741,7 +745,9 @@ public sealed class TasksController(
                     activity.Action,
                     activity.DetailMd,
                     activity.IsAgentSummary,
-                    activity.CreatedAt);
+                    activity.CreatedAt,
+                    activity.CoAuthorType,
+                    activity.CoAuthorName);
 
                 return Ok(response);
             },
@@ -789,7 +795,20 @@ public sealed class TasksController(
         if (task.ProjectId != projectId &&
             !await db.ProjectTasks.AnyAsync(pt => pt.ProjectId == projectId && pt.TaskId == task.Id, ct))
         {
+            var targetProjectName = await db.Projects
+                .AsNoTracking()
+                .Where(p => p.Id == projectId)
+                .Select(p => p.Name)
+                .FirstOrDefaultAsync(ct);
             db.ProjectTasks.Add(new ProjectTask { ProjectId = projectId, TaskId = task.Id });
+            db.TaskActivities.Add(new TaskActivity
+            {
+                TaskId = task.Id,
+                ActorPrincipalId = current.PrincipalId,
+                Action = "UPDATED",
+                Field = "project",
+                NewValue = targetProjectName
+            });
             await db.SaveChangesAsync(ct);
         }
 
@@ -819,7 +838,20 @@ public sealed class TasksController(
         var link = await db.ProjectTasks.FirstOrDefaultAsync(pt => pt.ProjectId == projectId && pt.TaskId == task.Id, ct);
         if (link is not null)
         {
+            var targetProjectName = await db.Projects
+                .AsNoTracking()
+                .Where(p => p.Id == projectId)
+                .Select(p => p.Name)
+                .FirstOrDefaultAsync(ct);
             db.ProjectTasks.Remove(link);
+            db.TaskActivities.Add(new TaskActivity
+            {
+                TaskId = task.Id,
+                ActorPrincipalId = current.PrincipalId,
+                Action = "UPDATED",
+                Field = "project",
+                OldValue = targetProjectName
+            });
             await db.SaveChangesAsync(ct);
         }
 
@@ -973,7 +1005,9 @@ public sealed class TasksController(
                 a.NewValue,
                 a.DetailMd,
                 a.IsAgentSummary,
-                a.CreatedAt))
+                a.CreatedAt,
+                a.CoAuthorType,
+                a.CoAuthorName))
             .ToListAsync(ct);
 
         var cycleIds = await db.CycleTasks

@@ -174,6 +174,14 @@ public sealed class CyclesController(
         if (!await db.CycleTasks.AnyAsync(x => x.CycleId == cycleId && x.TaskId == task.Id, ct))
         {
             db.CycleTasks.Add(new CycleTask { CycleId = cycleId, TaskId = task.Id, SortOrder = task.SortOrder });
+            db.TaskActivities.Add(new TaskActivity
+            {
+                TaskId = task.Id,
+                ActorPrincipalId = current.PrincipalId,
+                Action = "UPDATED",
+                Field = "cycle",
+                NewValue = cycle.Name
+            });
             await db.SaveChangesAsync(ct);
         }
 
@@ -212,6 +220,14 @@ public sealed class CyclesController(
         if (link is not null)
         {
             db.CycleTasks.Remove(link);
+            db.TaskActivities.Add(new TaskActivity
+            {
+                TaskId = task.Id,
+                ActorPrincipalId = current.PrincipalId,
+                Action = "UPDATED",
+                Field = "cycle",
+                OldValue = cycle.Name
+            });
             await db.SaveChangesAsync(ct);
         }
 

@@ -22,6 +22,8 @@ const authInfo = ref<CliAuthRequestInfo | null>(null)
 const approved = ref<CliAuthApproveResponse | null>(null)
 const submitting = ref(false)
 const copied = ref(false)
+const asAiCoAuthor = ref(true)
+const coAuthorName = ref('AI Agent')
 
 function redirectToLogin() {
   const target = route.fullPath || '/cli/authorize'
@@ -58,6 +60,10 @@ async function loadRequest() {
 
     const info = await api.getCliAuthRequest(requestId.value)
     authInfo.value = info
+    if (info.coAuthorName) {
+      asAiCoAuthor.value = true
+      coAuthorName.value = info.coAuthorName
+    }
     if (info.status !== 'pending') {
       pageState.value = 'error'
       errorMessage.value = '该授权请求已处理或已失效，请在终端重新发起。'
@@ -83,7 +89,8 @@ async function handleApprove() {
   submitting.value = true
   errorMessage.value = null
   try {
-    const res = await api.approveCliAuthRequest(requestId.value)
+    const chosenCoAuthor = asAiCoAuthor.value ? (coAuthorName.value.trim() || 'AI Agent') : null
+    const res = await api.approveCliAuthRequest(requestId.value, chosenCoAuthor)
     approved.value = res
     pageState.value = 'approved'
 
@@ -217,6 +224,33 @@ async function copyCode() {
           <div class="flex justify-between gap-2">
             <span class="text-muted">授权范围</span>
             <span class="text-default">完整用户会话（可在账号设置中随时吊销）</span>
+          </div>
+        </div>
+
+        <div class="rounded-lg border border-default bg-default px-4 py-3 space-y-2.5">
+          <label class="flex items-start gap-2.5 cursor-pointer select-none">
+            <input
+              v-model="asAiCoAuthor"
+              type="checkbox"
+              class="mt-0.5 size-4 rounded border-default accent-primary"
+            >
+            <div class="space-y-0.5">
+              <div class="text-xs font-medium text-default">
+                标记此终端为 AI 协同执行（Co-Authored-By）
+              </div>
+              <p class="text-xs text-muted">
+                权限仍完全沿用你的账号，但该 CLI 产生的任务变更与评论将自动标注 AI 协同归属。
+              </p>
+            </div>
+          </label>
+
+          <div v-if="asAiCoAuthor" class="pl-6">
+            <UInput
+              v-model="coAuthorName"
+              size="sm"
+              placeholder="Agent 名称（如 Antigravity / Claude Code）"
+              :maxlength="64"
+            />
           </div>
         </div>
 

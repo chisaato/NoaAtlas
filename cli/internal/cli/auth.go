@@ -60,7 +60,10 @@ func newAuthLoginCmd(profileFlag *string) *cobra.Command {
 			}
 
 			store := auth.NewDefaultStore(config.CredentialsPath(eff.ConfigDir))
+			flagCoAuthor, flagDisableCoAuthor := coAuthorFlagsFromCmd(cmd)
 			var creds *auth.Credentials
+			var approvedCoAuthor string
+			isPKCE := false
 
 			if trimmedPAT := strings.TrimSpace(token); trimmedPAT != "" {
 				client, err := api.NewAtlasClient(resolvedAPI, trimmedPAT, nil)
@@ -77,6 +80,7 @@ func newAuthLoginCmd(profileFlag *string) *cobra.Command {
 					DisplayName: me.DisplayName,
 				}
 			} else {
+				isPKCE = true
 				resolvedFrontend := strings.TrimRight(strings.TrimSpace(frontendURL), "/")
 				if resolvedFrontend == "" {
 					resolvedFrontend = eff.FrontendURL
@@ -96,18 +100,33 @@ func newAuthLoginCmd(profileFlag *string) *cobra.Command {
 					}
 				}
 
-				creds, err = auth.LoginPKCE(cmd.Context(), auth.PKCELoginOptions{
-					APIURL:      resolvedAPI,
-					FrontendURL: resolvedFrontend,
-					ClientName:  "atlas CLI",
-					NoBrowser:   useNoBrowser,
-					Headless:    useHeadless,
-					In:          cmd.InOrStdin(),
-					Out:         cmd.OutOrStdout(),
+				// 预填授权页：显式 --no-co-author 时不预填；否则优先 --co-author > 现有 Profile > 自动嗅探 Agent 环境
+				preCoAuthor := ""
+				if !flagDisableCoAuthor {
+					preCoAuthor = strings.TrimSpace(flagCoAuthor)
+					if preCoAuthor == "" {
+						preCoAuthor = strings.TrimSpace(existing.CoAuthor)
+					}
+					if preCoAuthor == "" {
+						preCoAuthor = config.DetectAgentCoAuthor(os.Getenv)
+					}
+				}
+
+				loginRes, err := auth.LoginPKCEWithResult(cmd.Context(), auth.PKCELoginOptions{
+					APIURL:       resolvedAPI,
+					FrontendURL:  resolvedFrontend,
+					ClientName:   "atlas CLI",
+					CoAuthorName: preCoAuthor,
+					NoBrowser:    useNoBrowser,
+					Headless:     useHeadless,
+					In:           cmd.InOrStdin(),
+					Out:          cmd.OutOrStdout(),
 				})
 				if err != nil {
 					return err
 				}
+				creds = loginRes.Credentials
+				approvedCoAuthor = strings.TrimSpace(loginRes.CoAuthorName)
 			}
 
 			if err := store.Set(targetProfile, creds); err != nil {
@@ -126,11 +145,23 @@ func newAuthLoginCmd(profileFlag *string) *cobra.Command {
 				resolvedProject = existing.DefaultProject
 			}
 
+			resolvedCoAuthor := existing.CoAuthor
+			if isPKCE {
+				// PKCE 以浏览器授权页最终确认结果为准（空串表示用户在授权页明确取消勾选）
+				resolvedCoAuthor = approvedCoAuthor
+			} else if flagDisableCoAuthor {
+				resolvedCoAuthor = ""
+			} else if trimmed := strings.TrimSpace(flagCoAuthor); trimmed != "" {
+				resolvedCoAuthor = trimmed
+			}
+
 			cfg.Profiles[targetProfile] = config.Profile{
-				APIURL:         resolvedAPI,
-				FrontendURL:    resolvedFrontend,
-				AuthType:       creds.AuthType,
-				DefaultProject: resolvedProject,
+				APIURL:           resolvedAPI,
+				FrontendURL:      resolvedFrontend,
+				AuthType:         creds.AuthType,
+				DefaultProject:   resolvedProject,
+				DefaultWorkspace: existing.DefaultWorkspace,
+				CoAuthor:         resolvedCoAuthor,
 			}
 			cfg.CurrentProfile = targetProfile
 			if err := config.Save(eff.ConfigDir, cfg); err != nil {
@@ -189,7 +220,7 @@ func newAuthStatusCmd(profileFlag *string) *cobra.Command {
 		Use:   "status",
 		Short: "Display authentication status for the active profile",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			eff, err := config.ResolveEffectiveWithWorkspace(*profileFlag, workspaceFlagFromCmd(cmd))
+			eff, err := resolveEffectiveForCmd(cmd, *profileFlag)
 			if err != nil {
 				return err
 			}
@@ -210,6 +241,11 @@ func newAuthStatusCmd(profileFlag *string) *cobra.Command {
 				source = fmt.Sprintf("%s (%s)", creds.AuthType, store.Backend())
 			}
 			_, _ = fmt.Fprintf(out, "Auth:    %s\n", source)
+			if eff.CoAuthor != "" {
+				_, _ = fmt.Fprintf(out, "CoAuthor: %s (%s)\n", eff.CoAuthor, eff.CoAuthorSource)
+			} else if eff.CoAuthorSource == "disabled" || eff.CoAuthorSource == "env-disabled" {
+				_, _ = fmt.Fprintf(out, "CoAuthor: disabled (%s)\n", eff.CoAuthorSource)
+			}
 
 			if eff.APIURL == "" || source == "none" {
 				return fmt.Errorf("未登录或未配置 API 地址，请运行 atlas auth login")

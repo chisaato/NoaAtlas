@@ -53,12 +53,14 @@ public sealed class AuthSessionController(
         bool IsInstanceAdmin,
         bool HasPassword);
 
+    /// <param name="CoAuthorName">仅在 CLI PKCE 授权兑换端点（POST /api/auth/cli/token）填充，其余登录/刷新端点恒为 null。</param>
     public sealed record AuthSessionResponse(
         string AccessToken,
         DateTimeOffset AccessExpiresAt,
         string RefreshToken,
         DateTimeOffset RefreshExpiresAt,
-        AuthUserDto User);
+        AuthUserDto User,
+        string? CoAuthorName = null);
 
     public sealed record OidcProviderSummaryDto(
         string Key,

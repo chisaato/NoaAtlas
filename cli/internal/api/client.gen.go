@@ -300,6 +300,11 @@ type ApiTokenItemResponse struct {
 	TokenPrefix string             `json:"tokenPrefix"`
 }
 
+// ApproveCliAuthRequestDto defines model for ApproveCliAuthRequestDto.
+type ApproveCliAuthRequestDto struct {
+	CoAuthorName *string `json:"coAuthorName"`
+}
+
 // AttachmentResponse defines model for AttachmentResponse.
 type AttachmentResponse struct {
 	ContentType           string              `json:"contentType"`
@@ -319,6 +324,7 @@ type AttachmentResponse struct {
 type AuthSessionResponse struct {
 	AccessExpiresAt  time.Time   `json:"accessExpiresAt"`
 	AccessToken      string      `json:"accessToken"`
+	CoAuthorName     *string     `json:"coAuthorName"`
 	RefreshExpiresAt time.Time   `json:"refreshExpiresAt"`
 	RefreshToken     string      `json:"refreshToken"`
 	User             AuthUserDto `json:"user"`
@@ -355,12 +361,13 @@ type CliAuthRequestCreatedDto struct {
 
 // CliAuthRequestInfoDto defines model for CliAuthRequestInfoDto.
 type CliAuthRequestInfoDto struct {
-	ClientName  string             `json:"clientName"`
-	ExpiresAt   time.Time          `json:"expiresAt"`
-	Mode        string             `json:"mode"`
-	RedirectUri *string            `json:"redirectUri"`
-	RequestId   openapi_types.UUID `json:"requestId"`
-	Status      string             `json:"status"`
+	ClientName   string             `json:"clientName"`
+	CoAuthorName *string            `json:"coAuthorName"`
+	ExpiresAt    time.Time          `json:"expiresAt"`
+	Mode         string             `json:"mode"`
+	RedirectUri  *string            `json:"redirectUri"`
+	RequestId    openapi_types.UUID `json:"requestId"`
+	Status       string             `json:"status"`
 }
 
 // CliTokenExchangeRequestDto defines model for CliTokenExchangeRequestDto.
@@ -379,6 +386,7 @@ type CreateAgentRequest struct {
 // CreateCliAuthRequestDto defines model for CreateCliAuthRequestDto.
 type CreateCliAuthRequestDto struct {
 	ClientName          *string `json:"clientName"`
+	CoAuthorName        *string `json:"coAuthorName"`
 	CodeChallenge       string  `json:"codeChallenge"`
 	CodeChallengeMethod string  `json:"codeChallengeMethod"`
 	RedirectUri         *string `json:"redirectUri"`
@@ -731,6 +739,8 @@ type TaskActivityResponse struct {
 	ActorKind        TaskActivityResponse_ActorKind `json:"actorKind"`
 	ActorName        string                         `json:"actorName"`
 	ActorPrincipalId openapi_types.UUID             `json:"actorPrincipalId"`
+	CoAuthorName     *string                        `json:"coAuthorName"`
+	CoAuthorType     *string                        `json:"coAuthorType"`
 	CreatedAt        time.Time                      `json:"createdAt"`
 	DetailMd         *string                        `json:"detailMd"`
 	Field            *string                        `json:"field"`
@@ -766,6 +776,8 @@ type TaskCommentResponse struct {
 	Action           string             `json:"action"`
 	ActorName        string             `json:"actorName"`
 	ActorPrincipalId openapi_types.UUID `json:"actorPrincipalId"`
+	CoAuthorName     *string            `json:"coAuthorName"`
+	CoAuthorType     *string            `json:"coAuthorType"`
 	CreatedAt        time.Time          `json:"createdAt"`
 	DetailMd         *string            `json:"detailMd"`
 	Id               openapi_types.UUID `json:"id"`
@@ -1123,6 +1135,22 @@ type ListAttachmentsParams struct {
 	ProjectId *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
 }
 
+// ApproveCliAuthRequestApplicationWildcardPlusJSONBody defines body for ApproveCliAuthRequest for application/*+json ContentType.
+type ApproveCliAuthRequestApplicationWildcardPlusJSONBody struct {
+	union json.RawMessage
+}
+
+// ApproveCliAuthRequestJSONBody defines body for ApproveCliAuthRequest for application/json ContentType.
+type ApproveCliAuthRequestJSONBody struct {
+	union json.RawMessage
+}
+
+// ApproveCliAuthRequestApplicationWildcardPlusJSONBody0 defines model for ApproveCliAuthRequestApplicationWildcardPlusJSONBody.0.
+type ApproveCliAuthRequestApplicationWildcardPlusJSONBody0 = any
+
+// ApproveCliAuthRequestJSONBody0 defines model for ApproveCliAuthRequestJSONBody.0.
+type ApproveCliAuthRequestJSONBody0 = any
+
 // LogoutSessionApplicationWildcardPlusJSONBody defines body for LogoutSession for application/*+json ContentType.
 type LogoutSessionApplicationWildcardPlusJSONBody struct {
 	union json.RawMessage
@@ -1192,6 +1220,28 @@ type CreateCliAuthRequestApplicationWildcardPlusJSONRequestBody = CreateCliAuthR
 
 // CreateCliAuthRequestJSONRequestBody defines body for CreateCliAuthRequest for application/json ContentType.
 type CreateCliAuthRequestJSONRequestBody = CreateCliAuthRequestDto
+
+// ApproveCliAuthRequestApplicationWildcardPlusJSONRequestBody defines body for ApproveCliAuthRequest for application/*+json ContentType.
+type ApproveCliAuthRequestApplicationWildcardPlusJSONRequestBody ApproveCliAuthRequestApplicationWildcardPlusJSONBody
+
+func (t ApproveCliAuthRequestApplicationWildcardPlusJSONRequestBody) MarshalJSON() ([]byte, error) {
+	return ApproveCliAuthRequestApplicationWildcardPlusJSONBody(t).MarshalJSON()
+}
+
+func (t *ApproveCliAuthRequestApplicationWildcardPlusJSONRequestBody) UnmarshalJSON(b []byte) error {
+	return (*ApproveCliAuthRequestApplicationWildcardPlusJSONBody)(t).UnmarshalJSON(b)
+}
+
+// ApproveCliAuthRequestJSONRequestBody defines body for ApproveCliAuthRequest for application/json ContentType.
+type ApproveCliAuthRequestJSONRequestBody ApproveCliAuthRequestJSONBody
+
+func (t ApproveCliAuthRequestJSONRequestBody) MarshalJSON() ([]byte, error) {
+	return ApproveCliAuthRequestJSONBody(t).MarshalJSON()
+}
+
+func (t *ApproveCliAuthRequestJSONRequestBody) UnmarshalJSON(b []byte) error {
+	return (*ApproveCliAuthRequestJSONBody)(t).UnmarshalJSON(b)
+}
 
 // ExchangeCliAuthCodeApplicationWildcardPlusJSONRequestBody defines body for ExchangeCliAuthCode for application/*+json ContentType.
 type ExchangeCliAuthCodeApplicationWildcardPlusJSONRequestBody = CliTokenExchangeRequestDto
@@ -2309,6 +2359,130 @@ func (t *WorkspaceMemberResponse_Kind) UnmarshalJSON(b []byte) error {
 	return err
 }
 
+// AsApproveCliAuthRequestApplicationWildcardPlusJSONBody0 returns the union data inside the ApproveCliAuthRequestApplicationWildcardPlusJSONBody as a ApproveCliAuthRequestApplicationWildcardPlusJSONBody0
+func (t ApproveCliAuthRequestApplicationWildcardPlusJSONBody) AsApproveCliAuthRequestApplicationWildcardPlusJSONBody0() (ApproveCliAuthRequestApplicationWildcardPlusJSONBody0, error) {
+	var body ApproveCliAuthRequestApplicationWildcardPlusJSONBody0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromApproveCliAuthRequestApplicationWildcardPlusJSONBody0 overwrites any union data inside the ApproveCliAuthRequestApplicationWildcardPlusJSONBody as the provided ApproveCliAuthRequestApplicationWildcardPlusJSONBody0
+func (t *ApproveCliAuthRequestApplicationWildcardPlusJSONBody) FromApproveCliAuthRequestApplicationWildcardPlusJSONBody0(v ApproveCliAuthRequestApplicationWildcardPlusJSONBody0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeApproveCliAuthRequestApplicationWildcardPlusJSONBody0 performs a merge with any union data inside the ApproveCliAuthRequestApplicationWildcardPlusJSONBody, using the provided ApproveCliAuthRequestApplicationWildcardPlusJSONBody0
+func (t *ApproveCliAuthRequestApplicationWildcardPlusJSONBody) MergeApproveCliAuthRequestApplicationWildcardPlusJSONBody0(v ApproveCliAuthRequestApplicationWildcardPlusJSONBody0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsApproveCliAuthRequestDto returns the union data inside the ApproveCliAuthRequestApplicationWildcardPlusJSONBody as a ApproveCliAuthRequestDto
+func (t ApproveCliAuthRequestApplicationWildcardPlusJSONBody) AsApproveCliAuthRequestDto() (ApproveCliAuthRequestDto, error) {
+	var body ApproveCliAuthRequestDto
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromApproveCliAuthRequestDto overwrites any union data inside the ApproveCliAuthRequestApplicationWildcardPlusJSONBody as the provided ApproveCliAuthRequestDto
+func (t *ApproveCliAuthRequestApplicationWildcardPlusJSONBody) FromApproveCliAuthRequestDto(v ApproveCliAuthRequestDto) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeApproveCliAuthRequestDto performs a merge with any union data inside the ApproveCliAuthRequestApplicationWildcardPlusJSONBody, using the provided ApproveCliAuthRequestDto
+func (t *ApproveCliAuthRequestApplicationWildcardPlusJSONBody) MergeApproveCliAuthRequestDto(v ApproveCliAuthRequestDto) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ApproveCliAuthRequestApplicationWildcardPlusJSONBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ApproveCliAuthRequestApplicationWildcardPlusJSONBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsApproveCliAuthRequestJSONBody0 returns the union data inside the ApproveCliAuthRequestJSONBody as a ApproveCliAuthRequestJSONBody0
+func (t ApproveCliAuthRequestJSONBody) AsApproveCliAuthRequestJSONBody0() (ApproveCliAuthRequestJSONBody0, error) {
+	var body ApproveCliAuthRequestJSONBody0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromApproveCliAuthRequestJSONBody0 overwrites any union data inside the ApproveCliAuthRequestJSONBody as the provided ApproveCliAuthRequestJSONBody0
+func (t *ApproveCliAuthRequestJSONBody) FromApproveCliAuthRequestJSONBody0(v ApproveCliAuthRequestJSONBody0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeApproveCliAuthRequestJSONBody0 performs a merge with any union data inside the ApproveCliAuthRequestJSONBody, using the provided ApproveCliAuthRequestJSONBody0
+func (t *ApproveCliAuthRequestJSONBody) MergeApproveCliAuthRequestJSONBody0(v ApproveCliAuthRequestJSONBody0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsApproveCliAuthRequestDto returns the union data inside the ApproveCliAuthRequestJSONBody as a ApproveCliAuthRequestDto
+func (t ApproveCliAuthRequestJSONBody) AsApproveCliAuthRequestDto() (ApproveCliAuthRequestDto, error) {
+	var body ApproveCliAuthRequestDto
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromApproveCliAuthRequestDto overwrites any union data inside the ApproveCliAuthRequestJSONBody as the provided ApproveCliAuthRequestDto
+func (t *ApproveCliAuthRequestJSONBody) FromApproveCliAuthRequestDto(v ApproveCliAuthRequestDto) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeApproveCliAuthRequestDto performs a merge with any union data inside the ApproveCliAuthRequestJSONBody, using the provided ApproveCliAuthRequestDto
+func (t *ApproveCliAuthRequestJSONBody) MergeApproveCliAuthRequestDto(v ApproveCliAuthRequestDto) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ApproveCliAuthRequestJSONBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ApproveCliAuthRequestJSONBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsLogoutSessionApplicationWildcardPlusJSONBody0 returns the union data inside the LogoutSessionApplicationWildcardPlusJSONBody as a LogoutSessionApplicationWildcardPlusJSONBody0
 func (t LogoutSessionApplicationWildcardPlusJSONBody) AsLogoutSessionApplicationWildcardPlusJSONBody0() (LogoutSessionApplicationWildcardPlusJSONBody0, error) {
 	var body LogoutSessionApplicationWildcardPlusJSONBody0
@@ -2528,8 +2702,17 @@ type ClientInterface interface {
 	// GetCliAuthRequest performs a GET /api/auth/cli/authorize/{requestId} (the `GetCliAuthRequest` operationId) request.
 	GetCliAuthRequest(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ApproveCliAuthRequestWithBody performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request,
+	// with any type of body and a specified content type.
+	ApproveCliAuthRequestWithBody(ctx context.Context, requestId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApproveCliAuthRequestWithApplicationWildcardPlusJSONBody performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request.
+	// Takes a body of the `application/*+json` content type.
+	ApproveCliAuthRequestWithApplicationWildcardPlusJSONBody(ctx context.Context, requestId openapi_types.UUID, body ApproveCliAuthRequestApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ApproveCliAuthRequest performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request.
-	ApproveCliAuthRequest(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Takes a body of the `application/json` content type.
+	ApproveCliAuthRequest(ctx context.Context, requestId openapi_types.UUID, body ApproveCliAuthRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DenyCliAuthRequest performs a POST /api/auth/cli/authorize/{requestId}/deny (the `DenyCliAuthRequest` operationId) request.
 	DenyCliAuthRequest(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2907,9 +3090,38 @@ func (c *Client) GetCliAuthRequest(ctx context.Context, requestId openapi_types.
 	return c.Client.Do(req)
 }
 
+// ApproveCliAuthRequestWithBody performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) ApproveCliAuthRequestWithBody(ctx context.Context, requestId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApproveCliAuthRequestRequestWithBody(c.Server, requestId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApproveCliAuthRequestWithApplicationWildcardPlusJSONBody performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request.
+// Takes a body of the `application/*+json` content type.
+func (c *Client) ApproveCliAuthRequestWithApplicationWildcardPlusJSONBody(ctx context.Context, requestId openapi_types.UUID, body ApproveCliAuthRequestApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApproveCliAuthRequestRequestWithApplicationWildcardPlusJSONBody(c.Server, requestId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ApproveCliAuthRequest performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request.
-func (c *Client) ApproveCliAuthRequest(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewApproveCliAuthRequestRequest(c.Server, requestId)
+// Takes a body of the `application/json` content type.
+func (c *Client) ApproveCliAuthRequest(ctx context.Context, requestId openapi_types.UUID, body ApproveCliAuthRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApproveCliAuthRequestRequest(c.Server, requestId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -4199,8 +4411,30 @@ func NewGetCliAuthRequestRequest(server string, requestId openapi_types.UUID) (*
 	return req, nil
 }
 
-// NewApproveCliAuthRequestRequest constructs an http.Request for the ApproveCliAuthRequest method
-func NewApproveCliAuthRequestRequest(server string, requestId openapi_types.UUID) (*http.Request, error) {
+// NewApproveCliAuthRequestRequestWithApplicationWildcardPlusJSONBody calls the generic ApproveCliAuthRequest builder with application/*+json body
+func NewApproveCliAuthRequestRequestWithApplicationWildcardPlusJSONBody(server string, requestId openapi_types.UUID, body ApproveCliAuthRequestApplicationWildcardPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApproveCliAuthRequestRequestWithBody(server, requestId, "application/*+json", bodyReader)
+}
+
+// NewApproveCliAuthRequestRequest calls the generic ApproveCliAuthRequest builder with application/json body
+func NewApproveCliAuthRequestRequest(server string, requestId openapi_types.UUID, body ApproveCliAuthRequestJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApproveCliAuthRequestRequestWithBody(server, requestId, "application/json", bodyReader)
+}
+
+// NewApproveCliAuthRequestRequestWithBody constructs an http.Request for the ApproveCliAuthRequest method, with any body, and a specified content type
+func NewApproveCliAuthRequestRequestWithBody(server string, requestId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -4225,10 +4459,12 @@ func NewApproveCliAuthRequestRequest(server string, requestId openapi_types.UUID
 		return nil, err
 	}
 
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -6429,10 +6665,19 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	GetCliAuthRequestWithResponse(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetCliAuthRequestResponse, error)
 
-	// ApproveCliAuthRequestWithResponse performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request.
+	// ApproveCliAuthRequestWithBodyWithResponse performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request,
+	// with any type of body and a specified content type.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	ApproveCliAuthRequestWithResponse(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ApproveCliAuthRequestResponse, error)
+	ApproveCliAuthRequestWithBodyWithResponse(ctx context.Context, requestId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApproveCliAuthRequestResponse, error)
+
+	// ApproveCliAuthRequestWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request.
+	// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+	ApproveCliAuthRequestWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, requestId openapi_types.UUID, body ApproveCliAuthRequestApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*ApproveCliAuthRequestResponse, error)
+
+	// ApproveCliAuthRequestWithResponse performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	ApproveCliAuthRequestWithResponse(ctx context.Context, requestId openapi_types.UUID, body ApproveCliAuthRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*ApproveCliAuthRequestResponse, error)
 
 	// DenyCliAuthRequestWithResponse performs a POST /api/auth/cli/authorize/{requestId}/deny (the `DenyCliAuthRequest` operationId) request.
 	//
@@ -9920,11 +10165,32 @@ func (c *ClientWithResponses) GetCliAuthRequestWithResponse(ctx context.Context,
 	return ParseGetCliAuthRequestResponse(rsp)
 }
 
-// ApproveCliAuthRequestWithResponse performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request.
+// ApproveCliAuthRequestWithBodyWithResponse performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request,
+// with any type of body and a specified content type.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) ApproveCliAuthRequestWithResponse(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ApproveCliAuthRequestResponse, error) {
-	rsp, err := c.ApproveCliAuthRequest(ctx, requestId, reqEditors...)
+func (c *ClientWithResponses) ApproveCliAuthRequestWithBodyWithResponse(ctx context.Context, requestId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApproveCliAuthRequestResponse, error) {
+	rsp, err := c.ApproveCliAuthRequestWithBody(ctx, requestId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApproveCliAuthRequestResponse(rsp)
+}
+
+// ApproveCliAuthRequestWithApplicationWildcardPlusJSONBodyWithResponse performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request.
+// Takes a body of the `application/*+json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ApproveCliAuthRequestWithApplicationWildcardPlusJSONBodyWithResponse(ctx context.Context, requestId openapi_types.UUID, body ApproveCliAuthRequestApplicationWildcardPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*ApproveCliAuthRequestResponse, error) {
+	rsp, err := c.ApproveCliAuthRequestWithApplicationWildcardPlusJSONBody(ctx, requestId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApproveCliAuthRequestResponse(rsp)
+}
+
+// ApproveCliAuthRequestWithResponse performs a POST /api/auth/cli/authorize/{requestId}/approve (the `ApproveCliAuthRequest` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ApproveCliAuthRequestWithResponse(ctx context.Context, requestId openapi_types.UUID, body ApproveCliAuthRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*ApproveCliAuthRequestResponse, error) {
+	rsp, err := c.ApproveCliAuthRequest(ctx, requestId, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

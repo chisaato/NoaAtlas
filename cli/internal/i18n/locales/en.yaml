@@ -41,7 +41,9 @@ flag.create.priority: "Initial priority: None|Low|Medium|High|Urgent"
 flag.create.project: Target project key prefix
 flag.create.state: "Initial state category: Open|Active|Closed"
 flag.get.link-types.include-disabled: Include disabled link types
+flag.global.co-author: "Attribute actions as co-authored by an AI agent (e.g. Antigravity; overrides ATLAS_CO_AUTHOR and profile default)"
 flag.global.lang: "CLI output language (e.g. en, zh-CN; overrides ATLAS_LANG and system locale)"
+flag.global.no-co-author: Disable AI co-author attribution for this command
 flag.global.no-images: Disable inline Kitty terminal image rendering
 flag.global.output: "Output format: table|wide|json|yaml|md"
 flag.global.profile: CLI profile name (overrides ATLAS_PROFILE and current_profile)

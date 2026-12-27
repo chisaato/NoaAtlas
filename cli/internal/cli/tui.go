@@ -11,7 +11,6 @@ import (
 
 	"noa-atlas/cli/internal/api"
 	"noa-atlas/cli/internal/auth"
-	"noa-atlas/cli/internal/config"
 	"noa-atlas/cli/internal/media"
 	"noa-atlas/cli/internal/taskdoc"
 	"noa-atlas/cli/internal/tui"
@@ -75,12 +74,12 @@ func isInteractiveTerminal(in io.Reader, out io.Writer) bool {
 }
 
 // 可在单元测试中替换，避免测试启动真实全屏终端程序。
-var runTUIProgram = func(profileFlag string, noImages bool) error {
-	eff, err := config.ResolveEffective(profileFlag)
+var runTUIProgram = func(cmd *cobra.Command, profileFlag string, noImages bool) error {
+	eff, err := resolveEffectiveForCmd(cmd, profileFlag)
 	if err != nil {
 		return err
 	}
-	client, err := resolveClient(nil, profileFlag)
+	client, err := resolveClient(cmd, profileFlag)
 	if err != nil {
 		return err
 	}
@@ -110,8 +109,8 @@ func newTuiCmd(profileFlag *string, noImages *bool) *cobra.Command {
 	return &cobra.Command{
 		Use:   "tui",
 		Short: "Launch the interactive full-screen terminal UI",
-		RunE: func(_ *cobra.Command, _ []string) error {
-			return runTUIProgram(*profileFlag, *noImages)
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runTUIProgram(cmd, *profileFlag, *noImages)
 		},
 	}
 }

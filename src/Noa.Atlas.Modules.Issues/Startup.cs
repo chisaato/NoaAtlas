@@ -69,6 +69,7 @@ public sealed class Startup : StartupBase
             {
                 npgsql.MigrationsHistoryTable("__ef_migrations_history", "issues");
             });
+            options.AddInterceptors(sp.GetRequiredService<CoAuthorAuditInterceptor>());
         });
 
         services.AddSingleton<JwtSigningKeyProvider>();
@@ -92,6 +93,8 @@ public sealed class Startup : StartupBase
         services.AddScoped<StarMapService>();
         services.AddScoped<JqlCompiler>();
         services.AddScoped<IdempotencyService>();
+        services.AddScoped<CoAuthorContextAccessor>();
+        services.AddScoped<CoAuthorAuditInterceptor>();
 
         services.AddAuthentication(NoaAuthDefaults.AuthenticationScheme)
             .AddScheme<AuthenticationSchemeOptions, NoaAuthenticationHandler>(

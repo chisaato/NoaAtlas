@@ -627,9 +627,10 @@ export function useAtlasApi() {
     // --- CLI 浏览器 PKCE 授权 ---
     getCliAuthRequest: (requestId: string) =>
       request<CliAuthRequestInfo>(`/api/auth/cli/authorize/${encodeURIComponent(requestId)}`),
-    approveCliAuthRequest: (requestId: string) =>
+    approveCliAuthRequest: (requestId: string, coAuthorName?: string | null) =>
       request<CliAuthApproveResponse>(`/api/auth/cli/authorize/${encodeURIComponent(requestId)}/approve`, {
-        method: 'POST'
+        method: 'POST',
+        body: JSON.stringify({ coAuthorName: coAuthorName?.trim() || null })
       }),
     denyCliAuthRequest: (requestId: string) =>
       request<void>(`/api/auth/cli/authorize/${encodeURIComponent(requestId)}/deny`, {

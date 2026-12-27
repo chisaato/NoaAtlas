@@ -165,6 +165,18 @@ public sealed class TaskService(
             NewValue = task.Title
         });
 
+        if (task.ParentTaskId.HasValue)
+        {
+            db.TaskActivities.Add(new TaskActivity
+            {
+                TaskId = task.ParentTaskId.Value,
+                ActorPrincipalId = actorPrincipalId,
+                Action = "UPDATED",
+                Field = "subtask",
+                NewValue = task.ShortKey ?? $"#{task.Number}"
+            });
+        }
+
         await db.SaveChangesAsync(ct);
 
         await EmitHooksAsync(new TaskLifecycleEvent(
@@ -364,8 +376,17 @@ public sealed class TaskService(
             });
         }
 
-        if (input.Resolution.HasValue)
+        if (input.Resolution.HasValue && input.Resolution.Value != task.Resolution)
         {
+            db.TaskActivities.Add(new TaskActivity
+            {
+                TaskId = task.Id,
+                ActorPrincipalId = actorPrincipalId,
+                Action = "UPDATED",
+                Field = "resolution",
+                OldValue = task.Resolution.ToString(),
+                NewValue = input.Resolution.Value.ToString()
+            });
             task.Resolution = input.Resolution.Value;
         }
 
@@ -385,7 +406,18 @@ public sealed class TaskService(
 
         if (input.DescriptionMd is not null)
         {
-            task.DescriptionMd = string.IsNullOrWhiteSpace(input.DescriptionMd) ? null : input.DescriptionMd;
+            var nextDesc = string.IsNullOrWhiteSpace(input.DescriptionMd) ? null : input.DescriptionMd;
+            if (!string.Equals(task.DescriptionMd, nextDesc, StringComparison.Ordinal))
+            {
+                db.TaskActivities.Add(new TaskActivity
+                {
+                    TaskId = task.Id,
+                    ActorPrincipalId = actorPrincipalId,
+                    Action = "UPDATED",
+                    Field = "description"
+                });
+                task.DescriptionMd = nextDesc;
+            }
         }
 
         if (input.Emoji is not null)
@@ -393,8 +425,17 @@ public sealed class TaskService(
             task.Emoji = string.IsNullOrWhiteSpace(input.Emoji) ? null : input.Emoji.Trim();
         }
 
-        if (input.Priority.HasValue)
+        if (input.Priority.HasValue && input.Priority.Value != task.Priority)
         {
+            db.TaskActivities.Add(new TaskActivity
+            {
+                TaskId = task.Id,
+                ActorPrincipalId = actorPrincipalId,
+                Action = "UPDATED",
+                Field = "priority",
+                OldValue = task.Priority.ToString(),
+                NewValue = input.Priority.Value.ToString()
+            });
             task.Priority = input.Priority.Value;
         }
 
@@ -405,10 +446,47 @@ public sealed class TaskService(
 
         if (input.ClearAssignee)
         {
+            if (task.AssigneePrincipalId.HasValue)
+            {
+                var oldAssigneeName = await db.Principals
+                    .AsNoTracking()
+                    .Where(p => p.Id == task.AssigneePrincipalId.Value)
+                    .Select(p => p.DisplayName)
+                    .FirstOrDefaultAsync(ct);
+                db.TaskActivities.Add(new TaskActivity
+                {
+                    TaskId = task.Id,
+                    ActorPrincipalId = actorPrincipalId,
+                    Action = "UPDATED",
+                    Field = "assignee",
+                    OldValue = oldAssigneeName,
+                    NewValue = null
+                });
+            }
             task.AssigneePrincipalId = null;
         }
-        else if (input.AssigneePrincipalId.HasValue)
+        else if (input.AssigneePrincipalId.HasValue && input.AssigneePrincipalId.Value != task.AssigneePrincipalId)
         {
+            var oldAssigneeName = task.AssigneePrincipalId.HasValue
+                ? await db.Principals.AsNoTracking()
+                    .Where(p => p.Id == task.AssigneePrincipalId.Value)
+                    .Select(p => p.DisplayName)
+                    .FirstOrDefaultAsync(ct)
+                : null;
+            var newAssigneeName = await db.Principals
+                .AsNoTracking()
+                .Where(p => p.Id == input.AssigneePrincipalId.Value)
+                .Select(p => p.DisplayName)
+                .FirstOrDefaultAsync(ct);
+            db.TaskActivities.Add(new TaskActivity
+            {
+                TaskId = task.Id,
+                ActorPrincipalId = actorPrincipalId,
+                Action = "UPDATED",
+                Field = "assignee",
+                OldValue = oldAssigneeName,
+                NewValue = newAssigneeName
+            });
             task.AssigneePrincipalId = input.AssigneePrincipalId.Value;
         }
 

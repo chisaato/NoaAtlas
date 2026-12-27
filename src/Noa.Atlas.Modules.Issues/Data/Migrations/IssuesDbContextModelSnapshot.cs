@@ -213,6 +213,11 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("client_name");
 
+                    b.Property<string>("CoAuthorName")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("co_author_name");
+
                     b.Property<string>("CodeChallenge")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -1193,6 +1198,16 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.Property<Guid>("ActorPrincipalId")
                         .HasColumnType("uuid")
                         .HasColumnName("actor_principal_id");
+
+                    b.Property<string>("CoAuthorName")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("co_author_name");
+
+                    b.Property<string>("CoAuthorType")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("co_author_type");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")

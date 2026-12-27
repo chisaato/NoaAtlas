@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
 func TestBareAtlasNonTTYPrintsHelpWithoutStartingTUI(t *testing.T) {
@@ -12,7 +14,7 @@ func TestBareAtlasNonTTYPrintsHelpWithoutStartingTUI(t *testing.T) {
 	defer func() { runTUIProgram = orig }()
 
 	called := false
-	runTUIProgram = func(_ string, _ bool) error {
+	runTUIProgram = func(_ *cobra.Command, _ string, _ bool) error {
 		called = true
 		return nil
 	}
@@ -42,7 +44,7 @@ func TestAtlasTUISubcommandForwardsFlags(t *testing.T) {
 	var gotProfile string
 	var gotNoImages bool
 	called := false
-	runTUIProgram = func(profile string, noImages bool) error {
+	runTUIProgram = func(_ *cobra.Command, profile string, noImages bool) error {
 		called = true
 		gotProfile = profile
 		gotNoImages = noImages

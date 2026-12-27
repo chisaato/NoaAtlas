@@ -107,6 +107,8 @@ public sealed class TaskActivity
     public string? NewValue { get; set; }
     public string? DetailMd { get; set; }
     public bool IsAgentSummary { get; set; }
+    public string? CoAuthorType { get; set; }
+    public string? CoAuthorName { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public TaskItem? Task { get; set; }

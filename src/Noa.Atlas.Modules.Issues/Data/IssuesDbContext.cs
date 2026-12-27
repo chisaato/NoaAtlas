@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Domain;
+using Noa.Atlas.Modules.Issues.Features.Common;
 
 namespace Noa.Atlas.Modules.Issues.Data;
 
@@ -267,6 +268,7 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
             e.Property(x => x.RedirectUri).HasMaxLength(512);
             e.Property(x => x.Mode).HasMaxLength(16).IsRequired();
             e.Property(x => x.ClientName).HasMaxLength(128).IsRequired();
+            e.Property(x => x.CoAuthorName).HasMaxLength(CoAuthorContextAccessor.MaxNameLength);
             e.Property(x => x.ExchangeCodeHash).HasMaxLength(128);
             e.HasIndex(x => x.ExchangeCodeHash).IsUnique().HasFilter("exchange_code_hash IS NOT NULL");
             e.HasIndex(x => x.ExpiresAt);
@@ -502,6 +504,8 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
             e.Property(x => x.Field).HasMaxLength(64);
             e.Property(x => x.OldValue).HasMaxLength(512);
             e.Property(x => x.NewValue).HasMaxLength(512);
+            e.Property(x => x.CoAuthorType).HasMaxLength(CoAuthorContextAccessor.MaxTypeLength);
+            e.Property(x => x.CoAuthorName).HasMaxLength(CoAuthorContextAccessor.MaxNameLength);
             e.HasIndex(x => new { x.TaskId, x.CreatedAt });
             e.HasOne(x => x.Task)
                 .WithMany()

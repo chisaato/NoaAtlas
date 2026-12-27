@@ -35,12 +35,19 @@ func (e *APIError) Error() string {
 // WorkspaceHeaderName 是向后端传递当前工作区上下文（UUID）的 HTTP 请求头名。
 const WorkspaceHeaderName = "X-Workspace-Id"
 
-// AtlasClient 封装生成的 ClientWithResponses，统一处理 Bearer 认证头、工作区头与错误映射。
+// CoAuthorHeaderName 是向后端传递 AI 协同执行者名称的 HTTP 请求头名（借鉴 Git Co-Authored-By）。
+const CoAuthorHeaderName = "X-Atlas-Co-Author"
+
+// CoAuthorTypeHeaderName 是向后端传递协同执行者类型的 HTTP 请求头名（默认 Agent）。
+const CoAuthorTypeHeaderName = "X-Atlas-Co-Author-Type"
+
+// AtlasClient 封装生成的 ClientWithResponses，统一处理 Bearer 认证头、工作区头、Co-Author 头与错误映射。
 type AtlasClient struct {
 	raw            *ClientWithResponses
 	baseURL        string
 	token          string
 	workspace      string
+	coAuthor       string
 	acceptLanguage string
 	httpClient     *http.Client
 }
@@ -80,6 +87,10 @@ func NewAtlasClientWithWorkspace(baseURL, token, workspace string, httpClient *h
 			if trimmedWorkspace != "" {
 				req.Header.Set(WorkspaceHeaderName, trimmedWorkspace)
 			}
+			if client.coAuthor != "" {
+				req.Header.Set(CoAuthorHeaderName, client.coAuthor)
+				req.Header.Set(CoAuthorTypeHeaderName, "Agent")
+			}
 			if client.acceptLanguage != "" {
 				req.Header.Set("Accept-Language", client.acceptLanguage)
 			}
@@ -101,6 +112,14 @@ func (c *AtlasClient) SetAcceptLanguage(lang string) {
 		return
 	}
 	c.acceptLanguage = strings.TrimSpace(lang)
+}
+
+// SetCoAuthor 设置发往后端的 X-Atlas-Co-Author 协同执行者请求头（空字符串表示不发送）。
+func (c *AtlasClient) SetCoAuthor(name string) {
+	if c == nil {
+		return
+	}
+	c.coAuthor = strings.TrimSpace(name)
 }
 
 // BaseURL 返回客户端绑定的规范化 API 基址。

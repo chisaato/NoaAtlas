@@ -41,7 +41,9 @@ flag.create.priority: "初始优先级：None|Low|Medium|High|Urgent"
 flag.create.project: 目标项目 Key 前缀
 flag.create.state: "初始状态分类：Open|Active|Closed"
 flag.get.link-types.include-disabled: 包含已禁用的关联类型
+flag.global.co-author: "将本次操作标记为由指定 AI 代理协同执行（如 Antigravity；优先于 ATLAS_CO_AUTHOR 与配置档默认值）"
 flag.global.lang: "CLI 界面语言（如 en、zh-CN；优先于 ATLAS_LANG 与系统语言）"
+flag.global.no-co-author: 为本次命令禁用 AI 协同归属标记
 flag.global.no-images: 禁用 Kitty 终端内联图片渲染
 flag.global.output: "输出格式：table|wide|json|yaml|md"
 flag.global.profile: CLI 配置档名称（覆盖 ATLAS_PROFILE 与 current_profile）

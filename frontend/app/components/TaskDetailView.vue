@@ -16,6 +16,20 @@ import {
   type TaskPriority,
   type TaskResolution
 } from '~/types/atlas'
+import {
+  formatActivitySummary,
+  formatLocalTimestamp,
+  formatRelativeTime,
+  getCoAuthorLabel,
+  hasActivityDetail,
+  isCommentActivity
+} from '~/utils/activityFormat'
+import {
+  ATTACHMENT_ACCEPT,
+  formatAttachmentMarkdown,
+  insertMarkdownAtCursor
+} from '~/utils/attachments'
+import { AtlasApiError, extractApiErrorMessage } from '~/utils/authClient'
 import { isLocalTaskId } from '~/utils/offlineOutbox'
 import {
   buildLinkOptionItems,
@@ -54,7 +68,7 @@ const emit = defineEmits<{
   back: []
   patch: [idOrKey: string, payload: Record<string, unknown>, done?: (ok: boolean) => void]
   delete: [idOrKey: string]
-  comment: [idOrKey: string, contentMd: string]
+  comment: [idOrKey: string, contentMd: string, done?: (ok: boolean) => void]
   addChild: [parentId: string, projectId: string, title: string]
   addLink: [sourceKey: string, targetKey: string, options: { linkTypeKey: string; direction: TaskLinkDirection }, done: (ok: boolean) => void]
   removeLink: [sourceKey: string, targetKey: string, options: { linkTypeKey: string; direction: TaskLinkDirection }]
@@ -64,6 +78,133 @@ const emit = defineEmits<{
 
 const toast = useToast()
 const cache = useAtlasCache()
+const api = useAtlasApi()
+const descEditorRef = ref<{ triggerFilePicker: () => void; enterEdit: () => void } | null>(null)
+const titleTextareaRef = ref<HTMLTextAreaElement | null>(null)
+const commentFileInputRef = ref<HTMLInputElement | null>(null)
+const commentTextareaRef = ref<HTMLTextAreaElement | null>(null)
+const commentUploading = ref(false)
+const commentPreview = ref(false)
+const activityFilter = ref<'all' | 'comments' | 'events'>('all')
+const relationsCollapsed = ref(false)
+const showAddChildForm = ref(false)
+const showAddLinkForm = ref(false)
+
+function autoResizeTextarea(el: HTMLTextAreaElement | null) {
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${el.scrollHeight}px`
+}
+
+const filteredActivities = computed(() => {
+  const list = props.task.activities.filter((a) => {
+    if (activityFilter.value === 'comments') {
+      return isCommentActivity(a) || hasActivityDetail(a)
+    }
+    if (activityFilter.value === 'events') {
+      return !isCommentActivity(a)
+    }
+    return true
+  })
+  return list.map(act => ({
+    act,
+    coAuthorLabel: getCoAuthorLabel(act),
+    isComment: isCommentActivity(act),
+    hasDetail: hasActivityDetail(act),
+    summary: formatActivitySummary(act),
+    relativeTime: formatRelativeTime(act.createdAt),
+    localTime: formatLocalTimestamp(act.createdAt)
+  }))
+})
+
+const completedChildrenCount = computed(() =>
+  props.task.children.filter(c => c.stateCategory === 'Closed').length
+)
+
+const hasRelationsContent = computed(() =>
+  props.detailPending
+  || props.task.children.length > 0
+  || props.task.links.length > 0
+  || showAddChildForm.value
+  || showAddLinkForm.value
+)
+
+function getActorInitial(name: string | null | undefined): string {
+  const trimmed = (name || '').trim()
+  return trimmed ? trimmed.slice(0, 1).toUpperCase() : '?'
+}
+
+function openAddChildInline() {
+  relationsCollapsed.value = false
+  showAddChildForm.value = true
+}
+
+function openAddLinkInline() {
+  relationsCollapsed.value = false
+  showAddLinkForm.value = true
+}
+
+async function uploadCommentAttachment(file: File) {
+  if (commentUploading.value) return
+  if (onlineRestricted.value) {
+    toast.add({ title: '当前离线，暂不支持上传附件', color: 'warning' })
+    return
+  }
+  commentUploading.value = true
+  try {
+    const uploaded = await api.uploadAttachment(file, {
+      projectId: props.task.projectId,
+      taskId: props.task.id
+    })
+    const fullUrl = api.authClient.resolveUrl(uploaded.url)
+    const snippet = formatAttachmentMarkdown(uploaded.fileName, fullUrl, uploaded.isImage)
+    const el = commentTextareaRef.value
+    const { value, cursor } = insertMarkdownAtCursor(
+      commentDraft.value,
+      snippet,
+      el?.selectionStart ?? null,
+      el?.selectionEnd ?? null
+    )
+    commentDraft.value = value
+    handleCommentInput()
+    await nextTick()
+    if (commentTextareaRef.value) {
+      autoResizeTextarea(commentTextareaRef.value)
+      commentTextareaRef.value.focus()
+      commentTextareaRef.value.setSelectionRange(cursor, cursor)
+    }
+  } catch (err) {
+    const description = err instanceof AtlasApiError
+      ? extractApiErrorMessage(err.body, err.message)
+      : (err instanceof Error ? err.message : '请稍后重试')
+    toast.add({ title: '附件上传失败', description, color: 'error' })
+  } finally {
+    commentUploading.value = false
+  }
+}
+
+async function handleCommentFileSelected(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  await uploadCommentAttachment(file)
+}
+
+async function handleCommentPaste(event: ClipboardEvent) {
+  const items = event.clipboardData?.items
+  if (!items) return
+  for (const item of items) {
+    if (item.kind === 'file' && item.type.startsWith('image/')) {
+      const file = item.getAsFile()
+      if (file) {
+        event.preventDefault()
+        await uploadCommentAttachment(file)
+        return
+      }
+    }
+  }
+}
 
 const isOnline = ref(typeof navigator === 'undefined' ? true : navigator.onLine)
 const onlineRestricted = computed(() => !isOnline.value || props.task.id.startsWith('local-'))
@@ -130,6 +271,7 @@ function setFieldDirty(field: TaskDetailDirtyField, dirty: boolean) {
 
 function handleTitleInput() {
   setFieldDirty('title', titleDraft.value !== props.task.title)
+  autoResizeTextarea(titleTextareaRef.value)
 }
 
 function handleDescriptionUpdate(val: string) {
@@ -138,6 +280,7 @@ function handleDescriptionUpdate(val: string) {
 
 function handleCommentInput() {
   setFieldDirty('comment', commentDraft.value.length > 0)
+  autoResizeTextarea(commentTextareaRef.value)
 }
 
 function handleChildTitleInput() {
@@ -172,6 +315,14 @@ watch(
       shortKeyDraft.value = t.shortKey ?? ''
       titleSaving.value = false
       deleteModalOpen.value = false
+      showAddLinkForm.value = false
+      commentPreview.value = false
+      relationsCollapsed.value = false
+      showAddChildForm.value = Boolean(childTitleDraft.value.trim())
+      void nextTick(() => {
+        autoResizeTextarea(titleTextareaRef.value)
+        autoResizeTextarea(commentTextareaRef.value)
+      })
       if (ns) {
         const scrollPos = readScrollPosition(ns.userId, ns.workspaceId, `task:${t.id}`)
         if (scrollPos) {
@@ -373,7 +524,7 @@ function saveTitle() {
 function onTitleKeydown(e: KeyboardEvent) {
   if (e.isComposing || e.keyCode === 229) return
   e.preventDefault()
-  const target = e.target as HTMLInputElement | null
+  const target = e.target as HTMLElement | null
   target?.blur()
 }
 
@@ -401,6 +552,7 @@ function submitChild() {
   emit('addChild', props.task.id, props.task.projectId, childTitleDraft.value.trim())
   childTitleDraft.value = ''
   setFieldDirty('childTitle', false)
+  showAddChildForm.value = false
 }
 
 function submitLink() {
@@ -411,15 +563,24 @@ function submitLink() {
     linkSubmitting.value = false
     if (ok) {
       linkTargetKey.value = ''
+      showAddLinkForm.value = false
     }
   })
 }
 
 function submitComment() {
-  if (!commentDraft.value.trim()) return
-  emit('comment', props.task.id, commentDraft.value.trim())
-  commentDraft.value = ''
-  setFieldDirty('comment', false)
+  const content = commentDraft.value.trim()
+  if (!content) return
+  emit('comment', props.task.id, content, (ok: boolean) => {
+    if (!ok) return
+    commentDraft.value = ''
+    commentPreview.value = false
+    setFieldDirty('comment', false)
+    void nextTick(() => autoResizeTextarea(commentTextareaRef.value))
+    if (activityFilter.value === 'events') {
+      activityFilter.value = 'all'
+    }
+  })
 }
 
 async function writeClipboard(text: string, title: string, description?: string) {
@@ -538,209 +699,474 @@ function confirmDeleteTask() {
       <div class="mx-auto w-full max-w-5xl px-4 py-5 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
         <div class="flex flex-col lg:flex-row lg:items-start gap-8 lg:gap-12 xl:gap-16">
           <!-- 左侧正文与协作流 -->
-          <div class="flex-1 min-w-0 divide-y divide-default/70">
-            <div class="pb-7 space-y-5">
-              <input
+          <div class="flex-1 min-w-0 space-y-6">
+            <!-- 标题 + 窄屏高频属性胶囊 + 无边框文档式正文 -->
+            <div class="space-y-4">
+              <textarea
+                ref="titleTextareaRef"
                 v-model="titleDraft"
-                type="text"
-                class="w-full bg-transparent text-2xl sm:text-[26px] font-semibold leading-snug tracking-tight text-default focus:outline-none border-b border-transparent focus:border-primary pb-1"
+                rows="1"
+                class="w-full resize-none overflow-hidden bg-transparent text-2xl sm:text-[26px] font-semibold leading-snug tracking-tight text-default focus:outline-none rounded-lg -mx-1.5 px-1.5 py-0.5 hover:bg-elevated/35 focus:bg-elevated/45 transition-colors [field-sizing:content]"
                 @input="handleTitleInput"
                 @blur="saveTitle"
                 @keydown.enter="onTitleKeydown"
-              >
+              />
+
+              <!-- 窄屏 / 移动端高频属性药丸行（宽屏自然隐藏，归位右侧固定属性列） -->
+              <div class="flex flex-wrap items-center gap-1.5 lg:hidden">
+                <div class="inline-flex items-center gap-1 rounded-full bg-elevated/55 pl-2.5 pr-1 py-0.5">
+                  <span class="size-2 rounded-full shrink-0" :style="{ backgroundColor: currentStateColor }" />
+                  <USelect
+                    v-if="workflowStates.length > 0"
+                    :model-value="task.stateId"
+                    :items="stateItems"
+                    size="xs"
+                    variant="none"
+                    @update:model-value="(val: string) => emit('patch', task.id, { stateId: val })"
+                  />
+                  <span v-else class="text-xs text-muted px-1">{{ task.stateName || '未配置' }}</span>
+                </div>
+
+                <div class="inline-flex items-center gap-1 rounded-full bg-elevated/55 pl-2.5 pr-1 py-0.5">
+                  <UIcon
+                    :name="PRIORITY_META[task.priority].icon"
+                    class="size-3.5 shrink-0"
+                    :class="{
+                      'text-error': task.priority === 'Urgent',
+                      'text-warning': task.priority === 'High',
+                      'text-info': task.priority === 'Medium',
+                      'text-muted': task.priority === 'Low' || task.priority === 'None'
+                    }"
+                  />
+                  <USelect
+                    :model-value="task.priority"
+                    :items="priorityItems"
+                    size="xs"
+                    variant="none"
+                    @update:model-value="(val: TaskPriority) => emit('patch', task.id, { priority: val })"
+                  />
+                </div>
+
+                <div class="inline-flex items-center gap-1 rounded-full bg-elevated/55 pl-2.5 pr-1 py-0.5">
+                  <UIcon name="i-lucide-user" class="size-3.5 shrink-0 text-muted" />
+                  <USelect
+                    :model-value="task.assigneePrincipalId ?? '__NONE__'"
+                    :items="assigneeItems"
+                    size="xs"
+                    variant="none"
+                    @update:model-value="(val: string) => val === '__NONE__' ? emit('patch', task.id, { clearAssignee: true }) : emit('patch', task.id, { assigneePrincipalId: val })"
+                  />
+                </div>
+
+                <div class="inline-flex items-center gap-1 rounded-full bg-elevated/55 pl-2.5 pr-1 py-0.5">
+                  <UIcon name="i-lucide-box" class="size-3.5 shrink-0 text-muted" />
+                  <USelect
+                    :model-value="task.projectId"
+                    :items="projectItems"
+                    size="xs"
+                    variant="none"
+                    @update:model-value="(val: string) => val !== task.projectId && emit('patch', task.id, { moveToProjectId: val })"
+                  />
+                </div>
+              </div>
 
               <LiveMarkdownEditor
+                ref="descEditorRef"
                 v-model="descDraft"
+                variant="document"
                 :project-id="task.projectId"
                 :task-id="task.id"
                 @update:model-value="handleDescriptionUpdate"
                 @save="saveDescription"
                 @navigate-task="emit('navigateTask', $event)"
               />
-            </div>
 
-            <!-- WBS 子任务 -->
-            <div class="py-6 space-y-3" :aria-busy="detailPending ? 'true' : undefined">
-              <h3 class="text-xs font-medium text-muted">
-                子任务 ({{ detailPending ? '…' : task.children.length }})
-              </h3>
-
-              <div v-if="detailPending" class="space-y-2" aria-busy="true">
-                <USkeleton class="h-10 w-full rounded-lg motion-reduce:animate-none" />
-                <USkeleton class="h-10 w-4/5 rounded-lg motion-reduce:animate-none" />
-              </div>
-
-              <div v-else-if="task.children.length > 0" class="rounded-lg border border-default/80 divide-y divide-default/80 overflow-hidden">
-                <button
-                  v-for="child in task.children"
-                  :key="child.id"
-                  type="button"
-                  class="flex w-full items-center gap-3 px-3.5 py-2.5 text-left text-sm hover:bg-elevated/50 transition-colors"
-                  @click="emit('navigateTask', getTaskRouteKey(child))"
-                >
-                  <span class="size-2 rounded-full shrink-0" :style="{ backgroundColor: child.stateColor }" />
-                  <span class="font-mono text-xs text-muted shrink-0 tabular-nums">{{ child.displayKey }}</span>
-                  <span class="flex-1 truncate text-default">{{ child.title }}</span>
-                  <UBadge :color="CATEGORY_META[child.stateCategory].color" variant="subtle" size="sm">
-                    {{ child.stateName }}
-                  </UBadge>
-                </button>
-              </div>
-
-              <form class="flex items-center gap-2" @submit.prevent="submitChild">
-                <UInput
-                  v-model="childTitleDraft"
-                  size="sm"
-                  placeholder="新增子任务标题，回车拆解..."
-                  class="flex-1"
-                  :ui="{ base: 'text-base sm:text-sm' }"
-                  @update:model-value="handleChildTitleInput"
+              <!-- 正文下方极简动作行（空态时零表单占位，点哪个展开哪个） -->
+              <div class="flex flex-wrap items-center gap-1 pt-0.5">
+                <UButton
+                  size="xs"
+                  color="neutral"
+                  variant="ghost"
+                  icon="i-lucide-paperclip"
+                  label="附件"
+                  :disabled="onlineRestricted"
+                  @click="descEditorRef?.triggerFilePicker()"
                 />
                 <UButton
-                  type="submit"
-                  size="sm"
+                  size="xs"
                   color="neutral"
-                  variant="soft"
-                  label="添加子任务"
-                  class="shrink-0"
-                  :disabled="!childTitleDraft.trim()"
+                  variant="ghost"
+                  icon="i-lucide-list-tree"
+                  label="子任务"
+                  @click="openAddChildInline"
                 />
-              </form>
+                <UButton
+                  size="xs"
+                  color="neutral"
+                  variant="ghost"
+                  icon="i-lucide-link-2"
+                  label="关联"
+                  :disabled="onlineRestricted"
+                  :title="onlineRestricted ? '需联网操作' : '建立依赖或关联'"
+                  @click="openAddLinkInline"
+                />
+              </div>
             </div>
 
-            <!-- DAG 依赖与方向化关联 -->
-            <div class="py-6 space-y-3" :aria-busy="detailPending ? 'true' : undefined">
-              <h3 class="text-xs font-medium text-muted">
-                依赖与关联 ({{ detailPending ? '…' : task.links.length }})
-              </h3>
-
-              <div v-if="detailPending" class="space-y-2" aria-busy="true">
-                <USkeleton class="h-10 w-full rounded-lg motion-reduce:animate-none" />
-              </div>
-
-              <div v-else-if="task.links.length > 0" class="rounded-lg border border-default/80 divide-y divide-default/80 overflow-hidden">
-                <div
-                  v-for="(link, idx) in task.links"
-                  :key="`${link.sourceTaskId}-${link.targetTaskId}-${link.linkTypeKey}-${idx}`"
-                  class="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm"
+            <!-- 合并的「子任务与关联」紧凑可折叠区（空态零占位） -->
+            <div
+              v-if="hasRelationsContent"
+              class="border-t border-default/50 pt-5 space-y-2.5"
+              :aria-busy="detailPending ? 'true' : undefined"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-2 text-xs font-medium text-muted hover:text-default transition-colors"
+                  @click="relationsCollapsed = !relationsCollapsed"
                 >
-                  <div class="flex items-center gap-2.5 min-w-0">
-                    <span
-                      class="inline-flex items-center gap-1.5 rounded-md border border-default bg-elevated/60 px-2 py-0.5 text-xs font-medium text-default shrink-0"
-                    >
-                      <span class="size-2 rounded-full shrink-0" :style="{ backgroundColor: link.color || '#64748b' }" />
-                      {{ link.perspectiveLabel }}
-                    </span>
-                    <span class="text-xs text-muted shrink-0" aria-hidden="true">{{ getLinkArrow(link.direction) }}</span>
-                    <UIcon
-                      v-if="link.counterpartCategory && CATEGORY_META[link.counterpartCategory]"
-                      :name="CATEGORY_META[link.counterpartCategory].icon"
-                      :title="CATEGORY_META[link.counterpartCategory].label"
-                      :aria-label="CATEGORY_META[link.counterpartCategory].label"
-                      class="size-3.5 shrink-0"
-                      :class="{
-                        'text-success': link.counterpartCategory === 'Closed',
-                        'text-warning': link.counterpartCategory === 'Active',
-                        'text-info': link.counterpartCategory === 'Open'
-                      }"
-                    />
-                    <button
-                      type="button"
-                      class="font-mono text-[13px] text-primary hover:underline truncate text-left"
-                      :class="link.counterpartCategory === 'Closed' ? 'opacity-70' : ''"
-                      @click="emit('navigateTask', normalizeTaskRouteParam(link.counterpartKey || (link.sourceTaskId === task.id ? link.targetKey : link.sourceKey)))"
-                    >
-                      {{ link.counterpartKey || (link.sourceTaskId === task.id ? link.targetKey : link.sourceKey) }}
-                      <span class="font-sans text-default"> · {{ link.counterpartTitle || (link.sourceTaskId === task.id ? link.targetTitle : link.sourceTitle) }}</span>
-                    </button>
-                  </div>
+                  <UIcon
+                    :name="relationsCollapsed ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'"
+                    class="size-3.5"
+                  />
+                  <span>子任务与关联</span>
+                  <span v-if="!detailPending && task.children.length > 0" class="font-mono text-xs text-muted tabular-nums">
+                    子任务 {{ completedChildrenCount }}/{{ task.children.length }}
+                  </span>
+                  <span v-if="!detailPending && task.links.length > 0" class="font-mono text-xs text-muted tabular-nums">
+                    关联 {{ task.links.length }}
+                  </span>
+                </button>
 
+                <div class="flex items-center gap-1">
                   <UButton
-                    size="sm"
+                    size="xs"
                     color="neutral"
                     variant="ghost"
-                    icon="i-lucide-unlink"
+                    icon="i-lucide-plus"
+                    label="子任务"
+                    @click="openAddChildInline"
+                  />
+                  <UButton
+                    size="xs"
+                    color="neutral"
+                    variant="ghost"
+                    icon="i-lucide-link-2"
+                    label="关联"
                     :disabled="onlineRestricted"
-                    :title="onlineRestricted ? '需联网操作' : '移除关联'"
-                    aria-label="移除关联"
-                    @click="emit('removeLink', task.id, link.counterpartTaskId || (link.sourceTaskId === task.id ? link.targetTaskId : link.sourceTaskId), { linkTypeKey: link.linkTypeKey, direction: link.direction })"
+                    @click="openAddLinkInline"
                   />
                 </div>
               </div>
 
-              <form class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2" @submit.prevent="submitLink">
-                <USelect
-                  v-model="linkOptionValue"
-                  :items="linkOptionItems"
-                  size="sm"
-                  class="w-full sm:w-44"
-                  :disabled="onlineRestricted"
-                  aria-label="关联关系与方向"
-                />
-                <USelect
-                  v-model="linkTargetKey"
-                  :items="linkableTaskItems"
-                  placeholder="选择目标任务"
-                  size="sm"
-                  class="w-full sm:flex-1 sm:min-w-48"
-                  :disabled="onlineRestricted"
-                />
-                <UButton
-                  type="submit"
-                  size="sm"
-                  color="neutral"
-                  variant="soft"
-                  :label="onlineRestricted ? '需联网操作' : '建立关联'"
-                  class="w-full sm:w-auto justify-center"
-                  :loading="linkSubmitting"
-                  :disabled="onlineRestricted || !linkTargetKey"
-                />
-              </form>
+              <div v-if="!relationsCollapsed" class="space-y-2">
+                <div v-if="detailPending" class="space-y-2" aria-busy="true">
+                  <USkeleton class="h-9 w-full rounded-lg motion-reduce:animate-none" />
+                  <USkeleton class="h-9 w-4/5 rounded-lg motion-reduce:animate-none" />
+                </div>
+
+                <!-- 统一无边框紧凑列表：子任务 + 依赖关联 -->
+                <div v-else class="space-y-0.5">
+                  <button
+                    v-for="child in task.children"
+                    :key="child.id"
+                    type="button"
+                    class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-elevated/45 transition-colors"
+                    @click="emit('navigateTask', getTaskRouteKey(child))"
+                  >
+                    <span class="size-2 rounded-full shrink-0" :style="{ backgroundColor: child.stateColor }" />
+                    <span class="font-mono text-xs text-muted shrink-0 tabular-nums">{{ child.displayKey }}</span>
+                    <span class="flex-1 truncate text-default">{{ child.title }}</span>
+                    <span class="text-xs text-muted shrink-0">{{ child.stateName }}</span>
+                  </button>
+
+                  <div
+                    v-for="(link, idx) in task.links"
+                    :key="`${link.sourceTaskId}-${link.targetTaskId}-${link.linkTypeKey}-${idx}`"
+                    class="group flex items-center justify-between gap-2.5 rounded-lg px-2.5 py-2 text-sm hover:bg-elevated/45 transition-colors"
+                  >
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="inline-flex items-center gap-1.5 rounded-md bg-elevated/80 px-2 py-0.5 text-xs font-medium text-default shrink-0">
+                        <span class="size-1.5 rounded-full shrink-0" :style="{ backgroundColor: link.color || '#64748b' }" />
+                        {{ link.perspectiveLabel }}
+                      </span>
+                      <span class="text-xs text-muted shrink-0" aria-hidden="true">{{ getLinkArrow(link.direction) }}</span>
+                      <UIcon
+                        v-if="link.counterpartCategory && CATEGORY_META[link.counterpartCategory]"
+                        :name="CATEGORY_META[link.counterpartCategory].icon"
+                        :title="CATEGORY_META[link.counterpartCategory].label"
+                        :aria-label="CATEGORY_META[link.counterpartCategory].label"
+                        class="size-3.5 shrink-0"
+                        :class="{
+                          'text-success': link.counterpartCategory === 'Closed',
+                          'text-warning': link.counterpartCategory === 'Active',
+                          'text-info': link.counterpartCategory === 'Open'
+                        }"
+                      />
+                      <button
+                        type="button"
+                        class="font-mono text-xs text-primary hover:underline truncate text-left"
+                        :class="link.counterpartCategory === 'Closed' ? 'opacity-70' : ''"
+                        @click="emit('navigateTask', normalizeTaskRouteParam(link.counterpartKey || (link.sourceTaskId === task.id ? link.targetKey : link.sourceKey)))"
+                      >
+                        {{ link.counterpartKey || (link.sourceTaskId === task.id ? link.targetKey : link.sourceKey) }}
+                        <span class="font-sans text-sm text-default"> · {{ link.counterpartTitle || (link.sourceTaskId === task.id ? link.targetTitle : link.sourceTitle) }}</span>
+                      </button>
+                    </div>
+
+                    <UButton
+                      size="xs"
+                      color="neutral"
+                      variant="ghost"
+                      icon="i-lucide-unlink"
+                      class="opacity-70 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+                      :disabled="onlineRestricted"
+                      :title="onlineRestricted ? '需联网操作' : '移除关联'"
+                      aria-label="移除关联"
+                      @click="emit('removeLink', task.id, link.counterpartTaskId || (link.sourceTaskId === task.id ? link.targetTaskId : link.sourceTaskId), { linkTypeKey: link.linkTypeKey, direction: link.direction })"
+                    />
+                  </div>
+                </div>
+
+                <!-- 按需展开的新增子任务行 -->
+                <form v-if="showAddChildForm" class="flex items-center gap-2 pt-1" @submit.prevent="submitChild">
+                  <UInput
+                    v-model="childTitleDraft"
+                    size="sm"
+                    autofocus
+                    placeholder="输入子任务标题，回车拆解..."
+                    class="flex-1"
+                    :ui="{ base: 'text-base sm:text-sm' }"
+                    @update:model-value="handleChildTitleInput"
+                  />
+                  <UButton
+                    type="submit"
+                    size="sm"
+                    color="primary"
+                    variant="soft"
+                    label="添加"
+                    class="shrink-0"
+                    :disabled="!childTitleDraft.trim()"
+                  />
+                  <UButton
+                    size="sm"
+                    color="neutral"
+                    variant="ghost"
+                    label="取消"
+                    class="shrink-0"
+                    @click="showAddChildForm = false"
+                  />
+                </form>
+
+                <!-- 按需展开的建立关联行 -->
+                <form v-if="showAddLinkForm" class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 pt-1" @submit.prevent="submitLink">
+                  <USelect
+                    v-model="linkOptionValue"
+                    :items="linkOptionItems"
+                    size="sm"
+                    class="w-full sm:w-44"
+                    :disabled="onlineRestricted"
+                    aria-label="关联关系与方向"
+                  />
+                  <USelect
+                    v-model="linkTargetKey"
+                    :items="linkableTaskItems"
+                    placeholder="选择目标任务"
+                    size="sm"
+                    class="w-full sm:flex-1 sm:min-w-48"
+                    :disabled="onlineRestricted"
+                  />
+                  <div class="flex items-center gap-1.5">
+                    <UButton
+                      type="submit"
+                      size="sm"
+                      color="primary"
+                      variant="soft"
+                      :label="onlineRestricted ? '需联网操作' : '建立关联'"
+                      :loading="linkSubmitting"
+                      :disabled="onlineRestricted || !linkTargetKey"
+                    />
+                    <UButton
+                      size="sm"
+                      color="neutral"
+                      variant="ghost"
+                      label="取消"
+                      @click="showAddLinkForm = false"
+                    />
+                  </div>
+                </form>
+              </div>
             </div>
 
-            <!-- 动态与评论 -->
-            <div class="pt-6 space-y-3" :aria-busy="detailPending ? 'true' : undefined">
-              <h3 class="text-xs font-medium text-muted">
-                动态与评论 ({{ detailPending ? '…' : task.activities.length }})
-              </h3>
+            <!-- Linear 风格动态与 Markdown 评论区 -->
+            <div class="border-t border-default/50 pt-6 space-y-4" :aria-busy="detailPending ? 'true' : undefined">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-semibold text-default">
+                  动态与评论
+                </h3>
 
-              <div v-if="detailPending" class="space-y-2.5" aria-busy="true">
-                <USkeleton class="h-16 w-full rounded-lg motion-reduce:animate-none" />
-                <USkeleton class="h-14 w-11/12 rounded-lg motion-reduce:animate-none" />
-              </div>
-
-              <div v-else-if="task.activities.length > 0" class="space-y-2.5">
-                <div
-                  v-for="act in task.activities"
-                  :key="act.id"
-                  class="rounded-lg border border-default/70 bg-elevated/25 px-4 py-3 text-sm space-y-1.5"
-                >
-                  <div class="flex items-center justify-between gap-2 text-xs text-muted">
-                    <div class="flex items-center gap-1.5 min-w-0">
-                      <span class="font-medium text-default">{{ act.actorName }}</span>
-                      <UBadge v-if="act.actorKind === 'Agent'" color="primary" variant="subtle" size="sm">Agent</UBadge>
-                      <span>{{ act.action }}</span>
-                      <span v-if="act.field" class="font-mono text-xs">({{ act.field }}: {{ act.oldValue || '空' }} → {{ act.newValue || '空' }})</span>
-                    </div>
-                    <span class="font-mono text-xs shrink-0 tabular-nums">{{ act.createdAt.slice(0, 16).replace('T', ' ') }}</span>
-                  </div>
-                  <p v-if="act.detailMd" class="whitespace-pre-wrap text-sm text-default leading-relaxed">
-                    {{ act.detailMd }}
-                  </p>
+                <div class="inline-flex items-center gap-0.5 rounded-lg bg-elevated/45 p-0.5 text-xs">
+                  <button
+                    type="button"
+                    class="rounded-md px-2.5 py-1 font-medium transition-colors"
+                    :class="activityFilter === 'all' ? 'bg-elevated text-default' : 'text-muted hover:text-default'"
+                    @click="activityFilter = 'all'"
+                  >
+                    全部
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-md px-2.5 py-1 font-medium transition-colors"
+                    :class="activityFilter === 'comments' ? 'bg-elevated text-default' : 'text-muted hover:text-default'"
+                    @click="activityFilter = 'comments'"
+                  >
+                    仅评论
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-md px-2.5 py-1 font-medium transition-colors"
+                    :class="activityFilter === 'events' ? 'bg-elevated text-default' : 'text-muted hover:text-default'"
+                    @click="activityFilter = 'events'"
+                  >
+                    仅动态
+                  </button>
                 </div>
               </div>
 
-              <form class="space-y-2.5" @submit.prevent="submitComment">
-                <UTextarea
-                  v-model="commentDraft"
-                  :rows="3"
-                  placeholder="记录进展或上下文..."
-                  class="w-full"
-                  :ui="{ base: 'text-base sm:text-sm' }"
-                  @update:model-value="handleCommentInput"
-                />
-                <div class="flex justify-end">
-                  <UButton type="submit" size="sm" color="primary" label="发表评论" :disabled="!commentDraft.trim()" />
+              <div v-if="detailPending" class="space-y-2.5" aria-busy="true">
+                <USkeleton class="h-16 w-full rounded-xl motion-reduce:animate-none" />
+                <USkeleton class="h-14 w-11/12 rounded-xl motion-reduce:animate-none" />
+              </div>
+
+              <div v-else-if="filteredActivities.length > 0" class="space-y-3">
+                <template v-for="entry in filteredActivities" :key="entry.act.id">
+                  <!-- 评论或含收口摘要的状态变更卡片：Linear 风格柔和圆角，头与正文之间无线框割裂 -->
+                  <article
+                    v-if="entry.isComment || entry.hasDetail"
+                    class="rounded-2xl bg-elevated/35 ring-1 ring-default/40 px-4 py-3.5 space-y-2"
+                  >
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div class="flex flex-wrap items-center gap-2 min-w-0">
+                        <span class="flex size-5 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary shrink-0">
+                          {{ getActorInitial(entry.act.actorName) }}
+                        </span>
+                        <span class="font-medium text-default">{{ entry.act.actorName }}</span>
+                        <span
+                          v-if="entry.coAuthorLabel"
+                          class="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-xs font-medium text-primary"
+                        >
+                          <UIcon name="i-lucide-sparkles" class="size-3" />
+                          <span>Co-authored by {{ entry.coAuthorLabel }}</span>
+                        </span>
+                        <span v-if="!entry.isComment" class="text-muted">{{ entry.summary }}</span>
+                      </div>
+                      <span
+                        class="text-xs text-muted shrink-0 tabular-nums"
+                        :title="entry.localTime"
+                      >
+                        {{ entry.relativeTime }}
+                      </span>
+                    </div>
+
+                    <div class="pl-7">
+                      <MarkdownContent
+                        :content="entry.act.detailMd || ''"
+                        @navigate-task="emit('navigateTask', $event)"
+                      />
+                    </div>
+                  </article>
+
+                  <!-- 系统动态：轻圆点单行中文化时间线 -->
+                  <div
+                    v-else
+                    class="flex flex-wrap items-center gap-x-2 gap-y-1 px-1.5 py-0.5 text-xs text-muted"
+                  >
+                    <span class="size-1.5 rounded-full bg-muted/60 shrink-0" />
+                    <span class="font-medium text-default/90">{{ entry.act.actorName }}</span>
+                    <span
+                      v-if="entry.coAuthorLabel"
+                      class="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-xs font-medium text-primary"
+                    >
+                      <UIcon name="i-lucide-sparkles" class="size-3" />
+                      <span>Co-authored by {{ entry.coAuthorLabel }}</span>
+                    </span>
+                    <span>{{ entry.summary }}</span>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      class="tabular-nums"
+                      :title="entry.localTime"
+                    >
+                      {{ entry.relativeTime }}
+                    </span>
+                  </div>
+                </template>
+              </div>
+
+              <!-- Linear 风格底部圆角一体式 Markdown 评论输入框（无内部分割横线） -->
+              <form
+                class="rounded-2xl bg-elevated/35 ring-1 ring-default/45 focus-within:ring-primary/50 transition-shadow overflow-hidden"
+                @submit.prevent="submitComment"
+              >
+                <input
+                  ref="commentFileInputRef"
+                  type="file"
+                  class="hidden"
+                  :accept="ATTACHMENT_ACCEPT"
+                  @change="handleCommentFileSelected"
+                >
+
+                <div class="px-4 pt-3.5 pb-2">
+                  <textarea
+                    v-if="!commentPreview"
+                    ref="commentTextareaRef"
+                    v-model="commentDraft"
+                    rows="2"
+                    placeholder="发表评论… 支持 Markdown、#42 任务引用与粘贴图片"
+                    class="w-full resize-none overflow-hidden bg-transparent text-base sm:text-sm leading-relaxed text-default placeholder:text-muted focus:outline-none [field-sizing:content]"
+                    @input="handleCommentInput"
+                    @paste="handleCommentPaste"
+                    @keydown.meta.enter.prevent="submitComment"
+                    @keydown.ctrl.enter.prevent="submitComment"
+                  />
+                  <div v-else class="min-h-12">
+                    <MarkdownContent
+                      :content="commentDraft"
+                      placeholder="暂无可预览内容"
+                      @navigate-task="emit('navigateTask', $event)"
+                    />
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 px-3 pb-2.5 pt-0.5">
+                  <div class="flex items-center gap-1">
+                    <UButton
+                      size="xs"
+                      color="neutral"
+                      variant="ghost"
+                      :label="commentPreview ? '返回编辑' : '预览'"
+                      @click="commentPreview = !commentPreview"
+                    />
+                    <UButton
+                      size="xs"
+                      color="neutral"
+                      variant="ghost"
+                      icon="i-lucide-paperclip"
+                      :loading="commentUploading"
+                      :disabled="onlineRestricted"
+                      aria-label="上传评论附件"
+                      @click="commentFileInputRef?.click()"
+                    />
+                  </div>
+
+                  <UButton
+                    type="submit"
+                    size="xs"
+                    color="primary"
+                    icon="i-lucide-arrow-up"
+                    aria-label="发送评论"
+                    :disabled="!commentDraft.trim()"
+                    class="rounded-full"
+                  />
                 </div>
               </form>
             </div>

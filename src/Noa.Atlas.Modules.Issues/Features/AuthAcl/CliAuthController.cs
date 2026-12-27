@@ -32,7 +32,8 @@ public sealed partial class CliAuthController(
         string CodeChallengeMethod,
         string State,
         string? RedirectUri,
-        string? ClientName);
+        string? ClientName,
+        string? CoAuthorName = null);
 
     public sealed record CliAuthRequestCreatedDto(
         Guid RequestId,
@@ -47,7 +48,11 @@ public sealed partial class CliAuthController(
         string? RedirectUri,
         string ClientName,
         string Status,
-        DateTimeOffset ExpiresAt);
+        DateTimeOffset ExpiresAt,
+        string? CoAuthorName = null);
+
+    public sealed record ApproveCliAuthRequestDto(
+        string? CoAuthorName = null);
 
     public sealed record CliAuthApproveResponseDto(
         string Mode,
@@ -122,6 +127,8 @@ public sealed partial class CliAuthController(
             clientName = clientName[..128];
         }
 
+        var rawCoAuthor = CoAuthorContextAccessor.NormalizeName(req.CoAuthorName);
+
         var now = timeProvider.GetUtcNow();
         var entity = new CliAuthRequest
         {
@@ -132,6 +139,7 @@ public sealed partial class CliAuthController(
             RedirectUri = normalizedRedirectUri,
             Mode = mode,
             ClientName = clientName,
+            CoAuthorName = rawCoAuthor,
             CreatedAt = now,
             ExpiresAt = now.AddMinutes(RequestLifetimeMinutes)
         };
@@ -189,7 +197,8 @@ public sealed partial class CliAuthController(
             entity.RedirectUri,
             entity.ClientName,
             status,
-            entity.ExpiresAt));
+            entity.ExpiresAt,
+            entity.CoAuthorName));
     }
 
     [HttpPost("authorize/{requestId:guid}/approve")]
@@ -199,7 +208,10 @@ public sealed partial class CliAuthController(
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status410Gone)]
-    public async Task<IActionResult> ApproveAuthorizeRequest(Guid requestId, CancellationToken ct)
+    public async Task<IActionResult> ApproveAuthorizeRequest(
+        Guid requestId,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] ApproveCliAuthRequestDto? req,
+        CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
         var now = timeProvider.GetUtcNow();
@@ -242,6 +254,10 @@ public sealed partial class CliAuthController(
         entity.ApprovedAt = now;
         entity.ExchangeCodeHash = RefreshTokenService.HashOpaqueToken(rawCode);
         entity.ExchangeCodeExpiresAt = codeExpiresAt;
+        if (req is not null)
+        {
+            entity.CoAuthorName = CoAuthorContextAccessor.NormalizeName(req.CoAuthorName);
+        }
 
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -381,7 +397,8 @@ public sealed partial class CliAuthController(
             access.ExpiresAt,
             refresh.Token,
             refresh.ExpiresAt,
-            AuthSessionController.ToUserDto(principal, principal.UserProfile)));
+            AuthSessionController.ToUserDto(principal, principal.UserProfile),
+            entity.CoAuthorName));
     }
 
     internal static bool IsAllowedLoopbackCallback(string rawUri)

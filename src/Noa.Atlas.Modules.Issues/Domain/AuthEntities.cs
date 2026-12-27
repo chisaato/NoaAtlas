@@ -113,6 +113,7 @@ public sealed class CliAuthRequest
     public string? RedirectUri { get; set; }
     public required string Mode { get; set; }
     public required string ClientName { get; set; }
+    public string? CoAuthorName { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset ExpiresAt { get; set; }
     public Guid? ApprovedByPrincipalId { get; set; }

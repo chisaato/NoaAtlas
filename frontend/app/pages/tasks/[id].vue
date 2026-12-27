@@ -352,16 +352,17 @@ async function handleDelete(idOrKey: string) {
   }
 }
 
-async function handleComment(idOrKey: string, contentMd: string) {
+async function handleComment(idOrKey: string, contentMd: string, done?: (ok: boolean) => void) {
   const queueComment = async () => {
     const optimisticActivity = await sync.enqueueAddComment(idOrKey, contentMd, task.value?.displayKey ?? idOrKey)
     if (task.value) {
       task.value = {
         ...task.value,
-        activities: [...task.value.activities, optimisticActivity]
+        activities: [optimisticActivity, ...task.value.activities]
       }
     }
     toast.add({ title: '评论已暂存，联网后自动同步', color: 'warning' })
+    done?.(true)
   }
 
   try {
@@ -373,12 +374,14 @@ async function handleComment(idOrKey: string, contentMd: string) {
     const refreshed = await api.getTask(idOrKey)
     task.value = refreshed
     void cache.writeCachedTaskDetail(refreshed)
+    done?.(true)
   } catch (err) {
     if (isTransientOfflineError(err)) {
       await queueComment()
       return
     }
     toast.add({ title: '发送失败', description: err instanceof Error ? err.message : '未知错误', color: 'error' })
+    done?.(false)
   }
 }
 

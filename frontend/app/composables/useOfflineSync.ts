@@ -261,7 +261,7 @@ export function useOfflineSync() {
     if (existingDetail) {
       await cache.writeCachedTaskDetail({
         ...existingDetail,
-        activities: [...existingDetail.activities, optimisticActivity]
+        activities: [optimisticActivity, ...existingDetail.activities]
       })
     }
     return optimisticActivity
@@ -396,6 +396,12 @@ export function useOfflineSync() {
         await api.addComment(targetId, p.contentMd, { idempotencyKey: current.idempotencyKey })
         items.value = items.value.filter(i => i.id !== current.id)
         await removePersistedItem(current.id)
+        try {
+          const refreshed = await api.getTask(targetId)
+          await cache.writeCachedTaskDetail(refreshed)
+        } catch {
+          // 刷新失败时保留本地状态，下次打开详情再由 SWR 同步
+        }
         return 'done'
       }
 

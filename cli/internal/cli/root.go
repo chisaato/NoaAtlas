@@ -79,7 +79,7 @@ func NewRootCmdWithArgs(rawArgs []string) *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if isInteractiveTerminal(cmd.InOrStdin(), cmd.OutOrStdout()) {
-				return runTUIProgram(profileFlag, noImages)
+				return runTUIProgram(cmd, profileFlag, noImages)
 			}
 			return cmd.Help()
 		},
@@ -87,6 +87,8 @@ func NewRootCmdWithArgs(rawArgs []string) *cobra.Command {
 	rootCmd.PersistentFlags().StringVar(&profileFlag, "profile", "", "CLI profile name (overrides ATLAS_PROFILE and current_profile)")
 	rootCmd.PersistentFlags().StringVar(&workspaceFlag, "workspace", "", "Workspace UUID (overrides ATLAS_WORKSPACE and default_workspace)")
 	rootCmd.PersistentFlags().StringVar(&langFlag, "lang", "", "CLI output language (e.g. en, zh-CN; overrides ATLAS_LANG and system locale)")
+	rootCmd.PersistentFlags().String("co-author", "", "Attribute actions as co-authored by an AI agent (e.g. Antigravity; overrides ATLAS_CO_AUTHOR and profile default)")
+	rootCmd.PersistentFlags().Bool("no-co-author", false, "Disable AI co-author attribution for this command")
 	rootCmd.PersistentFlags().BoolVar(&noImages, "no-images", false, "Disable inline Kitty terminal image rendering")
 
 	rootCmd.AddCommand(newVersionCmd(&profileFlag))
@@ -139,6 +141,9 @@ func newClientFromEffective(eff config.Effective, store auth.Store) (*api.AtlasC
 	}
 	lang := i18n.ResolveLang("", eff.Language)
 	client.SetAcceptLanguage(i18n.Load(lang).AcceptLanguage())
+	if eff.CoAuthor != "" {
+		client.SetCoAuthor(eff.CoAuthor)
+	}
 	return client, nil
 }
 
@@ -152,8 +157,27 @@ func workspaceFlagFromCmd(cmd *cobra.Command) string {
 	return ""
 }
 
+func coAuthorFlagsFromCmd(cmd *cobra.Command) (string, bool) {
+	if cmd == nil {
+		return "", false
+	}
+	name, _ := cmd.Flags().GetString("co-author")
+	disabled, _ := cmd.Flags().GetBool("no-co-author")
+	return name, disabled
+}
+
+func resolveEffectiveForCmd(cmd *cobra.Command, profileFlag string) (config.Effective, error) {
+	overrideCoAuthor, disableCoAuthor := coAuthorFlagsFromCmd(cmd)
+	return config.ResolveEffectiveWithOptions(config.ResolveOptions{
+		Profile:       profileFlag,
+		Workspace:     workspaceFlagFromCmd(cmd),
+		CoAuthor:      overrideCoAuthor,
+		DisableAuthor: disableCoAuthor,
+	})
+}
+
 func resolveClient(cmd *cobra.Command, profileFlag string) (*api.AtlasClient, error) {
-	eff, err := config.ResolveEffectiveWithWorkspace(profileFlag, workspaceFlagFromCmd(cmd))
+	eff, err := resolveEffectiveForCmd(cmd, profileFlag)
 	if err != nil {
 		return nil, err
 	}

@@ -55,19 +55,35 @@ func OpenBrowser(targetURL string) error {
 
 // PKCELoginOptions 描述一次浏览器 PKCE 登录的参数。
 type PKCELoginOptions struct {
-	APIURL      string
-	FrontendURL string
-	ClientName  string
-	NoBrowser   bool
-	Headless    bool
-	HTTPClient  *http.Client
-	OpenURL     func(string) error
-	In          io.Reader
-	Out         io.Writer
+	APIURL       string
+	FrontendURL  string
+	ClientName   string
+	CoAuthorName string
+	NoBrowser    bool
+	Headless     bool
+	HTTPClient   *http.Client
+	OpenURL      func(string) error
+	In           io.Reader
+	Out          io.Writer
+}
+
+// PKCELoginResult 保存 PKCE 登录后的凭据及浏览器授权页最终确认的 Co-Author 名称。
+type PKCELoginResult struct {
+	Credentials  *Credentials
+	CoAuthorName string
 }
 
 // LoginPKCE 执行轻量浏览器 PKCE 授权码登录并兑换双 Token 凭据。
 func LoginPKCE(ctx context.Context, opts PKCELoginOptions) (*Credentials, error) {
+	res, err := LoginPKCEWithResult(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	return res.Credentials, nil
+}
+
+// LoginPKCEWithResult 执行浏览器 PKCE 授权码登录并返回授权页确认的完整结果。
+func LoginPKCEWithResult(ctx context.Context, opts PKCELoginOptions) (*PKCELoginResult, error) {
 	apiURL := strings.TrimRight(strings.TrimSpace(opts.APIURL), "/")
 	frontendURL := strings.TrimRight(strings.TrimSpace(opts.FrontendURL), "/")
 	if apiURL == "" {
@@ -108,12 +124,18 @@ func LoginPKCE(ctx context.Context, opts PKCELoginOptions) (*Credentials, error)
 		redirectURI = &u
 	}
 
+	var coAuthorPtr *string
+	if trimmed := strings.TrimSpace(opts.CoAuthorName); trimmed != "" {
+		coAuthorPtr = &trimmed
+	}
+
 	created, err := anonClient.CreateCliAuthRequest(ctx, api.CreateCliAuthRequestDto{
 		CodeChallenge:       challenge,
 		CodeChallengeMethod: "S256",
 		State:               state,
 		RedirectUri:         redirectURI,
 		ClientName:          &clientName,
+		CoAuthorName:        coAuthorPtr,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("创建 CLI 授权请求失败: %w", err)
@@ -219,13 +241,21 @@ func LoginPKCE(ctx context.Context, opts PKCELoginOptions) (*Credentials, error)
 		return nil, fmt.Errorf("兑换 CLI 令牌失败: %w", err)
 	}
 
-	return &Credentials{
-		AuthType:         "pkce",
-		AccessToken:      session.AccessToken,
-		AccessExpiresAt:  session.AccessExpiresAt,
-		RefreshToken:     session.RefreshToken,
-		RefreshExpiresAt: session.RefreshExpiresAt,
-		Username:         session.User.Username,
-		DisplayName:      session.User.DisplayName,
+	coAuthorName := ""
+	if session.CoAuthorName != nil {
+		coAuthorName = strings.TrimSpace(*session.CoAuthorName)
+	}
+
+	return &PKCELoginResult{
+		Credentials: &Credentials{
+			AuthType:         "pkce",
+			AccessToken:      session.AccessToken,
+			AccessExpiresAt:  session.AccessExpiresAt,
+			RefreshToken:     session.RefreshToken,
+			RefreshExpiresAt: session.RefreshExpiresAt,
+			Username:         session.User.Username,
+			DisplayName:      session.User.DisplayName,
+		},
+		CoAuthorName: coAuthorName,
 	}, nil
 }
