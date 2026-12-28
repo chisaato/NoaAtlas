@@ -6,13 +6,18 @@ import {
   SETTINGS_WORKSPACE_MEMBERS_PATH,
   SETTINGS_WORKSPACE_PATH,
   SETTINGS_WORKSPACE_WORKFLOWS_PATH,
-  type ScopedNavGroup
+  type ScopedNavGroup,
+  type SettingsContentWidth
 } from '~/utils/settingsNav'
 
-defineProps<{
+withDefaults(defineProps<{
   title: string
   subtitle?: string
-}>()
+  contentMaxWidth?: SettingsContentWidth
+}>(), {
+  subtitle: undefined,
+  contentMaxWidth: '7xl'
+})
 
 const ws = useAtlasWorkspace()
 const toast = useToast()
@@ -94,7 +99,7 @@ const navGroups = computed<ScopedNavGroup[]>(() => [
     :title="title"
     :subtitle="subtitle ?? activeWorkspace?.name"
     :nav-groups="navGroups"
-    content-max-width="3xl"
+    :content-max-width="contentMaxWidth"
   >
     <template #sidebar-identity="{ collapsed }">
       <UDropdownMenu

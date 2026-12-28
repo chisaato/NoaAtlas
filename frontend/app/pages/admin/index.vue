@@ -111,7 +111,7 @@ async function handleSaveSettings() {
     </div>
 
     <template v-else-if="settings">
-      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 class="text-sm font-semibold text-default">全局注册与建号策略</h2>
@@ -140,14 +140,14 @@ async function handleSaveSettings() {
         </div>
       </section>
 
-      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-2">
+      <section class="space-y-2 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
         <h2 class="text-sm font-semibold text-default">新用户工作区</h2>
         <p class="text-xs text-muted">
           新注册与 OIDC 建号的用户默认创建专属个人工作区；需要拉人加入指定工作区，请在对应工作区的成员管理中操作。
         </p>
       </section>
 
-      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
         <div>
           <h2 class="text-sm font-semibold text-default">OIDC 提供方细粒度策略</h2>
           <p class="mt-0.5 text-xs text-muted">凭据仍由部署配置静态托管，此处不回传密钥。</p>
@@ -157,7 +157,7 @@ async function handleSaveSettings() {
           <div
             v-for="p in settings.configuredProviders"
             :key="p.key"
-            class="grid items-end gap-3 rounded-lg border border-default bg-default p-4 sm:grid-cols-12"
+            class="grid items-end gap-3 rounded-lg bg-elevated/30 p-4 sm:grid-cols-12"
           >
             <div class="sm:col-span-3 min-w-0">
               <div class="text-xs font-medium text-default truncate">
@@ -185,7 +185,7 @@ async function handleSaveSettings() {
         </div>
         <p v-else class="text-xs text-muted">当前部署未配置任何 OIDC Provider。</p>
 
-        <div class="flex justify-end border-t border-default pt-4">
+        <div class="flex justify-end border-t border-default/60 pt-4">
           <UButton size="sm" color="primary" :loading="savingSettings" label="保存策略" @click="handleSaveSettings" />
         </div>
       </section>

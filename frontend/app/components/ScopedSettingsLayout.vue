@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { handleAuthPageError } from '~/utils/authError'
-import type { ScopedNavGroup, ScopedNavItem } from '~/utils/settingsNav'
+import type { ScopedNavGroup, ScopedNavItem, SettingsContentWidth } from '~/utils/settingsNav'
 
 const props = withDefaults(defineProps<{
   storageKey: string
@@ -9,12 +9,12 @@ const props = withDefaults(defineProps<{
   backTo?: string
   backLabel?: string
   navGroups: ScopedNavGroup[]
-  contentMaxWidth?: '3xl' | '4xl' | '5xl'
+  contentMaxWidth?: SettingsContentWidth
 }>(), {
   subtitle: undefined,
   backTo: '/',
   backLabel: '返回工作台',
-  contentMaxWidth: '3xl'
+  contentMaxWidth: 'full'
 })
 
 const route = useRoute()
@@ -50,14 +50,12 @@ onMounted(() => {
   void ensureMetadata()
 })
 
-const flatNavItems = computed<ScopedNavItem[]>(() =>
-  props.navGroups.flatMap(group => group.items)
-)
-
+// 宽度上限均左对齐贴合侧边栏，不居中悬空；full 直接用满面板可用宽度
 const containerWidthClass = computed(() => {
+  if (props.contentMaxWidth === '7xl') return 'max-w-7xl'
   if (props.contentMaxWidth === '5xl') return 'max-w-5xl'
   if (props.contentMaxWidth === '4xl') return 'max-w-4xl'
-  return 'max-w-3xl'
+  return ''
 })
 
 function isNavItemActive(item: ScopedNavItem): boolean {
@@ -166,26 +164,7 @@ function isNavItemActive(item: ScopedNavItem): boolean {
         </header>
 
         <div class="flex-1 min-h-0 overflow-y-auto pb-safe-4">
-          <div class="mx-auto w-full space-y-6 px-4 py-6 sm:px-6 sm:py-8" :class="containerWidthClass">
-            <!-- 移动端快捷横向子导航 -->
-            <nav
-              v-if="flatNavItems.length > 1"
-              class="flex items-center gap-1 overflow-x-auto rounded-lg border border-default bg-elevated/40 p-1 lg:hidden"
-              aria-label="设置分区导航"
-            >
-              <UButton
-                v-for="item in flatNavItems"
-                :key="item.to"
-                :to="item.to"
-                size="xs"
-                :icon="item.icon"
-                :color="isNavItemActive(item) ? 'primary' : 'neutral'"
-                :variant="isNavItemActive(item) ? 'soft' : 'ghost'"
-                :label="item.label"
-                class="min-h-9 shrink-0 justify-center whitespace-nowrap"
-              />
-            </nav>
-
+          <div class="w-full space-y-6 px-4 py-5 sm:px-6 sm:py-6 lg:px-8" :class="containerWidthClass">
             <slot />
           </div>
         </div>

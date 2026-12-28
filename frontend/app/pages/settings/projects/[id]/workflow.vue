@@ -165,7 +165,7 @@ async function executeApply(targetId: string | null, stateMappings: Record<strin
 <template>
   <ProjectSettingsShell :project="project" title="工作流">
     <div v-if="project" class="space-y-4">
-      <section class="rounded-lg border border-default bg-default p-4 space-y-4">
+      <section class="rounded-lg bg-elevated/30 p-4 space-y-4">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 class="text-sm font-semibold text-default">套用工作流模板</h2>

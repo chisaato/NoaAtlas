@@ -173,9 +173,9 @@ async function handleDeleted() {
         :title="loadError"
       />
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div class="grid grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-8 items-start">
         <!-- 左侧模板列表 -->
-        <div class="lg:col-span-4 rounded-lg border border-default bg-default p-3 space-y-3">
+        <div class="space-y-3 lg:border-r lg:border-default/60 lg:pr-6">
           <div v-if="loading && workflows.length === 0" class="space-y-2">
             <USkeleton v-for="n in 4" :key="n" class="h-10 w-full rounded-lg" />
           </div>
@@ -223,7 +223,7 @@ async function handleDeleted() {
         </div>
 
         <!-- 右侧编辑器 -->
-        <div class="lg:col-span-8">
+        <div class="min-w-0">
           <WorkflowTemplateEditor
             v-if="selectedWorkflow"
             :workflow="selectedWorkflow"

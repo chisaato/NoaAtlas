@@ -145,7 +145,7 @@ async function executeApply(targetId: string | null, labelMappings: Record<strin
 <template>
   <ProjectSettingsShell :project="project" title="标签集">
     <div v-if="project" class="space-y-4">
-      <section class="rounded-lg border border-default bg-default p-4 space-y-4">
+      <section class="rounded-lg bg-elevated/30 p-4 space-y-4">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 class="text-sm font-semibold text-default">套用标签集模板</h2>
@@ -186,7 +186,7 @@ async function executeApply(targetId: string | null, labelMappings: Record<strin
       </section>
 
       <!-- 只读标签集内容预览 -->
-      <section class="rounded-lg border border-default bg-elevated/25 p-4 space-y-3">
+      <section class="rounded-lg bg-elevated/30 p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
           <h3 class="text-xs font-semibold text-default">
             模板标签预览<template v-if="previewedLabelSet"> · {{ previewedLabelSet.name }}</template>

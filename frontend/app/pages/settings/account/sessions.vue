@@ -57,7 +57,7 @@ async function handleLogoutAll() {
 
 <template>
   <AccountSettingsShell title="活跃会话">
-    <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
+    <section class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-sm font-semibold text-default">活跃设备会话</h2>
@@ -81,12 +81,12 @@ async function handleLogoutAll() {
 
       <div
         v-else-if="sessions.length === 0"
-        class="rounded-lg border border-default bg-default px-4 py-6 text-center text-xs text-muted"
+        class="rounded-lg bg-elevated/30 px-4 py-6 text-center text-xs text-muted"
       >
         暂无活跃会话。
       </div>
 
-      <div v-else class="divide-y divide-default rounded-lg border border-default bg-default">
+      <div v-else class="divide-y divide-default/50">
         <div v-for="sess in sessions" :key="sess.familyId" class="flex items-center justify-between gap-3 px-4 py-3 text-xs">
           <div class="min-w-0 space-y-0.5">
             <div class="truncate font-medium text-default">{{ sess.userAgent || '未知客户端' }}</div>

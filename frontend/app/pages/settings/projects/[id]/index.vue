@@ -178,7 +178,7 @@ async function handleSave() {
   <ProjectSettingsShell :project="project" title="常规">
     <form v-if="project" class="space-y-6" @submit.prevent="handleSave">
       <!-- 基本信息 -->
-      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
         <div class="flex flex-wrap items-center gap-2">
           <UBadge color="neutral" variant="soft" size="xs" class="font-mono">
             {{ project.effectivePrefix || '#数字' }}
@@ -244,12 +244,12 @@ async function handleSave() {
       </section>
 
       <!-- 可见范围与当前工作流指引 -->
-      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
         <UFormField label="可见范围" :help="visibilityHint">
           <USelect v-model="form.visibility" :items="visibilityItems" class="w-full sm:max-w-md" />
         </UFormField>
 
-        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-default px-3.5 py-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-elevated/30 px-3.5 py-2.5">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
             <span class="text-xs font-medium text-default">
               当前工作流：{{ effectivePreviewWorkflow?.name || '默认方案' }}
@@ -271,7 +271,7 @@ async function handleSave() {
           />
         </div>
 
-        <div class="flex flex-wrap items-center justify-end gap-2 border-t border-default pt-4">
+        <div class="flex flex-wrap items-center justify-end gap-2 border-t border-default/60 pt-4">
           <UButton
             v-if="isDirty"
             color="neutral"

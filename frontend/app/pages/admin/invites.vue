@@ -78,7 +78,7 @@ async function handleRevokeInvite(id: string) {
 
 <template>
   <AdminSettingsShell title="邀请码">
-    <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
+    <section class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
       <div>
         <h2 class="text-sm font-semibold text-default">生成邀请码</h2>
         <p class="mt-0.5 text-xs text-muted">邀请码明文仅在生成时展示一次，请妥善保存。</p>
@@ -109,10 +109,10 @@ async function handleRevokeInvite(id: string) {
       </div>
     </section>
 
-    <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
+    <section class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
       <div class="flex items-center gap-2">
         <h2 class="text-sm font-semibold text-default">历史邀请码</h2>
-        <UBadge color="neutral" variant="subtle" size="xs" class="tabular-nums">{{ invites.length }}</UBadge>
+        <span class="text-xs tabular-nums text-muted">{{ invites.length }}</span>
       </div>
 
       <div v-if="loading && invites.length === 0" class="space-y-2">
@@ -120,7 +120,7 @@ async function handleRevokeInvite(id: string) {
         <USkeleton class="h-12 w-full rounded-lg" />
       </div>
 
-      <div v-else class="divide-y divide-default rounded-lg border border-default bg-default">
+      <div v-else class="divide-y divide-default/50">
         <div v-if="invites.length === 0" class="px-4 py-6 text-center text-xs text-muted">暂无邀请码。</div>
         <div v-for="inv in invites" :key="inv.id" class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
           <div class="min-w-0">

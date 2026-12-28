@@ -173,7 +173,7 @@ async function handleDeleteAcl(entry: ProjectAclItem) {
   <ProjectSettingsShell :project="project" title="共享与授权">
     <template v-if="project">
       <!-- 当前可见范围摘要 -->
-      <section class="flex flex-col gap-3 rounded-lg border border-default bg-elevated/30 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <section class="flex flex-col gap-3 pb-5 border-b border-default/60 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0 space-y-1">
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-sm font-semibold text-default">可见范围</span>
@@ -196,7 +196,7 @@ async function handleDeleteAcl(entry: ProjectAclItem) {
       </section>
 
       <!-- 子树 ACL 授权管理 -->
-      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
         <div>
           <h2 class="text-sm font-semibold text-default">项目及子项目共享授权 (ACL)</h2>
           <p class="mt-0.5 text-xs text-muted">
@@ -204,7 +204,7 @@ async function handleDeleteAcl(entry: ProjectAclItem) {
           </p>
         </div>
 
-        <div v-if="aclError" class="rounded-lg border border-default bg-default px-4 py-3 text-xs text-muted">
+        <div v-if="aclError" class="rounded-lg bg-elevated/30 px-4 py-3 text-xs text-muted">
           无法读取当前项目的授权列表：{{ aclError }}
         </div>
 
@@ -216,12 +216,12 @@ async function handleDeleteAcl(entry: ProjectAclItem) {
 
           <div
             v-else-if="aclEntries.length === 0"
-            class="rounded-lg border border-default bg-default px-4 py-6 text-center text-xs text-muted"
+            class="rounded-lg bg-elevated/30 px-4 py-6 text-center text-xs text-muted"
           >
             暂无显式授权成员
           </div>
 
-          <div v-else class="divide-y divide-default rounded-lg border border-default bg-default">
+          <div v-else class="divide-y divide-default/50">
             <div
               v-for="entry in aclEntries"
               :key="entry.id"
@@ -278,7 +278,7 @@ async function handleDeleteAcl(entry: ProjectAclItem) {
             </div>
           </div>
 
-          <form class="flex flex-col gap-2.5 border-t border-default pt-4 sm:flex-row sm:items-center" @submit.prevent="handleAddAcl">
+          <form class="flex flex-col gap-2.5 border-t border-default/60 pt-4 sm:flex-row sm:items-center" @submit.prevent="handleAddAcl">
             <USelect
               v-model="aclPrincipalId"
               :items="availablePrincipalItems"

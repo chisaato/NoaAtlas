@@ -290,9 +290,9 @@ async function handleDelete() {
       <div class="space-y-1 min-w-0">
         <div class="flex flex-wrap items-center gap-2">
           <h2 class="text-sm font-semibold text-default truncate">{{ workflow.name }}</h2>
-          <UBadge v-if="workflow.isSystem" color="neutral" variant="soft" size="xs">系统只读</UBadge>
-          <UBadge v-else color="primary" variant="subtle" size="xs">工作区自定义</UBadge>
-          <UBadge v-if="workflow.isWorkspaceDefault" color="success" variant="subtle" size="xs">工作区默认</UBadge>
+          <span v-if="workflow.isSystem" class="text-xs text-muted">系统只读</span>
+          <span v-else class="text-xs text-primary">工作区自定义</span>
+          <span v-if="workflow.isWorkspaceDefault" class="text-xs text-success">工作区默认</span>
           <span class="text-xs text-muted tabular-nums">{{ workflow.usageCount }} 个项目使用</span>
         </div>
         <p v-if="workflow.description && readonlyMode" class="text-xs text-muted">
@@ -347,7 +347,7 @@ async function handleDelete() {
     />
 
     <!-- 基础信息与严格模式开关 -->
-    <div v-if="!readonlyMode" class="rounded-lg border border-default bg-default p-4 space-y-3">
+    <div v-if="!readonlyMode" class="space-y-3 border-t border-default/60 pt-5">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <UFormField label="模板名称" required>
           <UInput v-model="nameDraft" size="sm" class="w-full" />
@@ -357,7 +357,7 @@ async function handleDelete() {
         </UFormField>
       </div>
 
-      <div class="flex items-center justify-between gap-3 rounded-lg border border-default/70 bg-elevated/30 px-3 py-2">
+      <div class="flex items-center justify-between gap-3 py-1">
         <div>
           <div class="text-xs font-medium text-default">严格流转模式（StrictTransitions）</div>
           <p class="text-xs text-muted">
@@ -369,7 +369,7 @@ async function handleDelete() {
     </div>
 
     <!-- 状态清单 -->
-    <div class="rounded-lg border border-default bg-default p-4 space-y-3">
+    <div class="space-y-3 border-t border-default/60 pt-5">
       <div class="flex items-center justify-between gap-2">
         <h3 class="text-xs font-semibold text-default">状态清单（{{ statesDraft.length }}）</h3>
         <UButton
@@ -383,18 +383,18 @@ async function handleDelete() {
         />
       </div>
 
-      <div class="space-y-2">
+      <div class="divide-y divide-default/50">
         <div
           v-for="(st, idx) in statesDraft"
           :key="st.localKey"
-          class="flex flex-wrap items-center gap-2 rounded-lg border border-default/80 bg-elevated/20 px-2.5 py-2"
+          class="flex flex-wrap items-center gap-2 py-2"
         >
           <span class="size-3 shrink-0 rounded-full" :style="{ backgroundColor: st.color }" />
 
           <template v-if="readonlyMode">
             <span class="text-xs font-medium text-default">{{ st.name }}</span>
-            <UBadge color="neutral" variant="subtle" size="xs">{{ CATEGORY_META[st.category].label }}</UBadge>
-            <UBadge v-if="st.isDefault" color="primary" variant="subtle" size="xs">初始默认</UBadge>
+            <span class="text-xs text-muted">{{ CATEGORY_META[st.category].label }}</span>
+            <span v-if="st.isDefault" class="text-xs text-primary">初始默认</span>
           </template>
 
           <template v-else>
@@ -419,7 +419,7 @@ async function handleDelete() {
     </div>
 
     <!-- 可视化流转矩阵（严格模式） -->
-    <div v-if="strictDraft" class="rounded-lg border border-default bg-default p-4 space-y-3">
+    <div v-if="strictDraft" class="space-y-3 border-t border-default/60 pt-5">
       <div>
         <h3 class="text-xs font-semibold text-default">可视化流转矩阵</h3>
         <p class="text-xs text-muted mt-0.5">勾选行（源状态）允许流向的列（目标状态）。</p>
@@ -479,7 +479,7 @@ async function handleDelete() {
     <!-- 409 删除被占用状态迁移映射提示区 -->
     <div
       v-if="inUseConflictStates.length > 0"
-      class="rounded-lg border border-warning/40 bg-warning/8 p-4 space-y-3"
+      class="space-y-3 rounded-lg bg-warning/10 p-4"
     >
       <div class="text-xs font-semibold text-default">
         被移除的状态下仍有活跃任务，请选择迁移目标状态后重新保存：

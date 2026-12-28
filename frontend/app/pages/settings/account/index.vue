@@ -101,7 +101,7 @@ async function handleUnlink(identity: ExternalIdentityItem) {
       <AttachmentPreviewPrefCard />
 
       <!-- 本地密码 -->
-      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
         <div>
           <h2 class="text-sm font-semibold text-default">本地密码</h2>
           <p class="mt-0.5 text-xs text-muted">
@@ -122,14 +122,14 @@ async function handleUnlink(identity: ExternalIdentityItem) {
       </section>
 
       <!-- 外部身份绑定 -->
-      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
         <div>
           <h2 class="text-sm font-semibold text-default">外部身份绑定 (OIDC)</h2>
           <p class="mt-0.5 text-xs text-muted">可显式绑定多个外部身份；若无本地密码，最后一个外部身份不可解绑。</p>
         </div>
 
         <div v-if="identities.length === 0" class="text-xs text-muted">暂未绑定外部身份。</div>
-        <div v-else class="divide-y divide-default rounded-lg border border-default bg-default">
+        <div v-else class="divide-y divide-default/50">
           <div v-for="item in identities" :key="item.id" class="flex items-center justify-between gap-3 px-4 py-3 text-xs">
             <div class="min-w-0 space-y-0.5">
               <div class="font-medium text-default">

@@ -5,13 +5,17 @@ import {
   getProjectLabelsSettingsPath,
   getProjectSettingsPath,
   getProjectWorkflowSettingsPath,
-  type ScopedNavGroup
+  type ScopedNavGroup,
+  type SettingsContentWidth
 } from '~/utils/settingsNav'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   project: ProjectItem | null
   title: string
-}>()
+  contentMaxWidth?: SettingsContentWidth
+}>(), {
+  contentMaxWidth: '5xl'
+})
 
 const router = useRouter()
 const ws = useAtlasWorkspace()
@@ -68,7 +72,7 @@ function openProjectTasks() {
     :title="title"
     :subtitle="subtitle"
     :nav-groups="navGroups"
-    content-max-width="3xl"
+    :content-max-width="contentMaxWidth"
   >
     <template #sidebar-identity="{ collapsed }">
       <div v-if="project" class="flex items-center gap-2 rounded-lg px-2 py-1.5" :class="collapsed ? 'justify-center px-0' : ''">

@@ -8,6 +8,8 @@ export interface ScopedNavItem {
   exact?: boolean
 }
 
+export type SettingsContentWidth = 'full' | '7xl' | '5xl' | '4xl'
+
 export interface ScopedNavGroup {
   label?: string
   items: ScopedNavItem[]

@@ -4,14 +4,17 @@ import {
   ADMIN_INVITES_PATH,
   ADMIN_LINK_TYPES_PATH,
   ADMIN_USERS_PATH,
-  type ScopedNavGroup
+  type ScopedNavGroup,
+  type SettingsContentWidth
 } from '~/utils/settingsNav'
 
 withDefaults(defineProps<{
   title: string
   subtitle?: string
+  contentMaxWidth?: SettingsContentWidth
 }>(), {
-  subtitle: '实例级治理与全局策略'
+  subtitle: '实例级治理与全局策略',
+  contentMaxWidth: 'full'
 })
 
 const ws = useAtlasWorkspace()
@@ -37,7 +40,7 @@ const isAdmin = computed(() => Boolean(ws.meta.value.me?.isInstanceAdmin))
     :title="title"
     :subtitle="subtitle"
     :nav-groups="navGroups"
-    content-max-width="5xl"
+    :content-max-width="contentMaxWidth"
   >
     <template #sidebar-identity="{ collapsed }">
       <div class="flex items-center gap-2 rounded-lg px-2 py-1.5" :class="collapsed ? 'justify-center px-0' : ''">

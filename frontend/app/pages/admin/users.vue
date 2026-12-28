@@ -92,13 +92,13 @@ async function toggleDisabled(u: AdminUserItem) {
 
 <template>
   <AdminSettingsShell title="用户管理">
-    <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
+    <section class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
       <div>
         <h2 class="text-sm font-semibold text-default">创建用户</h2>
         <p class="mt-0.5 text-xs text-muted">新建本地用户时会自动分配默认个人速记本。</p>
       </div>
 
-      <form class="grid items-end gap-3 rounded-lg border border-default bg-default p-4 sm:grid-cols-6" @submit.prevent="handleCreateUser">
+      <form class="grid items-end gap-3 rounded-lg bg-elevated/30 p-4 sm:grid-cols-6" @submit.prevent="handleCreateUser">
         <UFormField label="用户名" required class="sm:col-span-1">
           <UInput v-model="newUserForm.username" size="xs" :ui="{ base: 'text-base sm:text-xs' }" class="w-full" />
         </UFormField>
@@ -118,10 +118,10 @@ async function toggleDisabled(u: AdminUserItem) {
       </form>
     </section>
 
-    <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
+    <section class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
       <div class="flex items-center gap-2">
         <h2 class="text-sm font-semibold text-default">用户列表</h2>
-        <UBadge color="neutral" variant="subtle" size="xs" class="tabular-nums">{{ users.length }}</UBadge>
+        <span class="text-xs tabular-nums text-muted">{{ users.length }}</span>
       </div>
 
       <div v-if="loading && users.length === 0" class="space-y-2">
@@ -134,7 +134,7 @@ async function toggleDisabled(u: AdminUserItem) {
         tabindex="0"
         role="region"
         aria-label="用户列表"
-        class="overflow-x-auto rounded-lg border border-default bg-default focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        class="overflow-x-auto rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         <table class="w-full text-left text-xs">
           <thead class="border-b border-default bg-elevated/40 text-muted">

@@ -198,7 +198,7 @@ async function handleRemoveMember(member: WorkspaceMemberItem) {
 
     <div
       v-else-if="!activeWorkspace"
-      class="rounded-lg border border-default bg-elevated/30 p-8 text-center space-y-3"
+      class="rounded-lg bg-elevated/30 p-8 text-center space-y-3"
     >
       <p class="text-sm font-medium text-default">当前没有可用的工作区</p>
       <UButton size="sm" color="neutral" variant="soft" label="返回工作台" to="/" />
@@ -206,7 +206,7 @@ async function handleRemoveMember(member: WorkspaceMemberItem) {
 
     <template v-else>
       <!-- 添加成员 -->
-      <section v-if="canManage" class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
+      <section v-if="canManage" class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
         <div>
           <h2 class="text-sm font-semibold text-default">添加成员</h2>
           <p class="mt-0.5 text-xs text-muted">
@@ -266,7 +266,7 @@ async function handleRemoveMember(member: WorkspaceMemberItem) {
       </section>
 
       <!-- 成员列表 -->
-      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div class="flex items-center gap-2">
             <h2 class="text-sm font-semibold text-default">工作区成员</h2>
@@ -295,12 +295,12 @@ async function handleRemoveMember(member: WorkspaceMemberItem) {
 
         <div
           v-else-if="filteredMembers.length === 0"
-          class="rounded-lg border border-default bg-default px-4 py-8 text-center text-xs text-muted"
+          class="rounded-lg bg-elevated/30 px-4 py-8 text-center text-xs text-muted"
         >
           {{ searchQuery.trim() ? '没有匹配的成员' : '暂无成员记录' }}
         </div>
 
-        <div v-else class="divide-y divide-default rounded-lg border border-default bg-default">
+        <div v-else class="divide-y divide-default/50">
           <div
             v-for="member in filteredMembers"
             :key="member.principalId"

@@ -60,7 +60,7 @@ async function handleRevokeToken(id: string) {
 
 <template>
   <AccountSettingsShell title="访问令牌">
-    <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
+    <section class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
       <div>
         <h2 class="text-sm font-semibold text-default">个人访问令牌 (PAT / MCP)</h2>
         <p class="mt-0.5 text-xs text-muted">用于 CLI、脚本与 MCP 客户端访问，令牌明文仅在创建时显示一次。</p>
@@ -89,12 +89,12 @@ async function handleRevokeToken(id: string) {
 
       <div
         v-else-if="tokens.length === 0"
-        class="rounded-lg border border-default bg-default px-4 py-6 text-center text-xs text-muted"
+        class="rounded-lg bg-elevated/30 px-4 py-6 text-center text-xs text-muted"
       >
         暂无个人访问令牌。
       </div>
 
-      <div v-else class="divide-y divide-default rounded-lg border border-default bg-default">
+      <div v-else class="divide-y divide-default/50">
         <div v-for="tk in tokens" :key="tk.id" class="flex items-center justify-between gap-3 px-4 py-3 text-xs">
           <div class="min-w-0 space-y-0.5">
             <div class="font-medium text-default">

@@ -287,9 +287,9 @@ async function handleDeleteLabel(item: TaskLabelItem) {
         :title="loadError"
       />
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div class="grid grid-cols-1 gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-8 items-start">
         <!-- 左侧标签集列表 -->
-        <div class="lg:col-span-4 rounded-lg border border-default bg-default p-3 space-y-1.5">
+        <div class="space-y-1.5 lg:border-r lg:border-default/60 lg:pr-6">
           <div class="px-2 text-xs font-medium text-muted">工作区标签集（{{ labelSets.length }}）</div>
           <div v-if="loading && labelSets.length === 0" class="space-y-2 pt-1">
             <USkeleton v-for="n in 3" :key="n" class="h-10 w-full rounded-lg" />
@@ -305,19 +305,19 @@ async function handleDeleteLabel(item: TaskLabelItem) {
           >
             <span class="min-w-0 truncate">{{ item.name }}</span>
             <span class="flex shrink-0 items-center gap-1">
-              <UBadge v-if="item.isDefault" color="success" variant="subtle" size="xs">默认</UBadge>
+              <span v-if="item.isDefault" class="text-xs text-success">默认</span>
               <span class="font-mono text-muted tabular-nums">{{ item.labels.length }}</span>
             </span>
           </button>
         </div>
 
         <!-- 右侧当前标签集详情与标签管理 -->
-        <div v-if="selectedSet" class="lg:col-span-8 rounded-lg border border-default bg-default p-4 space-y-4">
+        <div v-if="selectedSet" class="min-w-0 space-y-4">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="space-y-0.5 min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <h2 class="text-sm font-semibold text-default truncate">{{ selectedSet.name }}</h2>
-                <UBadge v-if="selectedSet.isDefault" color="success" variant="subtle" size="xs">工作区默认</UBadge>
+                <span v-if="selectedSet.isDefault" class="text-xs text-success">工作区默认</span>
                 <span class="text-xs text-muted tabular-nums">{{ selectedSet.usageCount }} 个项目使用</span>
               </div>
               <p v-if="selectedSet.description" class="text-xs text-muted">{{ selectedSet.description }}</p>
@@ -344,6 +344,7 @@ async function handleDeleteLabel(item: TaskLabelItem) {
                 size="xs"
                 color="neutral"
                 variant="ghost"
+                class="hover:text-error"
                 icon="i-lucide-trash-2"
                 :disabled="selectedSet.isDefault || selectedSet.usageCount > 0"
                 :title="selectedSet.isDefault ? '默认标签集不可删除' : selectedSet.usageCount > 0 ? '仍有项目引用' : '删除标签集'"
@@ -370,17 +371,17 @@ async function handleDeleteLabel(item: TaskLabelItem) {
             该标签集暂无标签。
           </div>
 
-          <div v-else class="divide-y divide-default rounded-lg border border-default overflow-hidden">
+          <div v-else class="divide-y divide-default/50">
             <div
               v-for="item in selectedSet.labels"
               :key="item.id"
-              class="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-elevated/40 transition-colors"
+              class="flex flex-wrap items-center justify-between gap-3 py-2.5"
             >
               <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                 <TaskLabelBadge :label="item" size="sm" />
-                <UBadge v-if="item.groupKey" color="primary" variant="subtle" size="xs" class="font-mono">
+                <span v-if="item.groupKey" class="font-mono text-xs text-primary">
                   互斥组: {{ item.groupName || item.groupKey }} ({{ item.groupKey }})
-                </UBadge>
+                </span>
                 <span v-if="item.description" class="truncate text-xs text-muted">{{ item.description }}</span>
               </div>
 
@@ -390,7 +391,7 @@ async function handleDeleteLabel(item: TaskLabelItem) {
                   <UButton size="xs" color="error" variant="soft" label="确认删除" :loading="deletingLabelId === item.id" @click="handleDeleteLabel(item)" />
                   <UButton size="xs" color="neutral" variant="ghost" label="取消" @click="pendingDeleteLabelId = null" />
                 </template>
-                <UButton v-else size="xs" color="neutral" variant="ghost" icon="i-lucide-trash-2" aria-label="删除标签" @click="pendingDeleteLabelId = item.id" />
+                <UButton v-else size="xs" color="neutral" variant="ghost" class="hover:text-error" icon="i-lucide-trash-2" aria-label="删除标签" @click="pendingDeleteLabelId = item.id" />
               </div>
             </div>
           </div>

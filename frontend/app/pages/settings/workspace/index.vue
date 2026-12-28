@@ -196,7 +196,7 @@ async function handleDeleteWorkspace() {
 
     <div
       v-else-if="!activeWorkspace"
-      class="rounded-lg border border-default bg-elevated/30 p-8 text-center space-y-3"
+      class="rounded-lg bg-elevated/30 p-8 text-center space-y-3"
     >
       <p class="text-sm font-medium text-default">当前没有可用的工作区</p>
       <UButton size="sm" color="neutral" variant="soft" label="返回工作台" to="/" />
@@ -204,7 +204,7 @@ async function handleDeleteWorkspace() {
 
     <template v-else>
       <!-- 工作区概览 -->
-      <section class="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-default bg-elevated/30 p-5">
+      <section class="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-default/60">
         <div class="flex min-w-0 items-center gap-3">
           <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-inverted">
             {{ workspaceInitial }}
@@ -252,7 +252,7 @@ async function handleDeleteWorkspace() {
       </section>
 
       <!-- 基本信息表单 -->
-      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
+      <section class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
         <div>
           <h2 class="text-sm font-semibold text-default">基本信息</h2>
           <p class="mt-0.5 text-xs text-muted">
@@ -286,7 +286,7 @@ async function handleDeleteWorkspace() {
             当前角色仅支持查看工作区信息，如需修改请联系工作区管理员或所有者。
           </p>
 
-          <div v-else class="flex flex-wrap items-center justify-end gap-2 border-t border-default pt-4">
+          <div v-else class="flex flex-wrap items-center justify-end gap-2 border-t border-default/60 pt-4">
             <UButton
               v-if="isDirty"
               color="neutral"
@@ -309,7 +309,7 @@ async function handleDeleteWorkspace() {
       </section>
 
       <!-- 危险区域：Owner 删除非默认工作区 -->
-      <section v-if="canDelete" class="rounded-lg border border-default bg-elevated/20 p-5 space-y-3">
+      <section v-if="canDelete" class="space-y-3 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
         <div>
           <h2 class="text-sm font-semibold text-default">危险操作</h2>
           <p class="mt-0.5 text-xs text-muted">
@@ -319,7 +319,7 @@ async function handleDeleteWorkspace() {
 
         <div
           v-if="!confirmDeleteOpen"
-          class="flex flex-col gap-3 rounded-lg border border-default bg-default px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+          class="flex flex-col gap-3 rounded-lg bg-elevated/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
         >
           <div class="text-xs text-muted">
             仅工作区所有者可删除非默认工作区。

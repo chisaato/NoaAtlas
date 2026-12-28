@@ -222,4 +222,23 @@ describe('scoped settings and admin shell guards', () => {
     expect(projectShell).toContain('<slot name="empty">')
     expect(projectsIndex).toContain('<template #empty>')
   })
+
+  it('uses wide left-aligned layout without a duplicated mobile nav', () => {
+    const layout = readFileSync(resolve(FRONTEND_ROOT, 'app/components/ScopedSettingsLayout.vue'), 'utf8')
+    expect(layout).not.toContain('flatNavItems')
+    expect(layout).not.toContain('mx-auto')
+    expect(layout).toContain("contentMaxWidth: 'full'")
+    expect(layout).toContain('max-w-7xl')
+    const expected: Record<string, string> = {
+      AdminSettingsShell: "contentMaxWidth: 'full'",
+      WorkspaceSettingsShell: "contentMaxWidth: '7xl'",
+      ProjectSettingsShell: "contentMaxWidth: '5xl'",
+      AccountSettingsShell: "contentMaxWidth: '4xl'"
+    }
+    for (const [name, marker] of Object.entries(expected)) {
+      const src = readFileSync(resolve(FRONTEND_ROOT, `app/components/${name}.vue`), 'utf8')
+      expect(src).toContain(marker)
+      expect(src).toContain(':content-max-width="contentMaxWidth"')
+    }
+  })
 })

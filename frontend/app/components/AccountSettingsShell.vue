@@ -4,13 +4,18 @@ import {
   SETTINGS_ACCOUNT_PATH,
   SETTINGS_ACCOUNT_SESSIONS_PATH,
   SETTINGS_ACCOUNT_TOKENS_PATH,
-  type ScopedNavGroup
+  type ScopedNavGroup,
+  type SettingsContentWidth
 } from '~/utils/settingsNav'
 
-defineProps<{
+withDefaults(defineProps<{
   title: string
   subtitle?: string
-}>()
+  contentMaxWidth?: SettingsContentWidth
+}>(), {
+  subtitle: undefined,
+  contentMaxWidth: '4xl'
+})
 
 const router = useRouter()
 const api = useAtlasApi()
@@ -54,7 +59,7 @@ async function handleLogout() {
     :title="title"
     :subtitle="subtitle ?? (me?.username ? `@${me.username}` : undefined)"
     :nav-groups="navGroups"
-    content-max-width="3xl"
+    :content-max-width="contentMaxWidth"
   >
     <template #sidebar-identity="{ collapsed }">
       <div class="flex items-center gap-2 rounded-lg px-2 py-1.5" :class="collapsed ? 'justify-center px-0' : ''">

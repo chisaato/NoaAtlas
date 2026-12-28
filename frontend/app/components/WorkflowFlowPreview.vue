@@ -94,13 +94,13 @@ const layout = computed(() => {
 </script>
 
 <template>
-  <div class="rounded-lg border border-default bg-elevated/25 p-3 space-y-2">
+  <div class="rounded-lg bg-elevated/30 p-3 space-y-2">
     <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
       <span class="font-medium text-default">状态流预览</span>
       <div class="flex items-center gap-2">
-        <UBadge :color="strictTransitions ? 'warning' : 'neutral'" variant="subtle" size="xs">
+        <span :class="strictTransitions ? 'text-warning' : 'text-muted'">
           {{ strictTransitions ? `严格流转 · ${transitions.length} 条边` : '宽松自由互转' }}
-        </UBadge>
+        </span>
       </div>
     </div>
 
