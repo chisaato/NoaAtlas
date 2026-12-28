@@ -13,8 +13,10 @@ const meta = computed(() => getResolutionIconMeta(props.resolution))
 </script>
 
 <template>
-  <UIcon
-    :name="meta.icon"
-    :class="[sizeClass, meta.colorClass, 'shrink-0']"
-  />
+  <span class="inline-flex items-center justify-center shrink-0 leading-none" aria-hidden="true">
+    <UIcon
+      :name="meta.icon"
+      :class="[sizeClass, meta.colorClass, 'shrink-0']"
+    />
+  </span>
 </template>

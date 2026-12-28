@@ -12,7 +12,8 @@ import {
   getPrincipalInitial,
   getResolutionIconMeta,
   getSafeStateColor,
-  PROPERTY_SELECT_UI
+  PROPERTY_SELECT_UI,
+  STATE_SELECT_UI
 } from '../app/utils/propertySelectors'
 
 const readSource = (relativePath: string) =>
@@ -93,9 +94,23 @@ describe('propertySelectors & debounce pure helpers', () => {
     expect(getPrincipalInitial('  ')).toBe('?')
   })
 
-  it('defines spacious touch-friendly dropdown sizing (min-w-56 & min-h-10)', () => {
-    expect(PROPERTY_SELECT_UI.content).toContain('min-w-56')
-    expect(PROPERTY_SELECT_UI.item).toContain('min-h-10')
+  it('defines vertically centered and compact dropdown sizing without double padding', () => {
+    expect(PROPERTY_SELECT_UI.content).toBe('min-w-44 p-0')
+    expect(PROPERTY_SELECT_UI.content).not.toContain('min-w-56')
+    expect(PROPERTY_SELECT_UI.content).not.toContain('p-1.5')
+    expect(PROPERTY_SELECT_UI.viewport).toContain('p-1')
+    expect(PROPERTY_SELECT_UI.item).toContain('items-center')
+    expect(PROPERTY_SELECT_UI.item).toContain('min-h-9')
+    expect(PROPERTY_SELECT_UI.itemLabel).toContain('items-center')
+    expect(STATE_SELECT_UI.content).toBe('min-w-48 p-0')
+
+    for (const iconFile of [
+      'app/components/TaskPriorityIcon.vue',
+      'app/components/TaskStateIcon.vue',
+      'app/components/TaskResolutionIcon.vue'
+    ]) {
+      expect(readSource(iconFile), iconFile).toContain('inline-flex items-center justify-center')
+    }
   })
 })
 

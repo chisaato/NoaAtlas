@@ -19,8 +19,10 @@ const colorClass = computed(() => COLOR_TEXT_CLASS[PRIORITY_META[props.priority]
 </script>
 
 <template>
-  <UIcon
-    :name="PRIORITY_META[priority].icon"
-    :class="[sizeClass, colorClass, 'shrink-0']"
-  />
+  <span class="inline-flex items-center justify-center shrink-0 leading-none" aria-hidden="true">
+    <UIcon
+      :name="PRIORITY_META[priority].icon"
+      :class="[sizeClass, colorClass, 'shrink-0']"
+    />
+  </span>
 </template>

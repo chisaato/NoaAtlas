@@ -1,8 +1,18 @@
 import type { PrincipalItem, PrincipalKind, StateCategory } from '../types/atlas'
 
 export const PROPERTY_SELECT_UI = {
-  content: 'min-w-56 p-1.5',
-  item: 'min-h-10 px-2.5 py-2 text-sm gap-2.5'
+  content: 'min-w-44 p-0',
+  viewport: 'p-1 space-y-0.5',
+  group: 'p-0 space-y-0.5',
+  item: 'items-center min-h-9 px-2.5 py-1.5 text-sm gap-2.5 rounded-md',
+  itemLeadingIcon: 'shrink-0 self-center',
+  itemLabel: 'flex items-center leading-none',
+  itemTrailing: 'inset-y-0 flex items-center'
+} as const
+
+export const STATE_SELECT_UI = {
+  ...PROPERTY_SELECT_UI,
+  content: 'min-w-48 p-0'
 } as const
 
 export const ASSIGNEE_NONE_VALUE = '__NONE__'

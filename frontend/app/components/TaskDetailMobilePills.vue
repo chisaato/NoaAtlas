@@ -4,6 +4,7 @@ import type { StateSelectOption } from '~/components/TaskDetailSidebar.vue'
 import {
   buildStatePillStyle,
   PROPERTY_SELECT_UI,
+  STATE_SELECT_UI,
   type AssigneeSelectOption
 } from '~/utils/propertySelectors'
 import { getProjectWorkflowSettingsPath } from '~/utils/settingsNav'
@@ -40,12 +41,12 @@ const workflowSettingsPath = computed(() =>
         :items="stateItems"
         size="xs"
         variant="none"
-        :ui="PROPERTY_SELECT_UI"
+        :ui="STATE_SELECT_UI"
         @update:model-value="(v: string) => emit('patchState', v)"
       >
         <template #item-label="{ item }">
           <span
-            class="inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 text-xs font-medium text-default"
+            class="inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 text-xs font-medium leading-4 text-default"
             :style="buildStatePillStyle(item.color, item.category)"
           >
             <TaskStateIcon :category="item.category" :color="item.color" size="xs" />
@@ -53,10 +54,10 @@ const workflowSettingsPath = computed(() =>
           </span>
         </template>
         <template v-if="workflowSettingsPath" #content-bottom>
-          <div class="mt-1 border-t border-default/70 pt-1">
+          <div class="border-t border-default/70 p-1">
             <NuxtLink
               :to="workflowSettingsPath"
-              class="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs text-muted hover:bg-elevated/70 hover:text-default"
+              class="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-xs text-muted hover:bg-elevated/70 hover:text-default"
             >
               <span class="inline-flex items-center gap-1.5">
                 <UIcon name="i-lucide-git-branch" class="size-3.5 text-primary" />
