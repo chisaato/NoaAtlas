@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { TaskLabelItem } from '~/types/atlas'
+import { createDebouncedController, SEARCH_DEBOUNCE_MS } from '~/utils/debounce'
 import { groupLabelsForPicker, toggleLabelSelection } from '~/utils/taskLabels'
 
 const props = withDefaults(defineProps<{
@@ -22,6 +23,8 @@ const emit = defineEmits<{
 
 const open = ref(false)
 const search = ref('')
+const debouncedSearch = ref('')
+const debouncer = createDebouncedController(SEARCH_DEBOUNCE_MS)
 
 const selectedIdSet = computed(() => new Set(props.modelValue))
 
@@ -32,7 +35,7 @@ const selectedLabels = computed(() => {
     .filter((l): l is TaskLabelItem => Boolean(l))
 })
 
-const groupedLabels = computed(() => groupLabelsForPicker(props.labels, search.value))
+const groupedLabels = computed(() => groupLabelsForPicker(props.labels, debouncedSearch.value))
 
 function handleToggle(label: TaskLabelItem) {
   if (props.disabled) return
@@ -45,10 +48,31 @@ function handleRemove(labelId: string) {
   emit('update:modelValue', props.modelValue.filter(id => id !== labelId))
 }
 
+function clearSearch() {
+  debouncer.cancel()
+  search.value = ''
+  debouncedSearch.value = ''
+}
+
+watch(search, (val) => {
+  if (!val.trim()) {
+    debouncer.cancel()
+    debouncedSearch.value = ''
+    return
+  }
+  debouncer.schedule(() => {
+    debouncedSearch.value = val
+  })
+})
+
 watch(open, (opened) => {
   if (!opened) {
-    search.value = ''
+    clearSearch()
   }
+})
+
+onBeforeUnmount(() => {
+  debouncer.cancel()
 })
 </script>
 
@@ -95,7 +119,21 @@ watch(open, (opened) => {
             icon="i-lucide-search"
             placeholder="搜索标签或分组..."
             autofocus
-          />
+            class="w-full"
+          >
+            <template v-if="search" #trailing>
+              <UButton
+                type="button"
+                size="xs"
+                color="neutral"
+                variant="link"
+                icon="i-lucide-x"
+                aria-label="清空标签搜索"
+                :padded="false"
+                @click="clearSearch"
+              />
+            </template>
+          </UInput>
 
           <div v-if="loading && labels.length === 0" class="space-y-1.5 p-1">
             <USkeleton class="h-6 w-full rounded-lg" />

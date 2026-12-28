@@ -149,10 +149,10 @@ defineExpose({
 
     <div v-else-if="filteredActivities.length > 0" class="space-y-3">
       <template v-for="entry in filteredActivities" :key="entry.act.id">
-        <!-- 评论或含收口摘要的状态变更卡片：微圆角清晰分层，头与正文之间无线框割裂 -->
+        <!-- 评论或含收口摘要的状态变更卡片：微圆角清晰分层，正文与头部左对齐避免二次缩进 -->
         <article
           v-if="entry.isComment || entry.hasDetail"
-          class="rounded-lg border border-default bg-white dark:bg-elevated/75 px-4 py-3.5 space-y-2"
+          class="rounded-lg border border-default bg-white dark:bg-elevated/75 px-3.5 py-3 sm:px-4 space-y-2"
         >
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div class="flex flex-wrap items-center gap-2 min-w-0">
@@ -171,7 +171,7 @@ defineExpose({
             </span>
           </div>
 
-          <div class="pl-7">
+          <div>
             <MarkdownContent
               :content="entry.act.detailMd || ''"
               @navigate-task="emit('navigateTask', $event)"
@@ -182,7 +182,7 @@ defineExpose({
         <!-- 系统动态：轻圆点单行中文化时间线 -->
         <div
           v-else
-          class="flex flex-wrap items-center gap-x-2 gap-y-1 px-1.5 py-0.5 text-xs text-muted"
+          class="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-xs text-muted"
         >
           <span class="size-1.5 rounded-full bg-slate-400/75 dark:bg-slate-500/80 shrink-0" />
           <span class="font-medium text-default/90">{{ entry.act.actorName }}</span>

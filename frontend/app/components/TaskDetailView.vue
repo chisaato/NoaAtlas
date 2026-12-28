@@ -155,6 +155,7 @@ const titleSaving = ref(false)
 const linkTargetKey = ref('')
 const linkOptionValue = ref('blocks:Outward')
 const linkSubmitting = ref(false)
+const moveProjectModalOpen = ref(false)
 const deleteModalOpen = ref(false)
 const cancelDeleteBtnRef = ref<{ $el?: HTMLElement } | HTMLElement | null>(null)
 
@@ -173,6 +174,7 @@ const {
   scrollContainerRef,
   onTaskSwitch: ({ hasChildDraft }) => {
     titleSaving.value = false
+    moveProjectModalOpen.value = false
     deleteModalOpen.value = false
     showAddLinkForm.value = false
     relationsCollapsed.value = false
@@ -278,11 +280,12 @@ const resolutionItems = (['None', 'Completed', 'Canceled', 'NotPlanned', 'Duplic
   value: r
 }))
 
-const projectItems = computed(() =>
-  props.projects.map(p => ({
-    label: p.keyPrefix ? `${p.keyPrefix} · ${p.name}` : p.name,
-    value: p.id
-  }))
+const currentProjectName = computed(() =>
+  currentProject.value?.name || props.task.projectName || '未知项目'
+)
+
+const hasOtherProjects = computed(() =>
+  props.projects.some(p => p.id !== props.task.projectId)
 )
 
 const assigneeItems = computed(() =>
@@ -357,6 +360,19 @@ const moreMenuItems = computed<DropdownMenuItem[][]>(() => [
         emit('patch', props.task.id, {
           targetCategory: props.task.stateCategory === 'Closed' ? 'Open' : 'Closed'
         })
+      }
+    },
+    {
+      label: onlineRestricted.value
+        ? '迁移到其他项目…（需联网操作）'
+        : hasOtherProjects.value
+          ? '迁移到其他项目…'
+          : '迁移到其他项目…（暂无其他项目）',
+      icon: 'i-lucide-folder-input',
+      disabled: onlineRestricted.value || !hasOtherProjects.value,
+      onSelect: () => {
+        if (onlineRestricted.value || !hasOtherProjects.value) return
+        moveProjectModalOpen.value = true
       }
     }
   ],
@@ -562,8 +578,8 @@ function confirmDeleteTask() {
 
     <!-- Linear 风格居中无缝画布 -->
     <div ref="scrollContainerRef" class="flex-1 min-h-0 overflow-y-auto pb-safe-4">
-      <div class="mx-auto w-full max-w-5xl px-4 py-5 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
-        <div class="flex flex-col lg:flex-row lg:items-start gap-8 lg:gap-12 xl:gap-16">
+      <div class="mx-auto w-full max-w-6xl px-3.5 py-4 sm:px-5 sm:py-7 lg:px-8 lg:py-8">
+        <div class="flex flex-col lg:flex-row lg:items-start gap-6 lg:gap-10 xl:gap-12">
           <!-- 左侧正文与协作流 -->
           <div class="flex-1 min-w-0 space-y-6">
             <!-- 标题 + 窄屏高频属性胶囊 + 无边框文档式正文 -->
@@ -585,11 +601,9 @@ function confirmDeleteTask() {
                 :current-state-color="currentStateColor"
                 :priority-items="priorityItems"
                 :assignee-items="assigneeItems"
-                :project-items="projectItems"
                 @patch-state="patchState"
                 @patch-priority="patchPriority"
                 @patch-assignee="patchAssignee"
-                @patch-project="patchProject"
               />
 
               <LiveMarkdownEditor
@@ -676,7 +690,7 @@ function confirmDeleteTask() {
             :current-state-color="currentStateColor"
             :priority-items="priorityItems"
             :resolution-items="resolutionItems"
-            :project-items="projectItems"
+            :current-project-name="currentProjectName"
             :assignee-items="assigneeItems"
             :picker-labels="pickerLabels"
             :selected-label-ids="selectedLabelIds"
@@ -685,7 +699,6 @@ function confirmDeleteTask() {
             @patch-state="patchState"
             @patch-priority="patchPriority"
             @patch-assignee="patchAssignee"
-            @patch-project="patchProject"
             @patch-resolution="patchResolution"
             @patch-labels="patchLabels"
             @save-short-key="saveShortKey"
@@ -695,6 +708,16 @@ function confirmDeleteTask() {
         </div>
       </div>
     </div>
+
+    <!-- 独立项目迁移弹窗 -->
+    <TaskMoveProjectModal
+      v-model:open="moveProjectModalOpen"
+      :current-project-id="task.projectId"
+      :current-project-name="currentProjectName"
+      :task-key="primaryTaskKey"
+      :projects="projects"
+      @confirm="patchProject"
+    />
 
     <!-- 删除任务二次确认弹窗（默认聚焦取消按钮） -->
     <UModal

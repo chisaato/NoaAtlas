@@ -72,6 +72,7 @@ export interface AssigneeSelectOption {
   label: string
   value: string
   rawName: string
+  username: string | null
   principalId: string | null
   kind: PrincipalKind | null
   isCurrentUser: boolean
@@ -90,6 +91,7 @@ export function buildAssigneeSelectItems(
       label: '未指派',
       value: ASSIGNEE_NONE_VALUE,
       rawName: '未指派',
+      username: null,
       principalId: null,
       kind: null,
       isCurrentUser: false,
@@ -106,6 +108,7 @@ export function buildAssigneeSelectItems(
       label: `${current.displayName}（指派给我）`,
       value: current.id,
       rawName: current.displayName,
+      username: current.username ?? null,
       principalId: current.id,
       kind: current.kind,
       isCurrentUser: true,
@@ -119,6 +122,7 @@ export function buildAssigneeSelectItems(
       label: p.kind === 'Agent' ? `${p.displayName} (Agent)` : p.displayName,
       value: p.id,
       rawName: p.displayName,
+      username: p.username ?? null,
       principalId: p.id,
       kind: p.kind,
       isCurrentUser: false,
@@ -127,4 +131,26 @@ export function buildAssigneeSelectItems(
   }
 
   return items
+}
+
+/**
+ * 按姓名、@username、标签或「指派给我」关键词大小写不敏感过滤负责人列表。
+ */
+export function filterAssigneeSelectItems(
+  items: readonly AssigneeSelectOption[],
+  query: string
+): AssigneeSelectOption[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return [...items]
+  const withoutAt = q.startsWith('@') ? q.slice(1) : q
+  return items.filter((item) => {
+    if (item.label.toLowerCase().includes(q)) return true
+    if (item.rawName.toLowerCase().includes(q)) return true
+    if (item.username) {
+      const uname = item.username.toLowerCase()
+      if (uname.includes(withoutAt) || `@${uname}`.includes(q)) return true
+    }
+    if (item.isCurrentUser && '指派给我'.includes(q)) return true
+    return false
+  })
 }

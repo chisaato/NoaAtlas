@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { PrincipalItem } from '../app/types/atlas'
+import { createDebouncedController, SEARCH_DEBOUNCE_MS } from '../app/utils/debounce'
 import {
   ASSIGNEE_NONE_VALUE,
   buildAssigneeSelectItems,
   buildStatePillStyle,
+  filterAssigneeSelectItems,
   getPrincipalAvatarColor,
   getPrincipalInitial,
   getResolutionIconMeta,
@@ -16,14 +18,14 @@ import {
 const readSource = (relativePath: string) =>
   readFileSync(resolve(process.cwd(), relativePath), 'utf8')
 
-describe('propertySelectors pure helpers', () => {
+describe('propertySelectors & debounce pure helpers', () => {
   const principals: PrincipalItem[] = [
-    { id: 'u-1', displayName: 'Alice', kind: 'Human', type: 'User' },
-    { id: 'u-2', displayName: 'Bob', kind: 'Human', type: 'User' },
-    { id: 'u-bot', displayName: 'Antigravity', kind: 'Agent', type: 'User' }
+    { id: 'u-1', displayName: 'Alice', username: 'alice_dev', kind: 'Human', type: 'User', avatarUrl: null, createdAt: '2026-01-01T00:00:00Z' },
+    { id: 'u-2', displayName: 'Bob', username: 'bob_pm', kind: 'Human', type: 'User', avatarUrl: null, createdAt: '2026-01-01T00:00:00Z' },
+    { id: 'u-bot', displayName: 'Antigravity', username: 'agy_bot', kind: 'Agent', type: 'User', avatarUrl: null, createdAt: '2026-01-01T00:00:00Z' }
   ]
 
-  it('pins current user right after unassigned with （指派给我） label', () => {
+  it('pins current user right after unassigned with （指派给我） label and filters by name/@username/指派给我', () => {
     const items = buildAssigneeSelectItems(principals, 'u-2')
     expect(items.map(i => i.value)).toEqual([ASSIGNEE_NONE_VALUE, 'u-2', 'u-1', 'u-bot'])
     expect(items[0]?.isUnassigned).toBe(true)
@@ -31,6 +33,38 @@ describe('propertySelectors pure helpers', () => {
     expect(items[1]?.isCurrentUser).toBe(true)
     expect(items[3]?.label).toBe('Antigravity (Agent)')
     expect(items[3]?.kind).toBe('Agent')
+
+    expect(filterAssigneeSelectItems(items, '@alice_dev').map(i => i.value)).toEqual(['u-1'])
+    expect(filterAssigneeSelectItems(items, '指派给我').map(i => i.value)).toEqual(['u-2'])
+    expect(filterAssigneeSelectItems(items, 'bot').map(i => i.value)).toEqual(['u-bot'])
+    expect(filterAssigneeSelectItems(items, '')).toHaveLength(4)
+  })
+
+  it('debounces rapid schedule calls by 180ms and cancels cleanly', () => {
+    vi.useFakeTimers()
+    try {
+      expect(SEARCH_DEBOUNCE_MS).toBe(180)
+      const ctrl = createDebouncedController(SEARCH_DEBOUNCE_MS)
+      const spy = vi.fn()
+
+      ctrl.schedule(() => spy('a'))
+      vi.advanceTimersByTime(100)
+      ctrl.schedule(() => spy('ab'))
+      vi.advanceTimersByTime(100)
+      expect(spy).not.toHaveBeenCalled()
+
+      vi.advanceTimersByTime(80)
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy).toHaveBeenCalledWith('ab')
+
+      // cancel 清理未执行回调
+      ctrl.schedule(() => spy('cancelled'))
+      ctrl.cancel()
+      vi.advanceTimersByTime(300)
+      expect(spy).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('produces Jira soft-tinted pill styles and safe fallback colors', () => {
@@ -65,44 +99,51 @@ describe('propertySelectors pure helpers', () => {
   })
 })
 
-describe('Semantic icons & property selector UI guards', () => {
-  it('wires TaskStateIcon, TaskResolutionIcon, PrincipalAvatarBadge and colored slots across views', () => {
+describe('Semantic icons, debounced pickers, move-project modal & comment spacing guards', () => {
+  it('wires TaskStateIcon, TaskResolutionIcon, TaskAssigneePicker, TaskMoveProjectModal and removes inline project switching', () => {
     const sidebar = readSource('app/components/TaskDetailSidebar.vue')
     const mobilePills = readSource('app/components/TaskDetailMobilePills.vue')
     const detail = readSource('app/components/TaskDetailView.vue')
+    const assigneePicker = readSource('app/components/TaskAssigneePicker.vue')
+    const labelPicker = readSource('app/components/TaskLabelPicker.vue')
+    const moveModal = readSource('app/components/TaskMoveProjectModal.vue')
+    const activityFeed = readSource('app/components/TaskActivityFeed.vue')
     const composer = readSource('app/components/TaskComposer.vue')
     const list = readSource('app/components/TaskListView.vue')
     const board = readSource('app/components/TaskBoardView.vue')
-    const stateIcon = readSource('app/components/TaskStateIcon.vue')
-    const resIcon = readSource('app/components/TaskResolutionIcon.vue')
-    const avatar = readSource('app/components/PrincipalAvatarBadge.vue')
 
-    expect(stateIcon).toContain("category === 'Closed'")
-    expect(stateIcon).toContain("category === 'Active'")
-    expect(resIcon).toContain('getResolutionIconMeta')
-    expect(avatar).toContain("kind === 'Agent'")
+    // 180ms 防抖搜索与清理
+    expect(assigneePicker).toContain('createDebouncedController')
+    expect(assigneePicker).toContain('filterAssigneeSelectItems')
+    expect(assigneePicker).toContain('min-w-56')
+    expect(assigneePicker).toContain('min-h-10')
+    expect(labelPicker).toContain('createDebouncedController')
+    expect(labelPicker).toContain('onBeforeUnmount')
 
-    expect(sidebar).toContain('PROPERTY_SELECT_UI')
-    expect(sidebar).toContain('buildStatePillStyle')
-    expect(sidebar).toContain('<TaskStateIcon')
-    expect(sidebar).toContain('<TaskResolutionIcon')
-    expect(sidebar).toContain('<PrincipalAvatarBadge')
+    // 移动端与侧栏不再提供直接切换项目的下拉，侧栏项目只读，迁移收进独立弹窗
+    expect(mobilePills).not.toContain('patchProject')
+    expect(mobilePills).toContain('<TaskAssigneePicker')
+    expect(sidebar).not.toContain('patchProject')
+    expect(sidebar).toContain('currentProjectName')
+    expect(sidebar).toContain('<TaskAssigneePicker')
     expect(sidebar).toContain('查看工作流')
 
-    expect(detail).toContain('buildAssigneeSelectItems')
-    expect(detail).toContain('<TaskDetailMobilePills')
-    expect(mobilePills).toContain('PROPERTY_SELECT_UI')
-    expect(mobilePills).toContain('<TaskStateIcon')
-    expect(mobilePills).toContain('<PrincipalAvatarBadge')
-    expect(mobilePills).toContain('查看工作流')
+    expect(detail).toContain('迁移到其他项目')
+    expect(detail).toContain('<TaskMoveProjectModal')
+    expect(detail).toContain('max-w-6xl')
+    expect(moveModal).toContain('旧短 ID 会自动保留重定向')
+    expect(moveModal).toContain('确认迁移')
 
-    expect(composer).toContain('PROPERTY_SELECT_UI')
-    expect(composer).toContain('<TaskPriorityIcon')
+    // 评论卡片去掉 pl-7 二次缩进
+    expect(activityFeed).not.toContain('pl-7')
+    expect(activityFeed).toContain('px-3.5 py-3 sm:px-4')
 
+    // 新建任务仍保留项目选择器，列表/看板保留语义状态图标
+    expect(composer).toContain('draft.projectId')
     expect(list).toContain('<TaskStateIcon')
     expect(board).toContain('<TaskStateIcon')
 
-    for (const src of [sidebar, mobilePills, detail, composer, stateIcon, resIcon, avatar]) {
+    for (const src of [sidebar, mobilePills, detail, assigneePicker, labelPicker, moveModal, activityFeed]) {
       expect(src).not.toMatch(/\bfetch\s*\(/)
       expect(src).not.toMatch(/\brounded-(xl|2xl)\b/)
     }

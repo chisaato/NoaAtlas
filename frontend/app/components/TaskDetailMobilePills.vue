@@ -14,19 +14,13 @@ const props = defineProps<{
   currentStateColor: string
   priorityItems: Array<{ label: string; value: TaskPriority }>
   assigneeItems: AssigneeSelectOption[]
-  projectItems: Array<{ label: string; value: string }>
 }>()
 
 const emit = defineEmits<{
   patchState: [stateId: string]
   patchPriority: [priority: TaskPriority]
   patchAssignee: [val: string]
-  patchProject: [projectId: string]
 }>()
-
-const selectedAssigneeOption = computed(() =>
-  props.assigneeItems.find(a => a.value === (props.task.assigneePrincipalId ?? '__NONE__')) ?? props.assigneeItems[0]
-)
 
 const workflowSettingsPath = computed(() =>
   props.task.projectId ? getProjectWorkflowSettingsPath(props.task.projectId) : null
@@ -92,50 +86,11 @@ const workflowSettingsPath = computed(() =>
       </USelect>
     </div>
 
-    <div class="inline-flex items-center gap-1 rounded-lg bg-muted/60 dark:bg-elevated/70 pl-1.5 pr-1 py-0.5">
-      <PrincipalAvatarBadge
-        :name="selectedAssigneeOption?.rawName"
-        :principal-id="selectedAssigneeOption?.principalId"
-        :kind="selectedAssigneeOption?.kind"
-        :unassigned="selectedAssigneeOption?.isUnassigned ?? true"
-        size="xs"
-      />
-      <USelect
-        :model-value="task.assigneePrincipalId ?? '__NONE__'"
-        :items="assigneeItems"
-        size="xs"
-        variant="none"
-        :ui="PROPERTY_SELECT_UI"
-        @update:model-value="(v: string) => emit('patchAssignee', v)"
-      >
-        <template #item-leading="{ item }">
-          <PrincipalAvatarBadge
-            :name="item.rawName"
-            :principal-id="item.principalId"
-            :kind="item.kind"
-            :unassigned="item.isUnassigned"
-            size="xs"
-          />
-        </template>
-      </USelect>
-    </div>
-
-    <div class="inline-flex items-center gap-1 rounded-lg bg-muted/60 dark:bg-elevated/70 pl-2 pr-1 py-0.5">
-      <UIcon name="i-lucide-box" class="size-3.5 shrink-0 text-primary" />
-      <USelect
-        :model-value="task.projectId"
-        :items="projectItems"
-        size="xs"
-        variant="none"
-        :ui="PROPERTY_SELECT_UI"
-        @update:model-value="(v: string) => emit('patchProject', v)"
-      >
-        <template #item-leading>
-          <span class="flex size-5 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
-            <UIcon name="i-lucide-box" class="size-3.5" />
-          </span>
-        </template>
-      </USelect>
-    </div>
+    <TaskAssigneePicker
+      :model-value="task.assigneePrincipalId ?? '__NONE__'"
+      :items="assigneeItems"
+      variant="pill"
+      @update:model-value="(v: string) => emit('patchAssignee', v)"
+    />
   </div>
 </template>

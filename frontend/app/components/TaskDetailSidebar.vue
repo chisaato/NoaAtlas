@@ -28,7 +28,7 @@ const props = defineProps<{
   currentStateColor: string
   priorityItems: Array<{ label: string; value: TaskPriority }>
   resolutionItems: Array<{ label: string; value: TaskResolution }>
-  projectItems: Array<{ label: string; value: string }>
+  currentProjectName: string
   assigneeItems: AssigneeSelectOption[]
   pickerLabels: TaskLabelItem[]
   selectedLabelIds: string[]
@@ -42,17 +42,12 @@ const emit = defineEmits<{
   patchState: [stateId: string]
   patchPriority: [priority: TaskPriority]
   patchAssignee: [val: string]
-  patchProject: [projectId: string]
   patchResolution: [resolution: TaskResolution]
   patchLabels: [labelIds: string[]]
   saveShortKey: []
   copyTaskId: []
   toggleCycle: [cycleId: string, taskId: string, attached: boolean]
 }>()
-
-const selectedAssigneeOption = computed(() =>
-  props.assigneeItems.find(a => a.value === (props.task.assigneePrincipalId ?? '__NONE__')) ?? props.assigneeItems[0]
-)
 
 const workflowSettingsPath = computed(() =>
   props.task.projectId ? getProjectWorkflowSettingsPath(props.task.projectId) : null
@@ -136,61 +131,27 @@ const workflowSettingsPath = computed(() =>
         </div>
       </div>
 
-      <!-- 负责人 -->
+      <!-- 负责人（带 180ms 防抖搜索） -->
       <div class="flex items-center gap-2">
         <span class="w-14 shrink-0 text-xs text-muted px-1">负责人</span>
-        <div class="flex-1 min-w-0 flex items-center gap-1.5">
-          <PrincipalAvatarBadge
-            :name="selectedAssigneeOption?.rawName"
-            :principal-id="selectedAssigneeOption?.principalId"
-            :kind="selectedAssigneeOption?.kind"
-            :unassigned="selectedAssigneeOption?.isUnassigned ?? true"
-            size="xs"
-          />
-          <USelect
+        <div class="flex-1 min-w-0">
+          <TaskAssigneePicker
             :model-value="task.assigneePrincipalId ?? '__NONE__'"
             :items="assigneeItems"
-            size="sm"
-            variant="ghost"
-            :ui="PROPERTY_SELECT_UI"
-            class="flex-1 min-w-0"
+            variant="sidebar"
             @update:model-value="(v: string) => emit('patchAssignee', v)"
-          >
-            <template #item-leading="{ item }">
-              <PrincipalAvatarBadge
-                :name="item.rawName"
-                :principal-id="item.principalId"
-                :kind="item.kind"
-                :unassigned="item.isUnassigned"
-                size="xs"
-              />
-            </template>
-          </USelect>
+          />
         </div>
       </div>
 
-      <!-- 所属项目 -->
+      <!-- 所属项目（只读展示；迁移请从右上角「更多操作」菜单发起） -->
       <div class="flex items-center gap-2">
         <span class="w-14 shrink-0 text-xs text-muted px-1">项目</span>
-        <div class="flex-1 min-w-0 flex items-center gap-1.5">
+        <div class="flex-1 min-w-0 flex items-center gap-2 px-2 py-1.5">
           <span class="flex size-5 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
             <UIcon name="i-lucide-box" class="size-3.5" />
           </span>
-          <USelect
-            :model-value="task.projectId"
-            :items="projectItems"
-            size="sm"
-            variant="ghost"
-            :ui="PROPERTY_SELECT_UI"
-            class="flex-1 min-w-0"
-            @update:model-value="(v: string) => emit('patchProject', v)"
-          >
-            <template #item-leading>
-              <span class="flex size-5 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
-                <UIcon name="i-lucide-box" class="size-3.5" />
-              </span>
-            </template>
-          </USelect>
+          <span class="truncate text-sm text-default">{{ currentProjectName }}</span>
         </div>
       </div>
 
