@@ -132,7 +132,12 @@ describe('Cursor pagination API query builders & StarMap normalization', () => {
       cachedAt: null,
       windowDays: 30,
       maxFanoutPerNode: 12,
-      omittedFanoutCount: 0
+      omittedFanoutCount: 0,
+      snapshotStatus: null,
+      snapshotRequestedAt: null,
+      snapshotStartedAt: null,
+      snapshotCompletedAt: null,
+      snapshotError: null
     })
 
     const legacy = normalizeStarMapGraph({

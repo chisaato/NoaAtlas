@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { getTaskRouteKey, type StarMapEdge, type StarMapGraph, type StarMapNode } from '~/types/atlas'
+import { isStarMapSnapshotPending } from '~/utils/starMapView'
 
 const props = withDefaults(defineProps<{
   graph: StarMapGraph
@@ -266,6 +267,14 @@ const arrowMarkerColors = computed(() => {
 
     <div v-if="loading && graph.nodes.length === 0" class="flex h-full items-center justify-center text-sm text-muted">
       正在构建依赖星图...
+    </div>
+
+    <div
+      v-else-if="graph.nodes.length === 0 && isStarMapSnapshotPending(graph.snapshotStatus)"
+      class="flex h-full flex-col items-center justify-center gap-2 px-4 text-center text-sm text-muted"
+    >
+      <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-info" />
+      <span>后台正在生成全览快照，完成后将自动展示（刷新页面进度不丢失）...</span>
     </div>
 
     <div v-else-if="graph.nodes.length === 0" class="flex h-full items-center justify-center text-sm text-muted">

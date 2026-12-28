@@ -73,7 +73,6 @@ public sealed class Startup : StartupBase
             options.AddInterceptors(sp.GetRequiredService<CoAuthorAuditInterceptor>());
         });
 
-        services.AddMemoryCache();
         services.AddSingleton<JwtSigningKeyProvider>();
         services.AddSingleton<PasswordService>();
         services.AddSingleton<JwtTokenService>();
@@ -101,6 +100,10 @@ public sealed class Startup : StartupBase
         services.AddScoped<TaskLinkTypesService>();
         services.AddScoped<TaskLinkService>();
         services.AddScoped<StarMapConstellationService>();
+        services.AddSingleton<StarMapSnapshotQueue>();
+        services.AddScoped<StarMapSnapshotService>();
+        services.AddSingleton<StarMapSnapshotWorker>();
+        services.AddScoped<IModularTenantEvents, StarMapSnapshotTenantEvents>();
         services.AddScoped<JqlLinkedIssuesResolver>();
         services.AddScoped<JqlCompiler>();
         services.AddScoped<IdempotencyService>();

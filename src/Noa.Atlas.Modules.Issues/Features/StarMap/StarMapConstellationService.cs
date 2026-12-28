@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 
@@ -52,11 +51,15 @@ public sealed record StarMapConstellationResponse(
     DateTimeOffset? CachedAt = null,
     int? WindowDays = null,
     int? MaxFanoutPerNode = null,
-    int OmittedFanoutCount = 0);
+    int OmittedFanoutCount = 0,
+    string? SnapshotStatus = null,
+    DateTimeOffset? SnapshotRequestedAt = null,
+    DateTimeOffset? SnapshotStartedAt = null,
+    DateTimeOffset? SnapshotCompletedAt = null,
+    string? SnapshotError = null);
 
 public sealed class StarMapConstellationService(
     IssuesDbContext db,
-    IMemoryCache cache,
     TimeProvider timeProvider)
 {
     public const string ModeFocus = "focus";
@@ -70,9 +73,6 @@ public sealed class StarMapConstellationService(
     public const int HardMaxFanoutPerNode = 30;
     public const int DefaultWindowDays = 30;
     public const int HardWindowDays = 365;
-
-    public static readonly TimeSpan OverviewCacheTtl = TimeSpan.FromSeconds(120);
-    public static readonly TimeSpan ForceRefreshCooldown = TimeSpan.FromSeconds(15);
 
     private sealed record RawStarMapNode(
         Guid Id,
@@ -125,16 +125,13 @@ public sealed class StarMapConstellationService(
 
         if (effectiveMode == ModeOverview)
         {
-            return await BuildOverviewWithCacheAsync(
+            return await ComputeOverviewAsync(
                 accessibleProjectIds,
-                workspaceId,
-                principalId,
                 projectId,
                 cycleId,
                 includeClosed,
                 appliedMaxNodes,
                 appliedWindowDays,
-                forceRefresh,
                 ct);
         }
 
@@ -152,34 +149,18 @@ public sealed class StarMapConstellationService(
             ct);
     }
 
-    private async Task<StarMapConstellationResponse> BuildOverviewWithCacheAsync(
+    public Task<StarMapConstellationResponse> ComputeOverviewAsync(
         HashSet<Guid> accessibleProjectIds,
-        Guid? workspaceId,
-        Guid? principalId,
         Guid? projectId,
         Guid? cycleId,
         bool includeClosed,
-        int appliedMaxNodes,
-        int appliedWindowDays,
-        bool forceRefresh,
+        int maxNodes,
+        int windowDays,
         CancellationToken ct)
     {
-        var scopeHash = ComputeAccessScopeHash(accessibleProjectIds);
-        var cacheKey = $"starmap:overview:{workspaceId}:{principalId}:{scopeHash}:{projectId}:{cycleId}:{appliedWindowDays}:{includeClosed}:{appliedMaxNodes}";
-        var cooldownKey = $"starmap:refresh-cd:{workspaceId}:{principalId}";
-
-        var bypassCache = false;
-        if (forceRefresh && !cache.TryGetValue(cooldownKey, out _))
-        {
-            bypassCache = true;
-        }
-
-        if (!bypassCache && cache.TryGetValue(cacheKey, out StarMapConstellationResponse? cached) && cached is not null)
-        {
-            return cached with { IsCached = true };
-        }
-
-        var fresh = await ComputeConstellationAsync(
+        var appliedMaxNodes = Math.Clamp(maxNodes, 1, HardMaxNodes);
+        var appliedWindowDays = Math.Clamp(windowDays, 0, HardWindowDays);
+        return ComputeConstellationAsync(
             ModeOverview,
             accessibleProjectIds,
             projectId,
@@ -191,14 +172,6 @@ public sealed class StarMapConstellationService(
             DefaultMaxFanoutPerNode,
             appliedWindowDays,
             ct);
-
-        cache.Set(cacheKey, fresh, OverviewCacheTtl);
-        if (bypassCache)
-        {
-            cache.Set(cooldownKey, true, ForceRefreshCooldown);
-        }
-
-        return fresh;
     }
 
     private async Task<StarMapConstellationResponse> ComputeConstellationAsync(
@@ -574,7 +547,7 @@ public sealed class StarMapConstellationService(
         }
     }
 
-    private static string ComputeAccessScopeHash(HashSet<Guid> accessibleProjectIds)
+    public static string ComputeAccessScopeHash(HashSet<Guid> accessibleProjectIds)
     {
         if (accessibleProjectIds.Count == 0)
         {

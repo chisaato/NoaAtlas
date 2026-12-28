@@ -95,3 +95,11 @@ public enum ViewDisplayType
     Swimlane = 2,
     Constellation = 3
 }
+
+public enum StarMapSnapshotStatus
+{
+    Queued = 0,
+    Running = 1,
+    Ready = 2,
+    Failed = 3
+}

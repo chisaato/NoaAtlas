@@ -1,4 +1,10 @@
-import type { StarMapGraph, StarMapMode } from '../types/atlas'
+import type {
+  StarMapGraph,
+  StarMapMode,
+  StarMapOverviewRefreshRequest,
+  StarMapSnapshotStatus,
+  StarMapSnapshotStatusResponse
+} from '../types/atlas'
 import type { StarMapParams } from '../api/starmap'
 
 export const STARMAP_DEPTH_OPTIONS = [1, 2, 3] as const
@@ -13,8 +19,8 @@ export const STARMAP_WINDOW_OPTIONS: Array<{ label: string; value: number }> = [
 export const STARMAP_DEFAULT_DEPTH = 2
 export const STARMAP_DEFAULT_FANOUT = 12
 export const STARMAP_DEFAULT_WINDOW_DAYS = 30
-// 与后端 forceRefresh 冷却保持一致
-export const STARMAP_FORCE_REFRESH_COOLDOWN_MS = 15_000
+// 后台快照处于 Queued / Running 时的温和轮询间隔
+export const STARMAP_SNAPSHOT_POLL_INTERVAL_MS = 3_000
 
 export interface StarMapViewState {
   rootTask: string | null
@@ -59,6 +65,80 @@ export function buildStarMapRequest(
   return params
 }
 
+export function buildStarMapOverviewRefreshRequest(
+  state: StarMapViewState,
+  scope: StarMapScope | null
+): StarMapOverviewRefreshRequest {
+  const payload: StarMapOverviewRefreshRequest = {
+    includeClosed: state.includeClosed,
+    windowDays: state.windowDays
+  }
+  if (scope?.kind === 'project') payload.projectId = scope.id
+  else if (scope) payload.cycleId = scope.id
+  return payload
+}
+
+export function isStarMapSnapshotPending(status: StarMapSnapshotStatus | null | undefined): boolean {
+  return status === 'Queued' || status === 'Running'
+}
+
+export function shouldPollStarMapSnapshot(options: {
+  displayMode: string
+  rootTask: string | null | undefined
+  snapshotStatus: StarMapSnapshotStatus | null | undefined
+}): boolean {
+  return options.displayMode === 'starmap' && !options.rootTask && isStarMapSnapshotPending(options.snapshotStatus)
+}
+
+// 后台重算期间保留既有节点与边，仅更新持久化任务状态字段
+export function applyStarMapSnapshotStatus(
+  graph: StarMapGraph,
+  statusRes: StarMapSnapshotStatusResponse
+): StarMapGraph {
+  return {
+    ...graph,
+    snapshotStatus: statusRes.status,
+    snapshotRequestedAt: statusRes.requestedAt,
+    snapshotStartedAt: statusRes.startedAt,
+    snapshotCompletedAt: statusRes.completedAt,
+    snapshotError: statusRes.error
+  }
+}
+
+export interface StarMapSnapshotBanner {
+  tone: 'info' | 'error'
+  status: 'Queued' | 'Running' | 'Failed'
+  text: string
+  detail?: string | null
+}
+
+export function describeStarMapSnapshotBanner(graph: StarMapGraph): StarMapSnapshotBanner | null {
+  if (graph.mode === 'focus') return null
+  if (graph.snapshotStatus === 'Queued') {
+    return {
+      tone: 'info',
+      status: 'Queued',
+      text: '排队等待后台生成…（刷新页面进度不丢失）'
+    }
+  }
+  if (graph.snapshotStatus === 'Running') {
+    return {
+      tone: 'info',
+      status: 'Running',
+      text: '后台计算快照中…（刷新页面进度不丢失）'
+    }
+  }
+  if (graph.snapshotStatus === 'Failed') {
+    return {
+      tone: 'error',
+      status: 'Failed',
+      text: '后台快照生成失败',
+      detail: graph.snapshotError || '后台任务执行异常，请重试。'
+    }
+  }
+  return null
+}
+
 export function formatSnapshotAge(cachedAt: string | null | undefined, nowMs: number): string {
   if (!cachedAt) return '刚刚'
   const ts = Date.parse(cachedAt)
@@ -71,12 +151,6 @@ export function formatSnapshotAge(cachedAt: string | null | undefined, nowMs: nu
   const hour = Math.floor(min / 60)
   if (hour < 24) return `${hour} 小时前`
   return `${Math.floor(hour / 24)} 天前`
-}
-
-export function refreshCooldownLeftSeconds(lastRefreshAtMs: number | null, nowMs: number): number {
-  if (lastRefreshAtMs === null) return 0
-  const left = STARMAP_FORCE_REFRESH_COOLDOWN_MS - (nowMs - lastRefreshAtMs)
-  return left > 0 ? Math.ceil(left / 1000) : 0
 }
 
 export interface StarMapHint {

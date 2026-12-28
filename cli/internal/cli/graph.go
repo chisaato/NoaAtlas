@@ -173,11 +173,31 @@ func writeStarMapGuardNotice(errOut io.Writer, graph *api.StarMapConstellationRe
 	if graph.OmittedFanoutCount != nil && *graph.OmittedFanoutCount > 0 {
 		omittedFanout = *graph.OmittedFanoutCount
 	}
-	if !truncated && omittedClosed == 0 && omittedFanout == 0 {
+	snapshotStatus := ""
+	if graph.SnapshotStatus != nil {
+		snapshotStatus = strings.TrimSpace(*graph.SnapshotStatus)
+	}
+	var snapshotNotice string
+	switch strings.ToLower(snapshotStatus) {
+	case "queued":
+		snapshotNotice = "全览快照已排队等待后台生成（可稍后重试获取最新结果）"
+	case "running":
+		snapshotNotice = "全览快照正在后台生成中（当前展示已有快照，可稍后重试获取最新结果）"
+	case "failed":
+		if graph.SnapshotError != nil && strings.TrimSpace(*graph.SnapshotError) != "" {
+			snapshotNotice = fmt.Sprintf("全览快照后台生成失败：%s（可加 --force-refresh 重试）", strings.TrimSpace(*graph.SnapshotError))
+		} else {
+			snapshotNotice = "全览快照后台生成失败（可加 --force-refresh 重试）"
+		}
+	}
+	if !truncated && omittedClosed == 0 && omittedFanout == 0 && snapshotNotice == "" {
 		return
 	}
 
 	var parts []string
+	if snapshotNotice != "" {
+		parts = append(parts, snapshotNotice)
+	}
 	if truncated {
 		if graph.TotalNodeCount != nil && *graph.TotalNodeCount > 0 {
 			if graph.AppliedMaxNodes != nil && *graph.AppliedMaxNodes > 0 {

@@ -32,6 +32,9 @@ export type AuthSessionResponse = Omit<Schemas['AuthSessionResponse'], 'user'> &
 export type CompleteSetupRequest = Schemas['CompleteSetupRequest']
 export type UpdateMyProfileRequest = Schemas['UpdateMyProfileRequest']
 export type StarMapMode = 'focus' | 'overview'
+export type StarMapSnapshotStatus = Schemas['StarMapSnapshotStatus']
+export type StarMapSnapshotStatusResponse = Schemas['StarMapSnapshotStatusResponse']
+export type StarMapOverviewRefreshRequest = Schemas['StarMapOverviewRefreshRequest']
 
 // 后端 OidcProviderSummaryDto 仅返回 key/displayName，此处兼容既有 UI 读取的可选策略字段
 export type OidcProviderPublicInfo = Schemas['OidcProviderSummaryDto'] & {
@@ -124,8 +127,13 @@ export interface StarMapEdge extends Omit<Schemas['StarMapEdgeResponse'], 'kind'
   kind: 'Blocks' | 'Directed' | 'RelatesTo' | 'Duplicates' | 'ParentChild'
 }
 
-export interface StarMapGraph extends Omit<Schemas['StarMapConstellationResponse'], 'edges'> {
+export interface StarMapGraph extends Omit<Schemas['StarMapConstellationResponse'], 'edges' | 'snapshotStatus'> {
   edges: StarMapEdge[]
+  snapshotStatus?: StarMapSnapshotStatus | null
+}
+
+function normalizeSnapshotStatus(raw: unknown): StarMapSnapshotStatus | null {
+  return raw === 'Queued' || raw === 'Running' || raw === 'Ready' || raw === 'Failed' ? raw : null
 }
 
 export function createEmptyStarMapGraph(): StarMapGraph {
@@ -141,7 +149,12 @@ export function createEmptyStarMapGraph(): StarMapGraph {
     cachedAt: null,
     windowDays: 30,
     maxFanoutPerNode: 12,
-    omittedFanoutCount: 0
+    omittedFanoutCount: 0,
+    snapshotStatus: null,
+    snapshotRequestedAt: null,
+    snapshotStartedAt: null,
+    snapshotCompletedAt: null,
+    snapshotError: null
   }
 }
 
@@ -160,7 +173,12 @@ export function normalizeStarMapGraph(raw: Partial<StarMapGraph> | null | undefi
     cachedAt: raw?.cachedAt ?? null,
     windowDays: typeof raw?.windowDays === 'number' ? raw.windowDays : 30,
     maxFanoutPerNode: typeof raw?.maxFanoutPerNode === 'number' ? raw.maxFanoutPerNode : 12,
-    omittedFanoutCount: typeof raw?.omittedFanoutCount === 'number' ? raw.omittedFanoutCount : 0
+    omittedFanoutCount: typeof raw?.omittedFanoutCount === 'number' ? raw.omittedFanoutCount : 0,
+    snapshotStatus: normalizeSnapshotStatus(raw?.snapshotStatus),
+    snapshotRequestedAt: raw?.snapshotRequestedAt ?? null,
+    snapshotStartedAt: raw?.snapshotStartedAt ?? null,
+    snapshotCompletedAt: raw?.snapshotCompletedAt ?? null,
+    snapshotError: raw?.snapshotError ?? null
   }
 }
 

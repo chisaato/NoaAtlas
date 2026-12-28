@@ -8,7 +8,14 @@ import {
 } from '~/api/tasks'
 import { buildStarMapCacheKey, buildTaskQueryCacheKey } from '~/composables/useAtlasCache'
 import { useStarMapView } from '~/composables/useStarMapView'
-import { buildStarMapRequest } from '~/utils/starMapView'
+import {
+  applyStarMapSnapshotStatus,
+  buildStarMapOverviewRefreshRequest,
+  buildStarMapRequest,
+  isStarMapSnapshotPending,
+  shouldPollStarMapSnapshot,
+  STARMAP_SNAPSHOT_POLL_INTERVAL_MS
+} from '~/utils/starMapView'
 import { isOfflineNow } from '~/composables/useOfflineSync'
 import {
   createEmptyStarMapGraph,
@@ -300,7 +307,8 @@ export function useWorkspaceTaskFeed(options: {
     jqlError.value = null
 
     const revalidateKey = `query:${queryKey}:${wantStarMap ? `map:${focusRoot ?? ''}:${starMapIncludeClosed.value}:${starMapView.windowDays.value}:${starMapView.maxDepth.value}:${starMapView.maxFanout.value}` : mode}`
-    if (!opts?.force && hasCached && !focusRoot && !cache.shouldRevalidate(revalidateKey)) {
+    const snapshotPending = wantStarMap && !focusRoot && isStarMapSnapshotPending(starMap.value.snapshotStatus)
+    if (!opts?.force && hasCached && !focusRoot && !snapshotPending && !cache.shouldRevalidate(revalidateKey)) {
       loading.value = false
       return
     }
@@ -591,9 +599,107 @@ export function useWorkspaceTaskFeed(options: {
     }
   }
 
-  // 星图双模式联动：参数变化即时重取；强制刷新走后端快照冷却；离开星图视图回到全览
+  // 星图双模式联动：参数变化即时重取；后台刷新走持久化快照队列并温和轮询；离开星图视图回到全览
   const route = useRoute()
   const router = useRouter()
+
+  let starMapPollTimer: ReturnType<typeof setInterval> | null = null
+  let starMapPollInFlight = false
+
+  function stopStarMapPolling() {
+    if (starMapPollTimer !== null) {
+      clearInterval(starMapPollTimer)
+      starMapPollTimer = null
+    }
+  }
+
+  async function pollStarMapSnapshotOnce() {
+    if (starMapPollInFlight) return
+    if (!ws.scopeId.value || !shouldPollStarMapSnapshot({
+      displayMode: ws.displayMode.value,
+      rootTask: starMapView.rootTask.value,
+      snapshotStatus: starMap.value.snapshotStatus
+    })) {
+      stopStarMapPolling()
+      return
+    }
+
+    const seq = requestSeq
+    const starMapKey = buildStarMapCacheKey(
+      ws.scopeKind.value,
+      ws.scopeId.value,
+      starMapIncludeClosed.value,
+      starMapView.windowDays.value
+    )
+    starMapPollInFlight = true
+    try {
+      const graphData = await api.getStarMap(buildStarMapRequest(
+        {
+          rootTask: null,
+          maxDepth: starMapView.maxDepth.value,
+          maxFanout: starMapView.maxFanout.value,
+          windowDays: starMapView.windowDays.value,
+          includeClosed: starMapIncludeClosed.value
+        },
+        { kind: ws.scopeKind.value, id: ws.scopeId.value }
+      ))
+      if (seq !== requestSeq) return
+      const normalized = normalizeStarMapGraph(graphData)
+      starMap.value = normalized
+      if (normalized.snapshotStatus === 'Ready' || normalized.nodes.length > 0) {
+        void cache.writeCachedStarMap(starMapKey, normalized)
+      }
+    } catch {
+      // 轮询期间瞬时异常静默跳过，等待下一次轮询
+    } finally {
+      starMapPollInFlight = false
+    }
+  }
+
+  function syncStarMapPolling() {
+    const needPoll = shouldPollStarMapSnapshot({
+      displayMode: ws.displayMode.value,
+      rootTask: starMapView.rootTask.value,
+      snapshotStatus: starMap.value.snapshotStatus
+    })
+    if (needPoll && starMapPollTimer === null) {
+      starMapPollTimer = setInterval(() => {
+        void pollStarMapSnapshotOnce()
+      }, STARMAP_SNAPSHOT_POLL_INTERVAL_MS)
+    } else if (!needPoll) {
+      stopStarMapPolling()
+    }
+  }
+
+  async function triggerOverviewRefresh() {
+    if (ws.displayMode.value !== 'starmap' || starMapView.rootTask.value || !ws.scopeId.value) return
+    if (starMapView.refreshSubmitting.value) return
+    starMapView.refreshSubmitting.value = true
+    try {
+      const statusRes = await api.refreshStarMapOverview(buildStarMapOverviewRefreshRequest(
+        {
+          rootTask: null,
+          maxDepth: starMapView.maxDepth.value,
+          maxFanout: starMapView.maxFanout.value,
+          windowDays: starMapView.windowDays.value,
+          includeClosed: starMapIncludeClosed.value
+        },
+        { kind: ws.scopeKind.value, id: ws.scopeId.value }
+      ))
+      starMap.value = applyStarMapSnapshotStatus(starMap.value, statusRes)
+      if (statusRes.status === 'Ready') {
+        await loadWorkspaceData({ force: true })
+      }
+    } catch (err) {
+      toast.add({
+        title: '后台刷新失败',
+        description: err instanceof Error ? err.message : '无法提交快照刷新任务',
+        color: 'error'
+      })
+    } finally {
+      starMapView.refreshSubmitting.value = false
+    }
+  }
 
   function applyStarMapRoute() {
     if (!starMapView.consumeRoute(route.query)) return
@@ -610,11 +716,17 @@ export function useWorkspaceTaskFeed(options: {
     }
   )
   watch(starMapView.refreshNonce, () => {
-    void loadWorkspaceData({ force: true, forceRefresh: true })
+    void triggerOverviewRefresh()
   })
   watch(ws.displayMode, (next) => {
     if (next !== 'starmap' && starMapView.rootTask.value) starMapView.backToOverview()
   })
+  watch(
+    [() => ws.displayMode.value, () => starMapView.rootTask.value, () => starMap.value.snapshotStatus],
+    syncStarMapPolling,
+    { immediate: true }
+  )
+  onBeforeUnmount(stopStarMapPolling)
 
   return {
     tasks,

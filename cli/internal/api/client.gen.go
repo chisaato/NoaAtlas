@@ -779,18 +779,23 @@ type ServerMetaResponse struct {
 
 // StarMapConstellationResponse defines model for StarMapConstellationResponse.
 type StarMapConstellationResponse struct {
-	AppliedMaxNodes    *int32                `json:"appliedMaxNodes,omitempty"`
-	CachedAt           *time.Time            `json:"cachedAt"`
-	Edges              []StarMapEdgeResponse `json:"edges"`
-	IsCached           *bool                 `json:"isCached,omitempty"`
-	MaxFanoutPerNode   *int32                `json:"maxFanoutPerNode,omitempty"`
-	Mode               *string               `json:"mode,omitempty"`
-	Nodes              []StarMapNodeResponse `json:"nodes"`
-	OmittedClosedCount *int32                `json:"omittedClosedCount,omitempty"`
-	OmittedFanoutCount *int32                `json:"omittedFanoutCount,omitempty"`
-	TotalNodeCount     *int32                `json:"totalNodeCount,omitempty"`
-	Truncated          *bool                 `json:"truncated,omitempty"`
-	WindowDays         *int32                `json:"windowDays,omitempty"`
+	AppliedMaxNodes     *int32                `json:"appliedMaxNodes,omitempty"`
+	CachedAt            *time.Time            `json:"cachedAt"`
+	Edges               []StarMapEdgeResponse `json:"edges"`
+	IsCached            *bool                 `json:"isCached,omitempty"`
+	MaxFanoutPerNode    *int32                `json:"maxFanoutPerNode,omitempty"`
+	Mode                *string               `json:"mode,omitempty"`
+	Nodes               []StarMapNodeResponse `json:"nodes"`
+	OmittedClosedCount  *int32                `json:"omittedClosedCount,omitempty"`
+	OmittedFanoutCount  *int32                `json:"omittedFanoutCount,omitempty"`
+	SnapshotCompletedAt *time.Time            `json:"snapshotCompletedAt"`
+	SnapshotError       *string               `json:"snapshotError"`
+	SnapshotRequestedAt *time.Time            `json:"snapshotRequestedAt"`
+	SnapshotStartedAt   *time.Time            `json:"snapshotStartedAt"`
+	SnapshotStatus      *string               `json:"snapshotStatus"`
+	TotalNodeCount      *int32                `json:"totalNodeCount,omitempty"`
+	Truncated           *bool                 `json:"truncated,omitempty"`
+	WindowDays          *int32                `json:"windowDays,omitempty"`
 }
 
 // StarMapEdgeResponse defines model for StarMapEdgeResponse.

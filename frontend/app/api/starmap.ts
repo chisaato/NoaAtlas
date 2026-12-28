@@ -1,6 +1,8 @@
 import type {
   StarMapGraph,
   StarMapMode,
+  StarMapOverviewRefreshRequest,
+  StarMapSnapshotStatusResponse,
   TaskLinkDirection,
   TaskLinkSemantics,
   TaskLinkType,
@@ -137,6 +139,12 @@ export function createStarMapApi(transport: AtlasTransport) {
     getStarMap: (params?: StarMapParams) => {
       const q = buildStarMapQuery(params)
       return request<StarMapGraph>(`/api/starmap${q ? `?${q}` : ''}`)
-    }
+    },
+
+    refreshStarMapOverview: (payload: StarMapOverviewRefreshRequest) =>
+      request<StarMapSnapshotStatusResponse>('/api/starmap/overview/refresh', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      })
   }
 }

@@ -20,7 +20,8 @@ public sealed class StarMapController(
     ProjectAccessService accessService,
     TaskIdentifierResolver resolver,
     TaskLinkService taskLinkService,
-    StarMapConstellationService constellationService) : ControllerBase
+    StarMapConstellationService constellationService,
+    StarMapSnapshotService snapshotService) : ControllerBase
 {
     public sealed record CreateLinkRequest(
         string TargetIdOrKey,
@@ -140,6 +141,23 @@ public sealed class StarMapController(
             rootId = resolved.Id;
         }
 
+        if (normalizedMode == StarMapConstellationService.ModeOverview)
+        {
+            var overview = await snapshotService.GetOrRequestOverviewAsync(
+                accessible,
+                currentWorkspaceId,
+                current.PrincipalId,
+                current.IsInstanceAdmin,
+                projectId,
+                cycleId,
+                includeClosed,
+                maxNodes ?? StarMapConstellationService.DefaultMaxNodes,
+                windowDays ?? StarMapConstellationService.DefaultWindowDays,
+                forceRefresh,
+                ct);
+            return Ok(overview);
+        }
+
         var graph = await constellationService.BuildConstellationAsync(
             accessible,
             projectId,
@@ -156,6 +174,71 @@ public sealed class StarMapController(
             currentWorkspaceId,
             current.PrincipalId);
         return Ok(graph);
+    }
+
+    [HttpPost("starmap/overview/refresh")]
+    [EndpointName("refreshStarMapOverview")]
+    [ProducesResponseType<StarMapSnapshotStatusResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<StarMapSnapshotStatusResponse>> RefreshOverview(
+        [FromBody] StarMapOverviewRefreshRequest req,
+        CancellationToken ct = default)
+    {
+        if (!req.ProjectId.HasValue && !req.CycleId.HasValue)
+        {
+            return BadRequest(new ApiErrorResponse("invalid_starmap_scope", "全览星图刷新必须指定范围（projectId 或 cycleId）。"));
+        }
+
+        if (req.MaxNodes.HasValue && (req.MaxNodes.Value < 1 || req.MaxNodes.Value > StarMapConstellationService.HardMaxNodes))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_max_nodes", $"maxNodes 必须在 1 到 {StarMapConstellationService.HardMaxNodes} 之间。"));
+        }
+
+        if (req.WindowDays.HasValue && (req.WindowDays.Value < 0 || req.WindowDays.Value > StarMapConstellationService.HardWindowDays))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_window_days", $"windowDays 必须在 0 到 {StarMapConstellationService.HardWindowDays} 之间。"));
+        }
+
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        if (wsResult.ToErrorActionResult(this) is { } wsError)
+        {
+            return wsError;
+        }
+        if (wsResult.Workspace is null)
+        {
+            return BadRequest(new ApiErrorResponse("workspace_required", "未找到当前 Workspace。"));
+        }
+
+        var currentWorkspaceId = wsResult.Workspace.Id;
+        var accessible = await accessService.GetAccessibleProjectIdsAsync(
+            current.PrincipalId, AclRole.Viewer, currentWorkspaceId, ct);
+
+        if (req.ProjectId.HasValue && !accessible.Contains(req.ProjectId.Value))
+        {
+            return Forbid();
+        }
+
+        if (req.CycleId.HasValue && !await db.Cycles.AnyAsync(c => c.Id == req.CycleId.Value && c.WorkspaceId == currentWorkspaceId, ct))
+        {
+            return NotFound(new ApiErrorResponse("cycle_not_found", "指定的 Cycle 不存在。"));
+        }
+
+        var status = await snapshotService.EnqueueRefreshAsync(
+            accessible,
+            currentWorkspaceId,
+            current.PrincipalId,
+            current.IsInstanceAdmin,
+            req.ProjectId,
+            req.CycleId,
+            req.IncludeClosed,
+            req.MaxNodes ?? StarMapConstellationService.DefaultMaxNodes,
+            req.WindowDays ?? StarMapConstellationService.DefaultWindowDays,
+            ct);
+        return Accepted(status);
     }
 
     [HttpPost("tasks/{idOrKey}/links")]

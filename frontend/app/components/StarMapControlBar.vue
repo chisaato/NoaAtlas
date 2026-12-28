@@ -5,8 +5,9 @@ import {
   STARMAP_FANOUT_OPTIONS,
   STARMAP_WINDOW_OPTIONS,
   describeStarMapHint,
+  describeStarMapSnapshotBanner,
   formatSnapshotAge,
-  refreshCooldownLeftSeconds
+  isStarMapSnapshotPending
 } from '../utils/starMapView'
 
 const props = defineProps<{
@@ -21,7 +22,7 @@ const emit = defineEmits<{
 const view = useStarMapView()
 const isFocus = computed(() => view.mode.value === 'focus')
 
-// 每秒推进，驱动快照相对时间与刷新冷却倒计时
+// 定时推进，驱动快照完成相对时间展示
 const nowMs = ref(Date.now())
 let timer: ReturnType<typeof setInterval> | null = null
 onMounted(() => {
@@ -32,8 +33,10 @@ onBeforeUnmount(() => {
 })
 
 const hint = computed(() => describeStarMapHint(props.graph, view.includeClosed.value))
-const cooldownLeft = computed(() => refreshCooldownLeftSeconds(view.lastForceRefreshAt.value, nowMs.value))
-const snapshotAge = computed(() => formatSnapshotAge(props.graph.cachedAt, nowMs.value))
+const snapshotBanner = computed(() => describeStarMapSnapshotBanner(props.graph))
+const isSnapshotPending = computed(() => !isFocus.value && isStarMapSnapshotPending(props.graph.snapshotStatus))
+const snapshotCompletedAt = computed(() => props.graph.snapshotCompletedAt ?? props.graph.cachedAt)
+const snapshotAge = computed(() => formatSnapshotAge(snapshotCompletedAt.value, nowMs.value))
 const showTruncationShortcuts = computed(() => !isFocus.value && props.graph.truncated)
 
 function applyActiveOnly() {
@@ -62,7 +65,8 @@ function applyRecentWeek() {
           size="sm"
         />
         <span v-if="isFocus" class="font-medium text-default">{{ view.rootTask.value }}</span>
-        <span v-else class="tabular-nums">{{ snapshotAge }}生成</span>
+        <span v-else-if="snapshotCompletedAt" class="tabular-nums">{{ snapshotAge }}生成</span>
+        <span v-else-if="isSnapshotPending" class="tabular-nums">首次后台生成中…</span>
         <span class="tabular-nums">{{ hint.text }}</span>
       </div>
 
@@ -121,13 +125,39 @@ function applyRecentWeek() {
             color="neutral"
             variant="soft"
             icon="i-lucide-refresh-cw"
-            :label="cooldownLeft > 0 ? `刷新快照（${cooldownLeft}s）` : '刷新快照'"
-            :disabled="cooldownLeft > 0 || loading"
-            :loading="loading"
-            @click="view.requestForceRefresh()"
+            :label="isSnapshotPending ? '后台生成中…' : '后台刷新'"
+            :disabled="view.refreshSubmitting.value || loading"
+            :loading="isSnapshotPending || view.refreshSubmitting.value || loading"
+            @click="view.requestOverviewRefresh()"
           />
         </template>
       </div>
+    </div>
+
+    <div
+      v-if="snapshotBanner"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-1.5"
+      :class="snapshotBanner.tone === 'error' ? 'border-error/40 bg-error/5 text-error' : 'border-info/30 bg-info/5 text-default'"
+    >
+      <div class="flex items-center gap-2 min-w-0">
+        <UIcon
+          :name="snapshotBanner.tone === 'error' ? 'i-lucide-alert-triangle' : 'i-lucide-loader-circle'"
+          class="size-3.5 shrink-0"
+          :class="snapshotBanner.tone === 'error' ? 'text-error' : 'text-info animate-spin'"
+        />
+        <span class="font-medium">{{ snapshotBanner.text }}</span>
+        <span v-if="snapshotBanner.detail" class="truncate text-muted">{{ snapshotBanner.detail }}</span>
+      </div>
+      <UButton
+        v-if="snapshotBanner.status === 'Failed'"
+        size="xs"
+        color="error"
+        variant="soft"
+        icon="i-lucide-rotate-cw"
+        label="重新生成"
+        :loading="view.refreshSubmitting.value"
+        @click="view.requestOverviewRefresh()"
+      />
     </div>
 
     <div v-if="showTruncationShortcuts" class="flex flex-wrap items-center gap-2">

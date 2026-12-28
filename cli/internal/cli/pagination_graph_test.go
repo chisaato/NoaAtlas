@@ -210,12 +210,12 @@ func TestGetTasksAndQuery_CursorPaginationAndAll(t *testing.T) {
 
 func TestGraph_IncludeClosedMaxNodesAndGuardNotices(t *testing.T) {
 	var (
-		mu              sync.Mutex
-		lastQuery       url.Values
-		respTruncated   bool
-		respTotalNodes  int32
-		respOmitted     int32
-		respAppliedMax  int32
+		mu             sync.Mutex
+		lastQuery      url.Values
+		respTruncated  bool
+		respTotalNodes int32
+		respOmitted    int32
+		respAppliedMax int32
 	)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -337,5 +337,89 @@ func TestGraph_IncludeClosedMaxNodesAndGuardNotices(t *testing.T) {
 	// 3. 负数 --max-nodes 报错
 	if _, _, err := runAtlasCmd(t, "graph", "-p", "NOA", "--max-nodes", "-1"); err == nil {
 		t.Fatalf("expected error for negative --max-nodes")
+	}
+}
+
+func TestGraph_SnapshotStatusNotices(t *testing.T) {
+	var (
+		mu      sync.Mutex
+		status  string
+		snapErr string
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/meta":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"apiVersion":   2,
+				"capabilities": []string{"starmap.constellation"},
+			})
+		case "/api/projects":
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{
+					"id":        testProjectID,
+					"name":      "NoaAtlas Core",
+					"keyPrefix": "NOA",
+				},
+			})
+		case "/api/starmap":
+			mu.Lock()
+			st, se := status, snapErr
+			mu.Unlock()
+			resp := map[string]any{
+				"nodes": []map[string]any{},
+				"edges": []map[string]any{},
+			}
+			if st != "" {
+				resp["snapshotStatus"] = st
+			}
+			if se != "" {
+				resp["snapshotError"] = se
+			}
+			_ = json.NewEncoder(w).Encode(resp)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("ATLAS_API_URL", srv.URL)
+	t.Setenv("ATLAS_TOKEN", "pat-test")
+
+	cases := []struct {
+		name     string
+		status   string
+		snapErr  string
+		wantSub  string
+		wantNone bool
+	}{
+		{name: "ready stays silent", status: "Ready", wantNone: true},
+		{name: "queued notice", status: "Queued", wantSub: "排队等待后台生成"},
+		{name: "running notice", status: "Running", wantSub: "正在后台生成中"},
+		{name: "failed notice with error", status: "Failed", snapErr: "db timeout", wantSub: "db timeout"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mu.Lock()
+			status = tc.status
+			snapErr = tc.snapErr
+			mu.Unlock()
+			_, stderr, err := runAtlasCmd(t, "graph", "-p", "NOA")
+			if err != nil {
+				t.Fatalf("atlas graph failed: %v", err)
+			}
+			if tc.wantNone {
+				if stderr != "" {
+					t.Fatalf("expected empty stderr, got %q", stderr)
+				}
+				return
+			}
+			if !strings.Contains(stderr, tc.wantSub) {
+				t.Fatalf("expected stderr to contain %q, got %q", tc.wantSub, stderr)
+			}
+		})
 	}
 }

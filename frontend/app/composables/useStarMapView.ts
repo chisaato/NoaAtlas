@@ -16,9 +16,9 @@ export function useStarMapView() {
   const maxFanout = useState<number>('atlas-starmap-fanout', () => STARMAP_DEFAULT_FANOUT)
   const windowDays = useState<number>('atlas-starmap-window', () => STARMAP_DEFAULT_WINDOW_DAYS)
   const includeClosed = useState<boolean>('atlas-starmap-include-closed', () => false)
-  // 递增即请求一次带 forceRefresh 的重新拉取
+  // 递增即触发一次持久化全览快照后台刷新（POST /api/starmap/overview/refresh）
   const refreshNonce = useState<number>('atlas-starmap-refresh-nonce', () => 0)
-  const lastForceRefreshAt = useState<number | null>('atlas-starmap-last-refresh', () => null)
+  const refreshSubmitting = useState<boolean>('atlas-starmap-refresh-submitting', () => false)
 
   const mode = computed(() => resolveStarMapMode(rootTask.value))
 
@@ -30,8 +30,7 @@ export function useStarMapView() {
     rootTask.value = null
   }
 
-  function requestForceRefresh() {
-    lastForceRefreshAt.value = Date.now()
+  function requestOverviewRefresh() {
     refreshNonce.value += 1
   }
 
@@ -50,11 +49,11 @@ export function useStarMapView() {
     windowDays,
     includeClosed,
     refreshNonce,
-    lastForceRefreshAt,
+    refreshSubmitting,
     mode,
     focusOn,
     backToOverview,
-    requestForceRefresh,
+    requestOverviewRefresh,
     consumeRoute
   }
 }

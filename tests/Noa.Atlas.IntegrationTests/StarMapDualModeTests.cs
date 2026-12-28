@@ -64,6 +64,7 @@ public sealed class StarMapDualModeTests
 
         Assert.Equal("focus", focus.GetProperty("mode").GetString());
         Assert.False(focus.GetProperty("isCached").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, focus.GetProperty("snapshotStatus").ValueKind);
         Assert.Equal(2, focus.GetProperty("maxFanoutPerNode").GetInt32());
         Assert.Equal(3, focus.GetProperty("omittedFanoutCount").GetInt32());
         Assert.True(focus.GetProperty("truncated").GetBoolean());
@@ -107,12 +108,14 @@ public sealed class StarMapDualModeTests
 
         await BackdateTaskAsync(factory, oldClosed.Id, DateTimeOffset.UtcNow.AddDays(-90));
 
-        // 1. 首次查询 Overview (windowDays=30, includeClosed=true)：保留 activeTask + recentClosed，排除 90 天前的 oldClosed，isCached=false
+        // 1. 首次查询 Overview (windowDays=30, includeClosed=true)：同步落库 Ready，保留 activeTask + recentClosed，排除 90 天前的 oldClosed
         var firstRes = await client.GetAsync($"/api/starmap?mode=overview&projectId={projId}&windowDays=30&includeClosed=true");
         Assert.Equal(HttpStatusCode.OK, firstRes.StatusCode);
         var first = await firstRes.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("overview", first.GetProperty("mode").GetString());
         Assert.False(first.GetProperty("isCached").GetBoolean());
+        Assert.Equal("Ready", first.GetProperty("snapshotStatus").GetString());
+        Assert.NotEqual(JsonValueKind.Null, first.GetProperty("snapshotCompletedAt").ValueKind);
         Assert.Equal(30, first.GetProperty("windowDays").GetInt32());
 
         var firstIds = first.GetProperty("nodes").EnumerateArray().Select(n => n.GetProperty("id").GetGuid()).ToHashSet();
@@ -120,24 +123,87 @@ public sealed class StarMapDualModeTests
         Assert.Contains(recentClosed.Id, firstIds);
         Assert.DoesNotContain(oldClosed.Id, firstIds);
 
-        // 2. 紧接着相同参数再次请求应命中缓存 isCached=true
+        // 2. 紧接着相同参数再次请求应命中数据库持久化快照 isCached=true
         var secondRes = await client.GetAsync($"/api/starmap?mode=overview&projectId={projId}&windowDays=30&includeClosed=true");
         Assert.Equal(HttpStatusCode.OK, secondRes.StatusCode);
         var second = await secondRes.Content.ReadFromJsonAsync<JsonElement>();
         Assert.True(second.GetProperty("isCached").GetBoolean());
+        Assert.Equal("Ready", second.GetProperty("snapshotStatus").GetString());
 
-        // 3. forceRefresh=true 首次允许绕过缓存重算（isCached=false），紧接着 15s 冷却内再次 forceRefresh 返回缓存快照
-        var refreshedRes = await client.GetAsync($"/api/starmap?mode=overview&projectId={projId}&windowDays=30&includeClosed=true&forceRefresh=true");
-        Assert.Equal(HttpStatusCode.OK, refreshedRes.StatusCode);
-        var refreshed = await refreshedRes.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.False(refreshed.GetProperty("isCached").GetBoolean());
+        // 3. 新建任务后，POST /api/starmap/overview/refresh 返回 202 并触发后台 Worker 重算
+        var addedTask = await CreateTaskAsync(client, projId, "Newly Added Task");
+        var refreshRes = await client.PostAsJsonAsync("/api/starmap/overview/refresh", new
+        {
+            projectId = projId,
+            windowDays = 30,
+            includeClosed = true
+        });
+        Assert.Equal(HttpStatusCode.Accepted, refreshRes.StatusCode);
+        var refreshBody = await refreshRes.Content.ReadFromJsonAsync<JsonElement>();
+        var snapshotId = refreshBody.GetProperty("snapshotId").GetGuid();
+        var scopeKey = refreshBody.GetProperty("scopeKey").GetString()!;
+        Assert.True(refreshBody.GetProperty("hasPayload").GetBoolean());
+        Assert.Contains(refreshBody.GetProperty("status").GetString(), new[] { "Queued", "Running", "Ready" });
 
-        var throttledRes = await client.GetAsync($"/api/starmap?mode=overview&projectId={projId}&windowDays=30&includeClosed=true&forceRefresh=true");
-        Assert.Equal(HttpStatusCode.OK, throttledRes.StatusCode);
-        var throttled = await throttledRes.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.True(throttled.GetProperty("isCached").GetBoolean());
+        // 轮询等待后台 Worker 将新任务写入持久化快照
+        JsonElement updatedGraph = default;
+        var foundNewTask = false;
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            var pollRes = await client.GetAsync($"/api/starmap?mode=overview&projectId={projId}&windowDays=30&includeClosed=true");
+            Assert.Equal(HttpStatusCode.OK, pollRes.StatusCode);
+            updatedGraph = await pollRes.Content.ReadFromJsonAsync<JsonElement>();
+            var ids = updatedGraph.GetProperty("nodes").EnumerateArray().Select(n => n.GetProperty("id").GetGuid()).ToHashSet();
+            if (updatedGraph.GetProperty("snapshotStatus").GetString() == "Ready" && ids.Contains(addedTask.Id))
+            {
+                foundNewTask = true;
+                break;
+            }
+            await Task.Delay(100);
+        }
+        Assert.True(foundNewTask, "后台快照 Worker 应在超时前完成刷新并包含新增任务。");
+        Assert.True(updatedGraph.GetProperty("isCached").GetBoolean());
+        var completedAtAfterFirstRefresh = updatedGraph.GetProperty("snapshotCompletedAt").GetDateTimeOffset();
 
-        // 4. windowDays=0 仅保留未关闭活跃任务
+        // 4. 彻底移除 15s 冷却：Ready 后立刻再新建任务并调用 forceRefresh=true / POST refresh，立即再次生效且不产生重复快照行
+        var secondAddedTask = await CreateTaskAsync(client, projId, "Immediate Second Refresh Task");
+        var forceRes = await client.GetAsync($"/api/starmap?mode=overview&projectId={projId}&windowDays=30&includeClosed=true&forceRefresh=true");
+        Assert.Equal(HttpStatusCode.OK, forceRes.StatusCode);
+
+        // 幂等重复触发不应生成多条快照记录
+        var dupRefreshRes = await client.PostAsJsonAsync("/api/starmap/overview/refresh", new
+        {
+            projectId = projId,
+            windowDays = 30,
+            includeClosed = true
+        });
+        Assert.Equal(HttpStatusCode.Accepted, dupRefreshRes.StatusCode);
+        var dupBody = await dupRefreshRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(snapshotId, dupBody.GetProperty("snapshotId").GetGuid());
+
+        var foundSecondTask = false;
+        var secondDeadline = DateTimeOffset.UtcNow.AddSeconds(10);
+        DateTimeOffset completedAtAfterSecondRefresh = default;
+        while (DateTimeOffset.UtcNow < secondDeadline)
+        {
+            var pollRes = await client.GetAsync($"/api/starmap?mode=overview&projectId={projId}&windowDays=30&includeClosed=true");
+            Assert.Equal(HttpStatusCode.OK, pollRes.StatusCode);
+            var body = await pollRes.Content.ReadFromJsonAsync<JsonElement>();
+            var ids = body.GetProperty("nodes").EnumerateArray().Select(n => n.GetProperty("id").GetGuid()).ToHashSet();
+            if (body.GetProperty("snapshotStatus").GetString() == "Ready" && ids.Contains(secondAddedTask.Id))
+            {
+                completedAtAfterSecondRefresh = body.GetProperty("snapshotCompletedAt").GetDateTimeOffset();
+                foundSecondTask = true;
+                break;
+            }
+            await Task.Delay(100);
+        }
+        Assert.True(foundSecondTask, "移除 15s 冷却后，立即再次刷新应在后台完成并包含第二个新增任务。");
+        Assert.True(completedAtAfterSecondRefresh >= completedAtAfterFirstRefresh);
+        Assert.Equal(1, await CountSnapshotsByScopeKeyAsync(factory, scopeKey));
+
+        // 5. windowDays=0 仅保留未关闭活跃任务
         var activeOnlyRes = await client.GetAsync($"/api/starmap?mode=overview&projectId={projId}&windowDays=0&includeClosed=true");
         Assert.Equal(HttpStatusCode.OK, activeOnlyRes.StatusCode);
         var activeOnlyIds = (await activeOnlyRes.Content.ReadFromJsonAsync<JsonElement>())
@@ -167,5 +233,18 @@ public sealed class StarMapDualModeTests
         cmd.Parameters.AddWithValue("ts", timestamp);
         cmd.Parameters.AddWithValue("id", taskId);
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<long> CountSnapshotsByScopeKeyAsync(AtlasWebApplicationFactory factory, string scopeKey)
+    {
+        using var scope = factory.Services.CreateScope();
+        var connStr = scope.ServiceProvider.GetRequiredService<IConfiguration>()
+            .GetSection("ConnectionStrings:Default").Value!;
+        await using var conn = new NpgsqlConnection(connStr);
+        await conn.OpenAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM issues.starmap_snapshots WHERE scope_key = @key";
+        cmd.Parameters.AddWithValue("key", scopeKey);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync());
     }
 }

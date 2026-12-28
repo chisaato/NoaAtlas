@@ -110,3 +110,20 @@ public sealed class AttachmentConfiguration : IEntityTypeConfiguration<Attachmen
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+public sealed class StarMapSnapshotConfiguration : IEntityTypeConfiguration<StarMapSnapshot>
+{
+    public void Configure(EntityTypeBuilder<StarMapSnapshot> e)
+    {
+        e.ToTable("starmap_snapshots");
+        e.HasKey(x => x.Id);
+        e.Property(x => x.ScopeKey).HasMaxLength(256).IsRequired();
+        e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16).IsRequired();
+        e.Property(x => x.PayloadJson).HasColumnType("jsonb");
+        e.Property(x => x.LastError).HasMaxLength(500);
+        e.HasIndex(x => x.ScopeKey).IsUnique();
+        e.HasIndex(x => x.Status);
+        e.HasIndex(x => x.LastAccessedAt);
+        e.HasIndex(x => x.WorkspaceId);
+    }
+}

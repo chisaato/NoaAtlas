@@ -44,6 +44,7 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
     public DbSet<SavedView> SavedViews => Set<SavedView>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
+    public DbSet<StarMapSnapshot> StarMapSnapshots => Set<StarMapSnapshot>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

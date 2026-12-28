@@ -135,6 +135,7 @@ public sealed class OpenApiContractTests
             ("/api/admin/invites/{id}", "delete", "revokeAdminInvite"),
             // StarMapController, TaskLinkTypesController & McpController
             ("/api/starmap", "get", "getStarMapConstellation"),
+            ("/api/starmap/overview/refresh", "post", "refreshStarMapOverview"),
             ("/api/link-types", "get", "listLinkTypes"),
             ("/api/admin/link-types/templates", "get", "listAdminLinkTypeTemplates"),
             ("/api/admin/link-types/apply-template", "post", "applyAdminLinkTypeTemplate"),
@@ -227,6 +228,7 @@ public sealed class OpenApiContractTests
             "AdminInviteItemResponse",
             "AdminCreatedInviteResponse",
             "StarMapConstellationResponse",
+            "StarMapSnapshotStatusResponse",
             "StarMapNodeResponse",
             "StarMapEdgeResponse",
             "TaskLinkTypeResponse",
@@ -260,6 +262,8 @@ public sealed class OpenApiContractTests
             paths["/api/views"]?["post"]?["responses"]?["201"]?["content"]?["application/json"]?["schema"]?["$ref"]?.GetValue<string>());
         Assert.Equal("#/components/schemas/CreatedApiTokenResponse",
             paths["/api/tokens"]?["post"]?["responses"]?["201"]?["content"]?["application/json"]?["schema"]?["$ref"]?.GetValue<string>());
+        Assert.Equal("#/components/schemas/StarMapSnapshotStatusResponse",
+            paths["/api/starmap/overview/refresh"]?["post"]?["responses"]?["202"]?["content"]?["application/json"]?["schema"]?["$ref"]?.GetValue<string>());
 
         // 验证整数字段不会被 .NET 10 AllowReadingFromString 导出为 anyOf [integer, string]
         var taskCountSchema = schemas["ProjectResponse"]?["properties"]?["taskCount"]?.AsObject();
@@ -285,6 +289,7 @@ public sealed class OpenApiContractTests
             "TaskLinkSemantics",
             "TaskLinkDirection",
             "ViewDisplayType",
+            "StarMapSnapshotStatus",
             "WorkspaceRole",
             "SignupPolicy"
         })
