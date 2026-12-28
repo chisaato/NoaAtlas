@@ -27,6 +27,8 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 		blocks    []string
 		blockedBy []string
 		body      string
+		bodyFile  string
+		attach    attachOptions
 	)
 
 	cmd := &cobra.Command{
@@ -34,6 +36,13 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 		Short: "Create a new task",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			bodyText, _, err := readTextFlagOrFile(cmd, body, "body", bodyFile, "body-file")
+			if err != nil {
+				return err
+			}
+			if err := attach.validate(); err != nil {
+				return err
+			}
 			eff, err := config.ResolveEffective(*profileFlag)
 			if err != nil {
 				return err
@@ -55,7 +64,7 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 				Assignee: strings.TrimSpace(assignee),
 				Cycle:    strings.TrimSpace(cycle),
 				Parent:   strings.TrimSpace(parent),
-				Body:     body,
+				Body:     bodyText,
 			}
 
 			if len(args) == 1 && strings.TrimSpace(args[0]) != "" {
@@ -168,6 +177,22 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 				return err
 			}
 
+			if attach.active() {
+				_, links, err := uploadTaskAttachments(cmd, client, attach.files, created.ProjectId, created.Id)
+				if err != nil {
+					return fmt.Errorf("任务 %s 已创建，但%w", created.DisplayKey, err)
+				}
+				if attach.appendLinks {
+					current := ""
+					if created.DescriptionMd != nil {
+						current = *created.DescriptionMd
+					}
+					if _, err := client.PatchTask(cmd.Context(), created.DisplayKey, map[string]any{"descriptionMd": appendBlock(current, links)}); err != nil {
+						return fmt.Errorf("任务 %s 已创建且附件已上传，但追加附件链接到正文失败: %w", created.DisplayKey, err)
+					}
+				}
+			}
+
 			for _, rawTarget := range blocks {
 				target := strings.TrimSpace(rawTarget)
 				if target == "" {
@@ -207,6 +232,8 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 	cmd.Flags().StringSliceVar(&blocks, "blocks", nil, "Task key(s) that this new task blocks (repeatable)")
 	cmd.Flags().StringSliceVar(&blockedBy, "blocked-by", nil, "Task key(s) that block this new task (repeatable)")
 	cmd.Flags().StringVar(&body, "body", "", "Markdown description body")
+	cmd.Flags().StringVar(&bodyFile, "body-file", "", "Read Markdown description body from a UTF-8 file ('-' for stdin; mutually exclusive with --body)")
+	attach.bind(cmd)
 	return cmd
 }
 
@@ -304,7 +331,11 @@ func newAssignCmd(profileFlag *string) *cobra.Command {
 }
 
 func newCommentCmd(profileFlag *string) *cobra.Command {
-	var isAgentSummary bool
+	var (
+		isAgentSummary bool
+		bodyFile       string
+		attach         attachOptions
+	)
 
 	cmd := &cobra.Command{
 		Use:   "comment <KEY> [text]",
@@ -322,8 +353,22 @@ func newCommentCmd(profileFlag *string) *cobra.Command {
 
 			key := args[0]
 			var content string
-			if len(args) == 2 {
+			if len(args) == 2 && strings.TrimSpace(bodyFile) != "" {
+				return fmt.Errorf("评论内容位置参数与 --body-file 不能同时使用，请二选一")
+			}
+			if err := attach.validate(); err != nil {
+				return err
+			}
+			fileText, fromFile, err := readTextFlagOrFile(cmd, "", "body", bodyFile, "body-file")
+			if err != nil {
+				return err
+			}
+			if fromFile {
+				content = fileText
+			} else if len(args) == 2 {
 				content = args[1]
+			} else if attach.active() && attach.appendLinks {
+				// 仅上传附件并以链接作为评论正文，无需再打开编辑器
 			} else if isPipedStdin(cmd.InOrStdin()) {
 				raw, err := io.ReadAll(cmd.InOrStdin())
 				if err != nil {
@@ -349,6 +394,19 @@ func newCommentCmd(profileFlag *string) *cobra.Command {
 			}
 
 			content = strings.TrimSpace(content)
+			if attach.active() {
+				task, err := client.GetTask(cmd.Context(), key)
+				if err != nil {
+					return err
+				}
+				_, links, err := uploadTaskAttachments(cmd, client, attach.files, task.ProjectId, task.Id)
+				if err != nil {
+					return err
+				}
+				if attach.appendLinks {
+					content = strings.TrimSpace(appendBlock(content, links))
+				}
+			}
 			if content == "" {
 				return fmt.Errorf("评论内容不能为空")
 			}
@@ -362,11 +420,19 @@ func newCommentCmd(profileFlag *string) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&isAgentSummary, "agent-summary", false, "Mark comment as an agent summary")
+	cmd.Flags().StringVar(&bodyFile, "body-file", "", "Read comment text from a UTF-8 file ('-' for stdin; mutually exclusive with the text argument)")
+	attach.bind(cmd)
 	return cmd
 }
 
 func newPatchCmd(profileFlag *string) *cobra.Command {
-	var fromFile string
+	var (
+		fromFile     string
+		bodyFile     string
+		agentSummary string
+		summaryFile  string
+		attach       attachOptions
+	)
 
 	cmd := &cobra.Command{
 		Use:                "patch <KEY> [field=value ...]",
@@ -399,6 +465,24 @@ func newPatchCmd(profileFlag *string) *cobra.Command {
 			args := cmd.Flags().Args()
 			if len(args) < 1 {
 				return fmt.Errorf("accepts at least 1 arg(s), received 0")
+			}
+
+			bodyText, bodyProvided, err := readTextFlagOrFile(cmd, "", "body", bodyFile, "body-file")
+			if err != nil {
+				return err
+			}
+			summaryText, summaryProvided, err := readTextFlagOrFile(cmd, agentSummary, "agent-summary", summaryFile, "summary-file")
+			if err != nil {
+				return err
+			}
+			if summaryProvided && strings.TrimSpace(summaryText) == "" {
+				return fmt.Errorf("收口摘要内容不能为空")
+			}
+			if bodyFile == "-" && summaryFile == "-" {
+				return fmt.Errorf("--body-file 与 --summary-file 不能同时从 stdin 读取")
+			}
+			if err := attach.validate(); err != nil {
+				return err
 			}
 
 			eff, err := config.ResolveEffective(*profileFlag)
@@ -456,7 +540,14 @@ func newPatchCmd(profileFlag *string) *cobra.Command {
 				}
 			}
 
-			if diff.Empty() && len(addLabels) == 0 && len(removeLabels) == 0 {
+			if bodyProvided {
+				if diff.Body != nil {
+					return fmt.Errorf("--body-file 与 body=... / --from-file 中的正文不能同时指定")
+				}
+				diff.Body = &bodyText
+			}
+
+			if diff.Empty() && len(addLabels) == 0 && len(removeLabels) == 0 && !attach.active() && !summaryProvided {
 				_, err := fmt.Fprintf(cmd.OutOrStdout(), "No changes for %s.\n", task.DisplayKey)
 				return err
 			}
@@ -513,12 +604,18 @@ func newPatchCmd(profileFlag *string) *cobra.Command {
 				}
 			}
 			notifyWrite(eff.ProfileName, "tasks")
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Patched %s: %s\n", updated.DisplayKey, updated.Title)
-			return err
+			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Patched %s: %s\n", updated.DisplayKey, updated.Title); err != nil {
+				return err
+			}
+			return finishPatchExtras(cmd, client, updated, attach, summaryText, summaryProvided)
 		},
 	}
 
 	cmd.Flags().StringVarP(&fromFile, "from-file", "f", "", "Apply diff from a YAML frontmatter + Markdown file")
+	cmd.Flags().StringVar(&bodyFile, "body-file", "", "Replace task description with the content of a UTF-8 file ('-' for stdin)")
+	cmd.Flags().StringVar(&agentSummary, "agent-summary", "", "Post this text as an agent-summary comment after patching")
+	cmd.Flags().StringVar(&summaryFile, "summary-file", "", "Read the agent-summary comment from a UTF-8 file ('-' for stdin; mutually exclusive with --agent-summary)")
+	attach.bind(cmd)
 	return cmd
 }
 

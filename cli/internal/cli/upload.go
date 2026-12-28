@@ -26,17 +26,21 @@ func newUploadCmd(profileFlag *string) *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "upload <file>",
-		Short: "Upload a file or image attachment and print a Markdown link",
-		Args:  cobra.ExactArgs(1),
+		Use:   "upload <file>...",
+		Short: "Upload one or more file/image attachments and print Markdown links",
+		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			filePath := strings.TrimSpace(args[0])
-			info, err := os.Stat(filePath)
-			if err != nil {
-				return fmt.Errorf("无法读取本地文件 %q: %w", filePath, err)
-			}
-			if info.IsDir() {
-				return fmt.Errorf("%q 是目录，请指定要上传的文件", filePath)
+			filePaths := make([]string, 0, len(args))
+			for _, a := range args {
+				filePath := strings.TrimSpace(a)
+				info, err := os.Stat(filePath)
+				if err != nil {
+					return fmt.Errorf("无法读取本地文件 %q: %w", filePath, err)
+				}
+				if info.IsDir() {
+					return fmt.Errorf("%q 是目录，请指定要上传的文件", filePath)
+				}
+				filePaths = append(filePaths, filePath)
 			}
 
 			format, err := output.ParseFormat(outputFormat)
@@ -76,42 +80,58 @@ func newUploadCmd(profileFlag *string) *cobra.Command {
 				projectID = &id
 			}
 
-			uploaded, err := client.UploadAttachment(ctx, filePath, projectID, taskID)
-			if err != nil {
-				return err
+			payloads := make([]uploadOutputPayload, 0, len(filePaths))
+			for i, filePath := range filePaths {
+				uploaded, err := client.UploadAttachment(ctx, filePath, projectID, taskID)
+				if err != nil {
+					if len(filePaths) > 1 {
+						return fmt.Errorf("上传 %q 失败（已成功上传 %d/%d 个）: %w", filePath, i, len(filePaths), err)
+					}
+					return err
+				}
+				fullURL := resolveAttachmentURL(client.BaseURL(), uploaded.Url)
+				payload := uploadOutputPayload{
+					AttachmentResponse: *uploaded,
+					Markdown:           formatAttachmentMarkdown(uploaded.FileName, fullURL, uploaded.IsImage),
+				}
+				payload.Url = fullURL
+				payloads = append(payloads, payload)
 			}
-
-			fullURL := resolveAttachmentURL(client.BaseURL(), uploaded.Url)
-			md := formatAttachmentMarkdown(uploaded.FileName, fullURL, uploaded.IsImage)
 
 			out := cmd.OutOrStdout()
 			switch format {
 			case output.FormatJSON:
-				payload := uploadOutputPayload{
-					AttachmentResponse: *uploaded,
-					Markdown:           md,
+				// 单文件保持历史输出（单个对象），多文件输出对象数组
+				if len(payloads) == 1 {
+					return output.WriteJSON(out, payloads[0])
 				}
-				payload.Url = fullURL
-				return output.WriteJSON(out, payload)
+				return output.WriteJSON(out, payloads)
 			case output.FormatTable:
 				headers := []string{"ID", "NAME", "TYPE", "SIZE", "URL"}
-				rows := [][]string{{
-					uploaded.Id.String(),
-					uploaded.FileName,
-					uploaded.ContentType,
-					strconv.FormatInt(uploaded.SizeBytes, 10),
-					fullURL,
-				}}
+				rows := make([][]string, 0, len(payloads))
+				for _, p := range payloads {
+					rows = append(rows, []string{
+						p.Id.String(),
+						p.FileName,
+						p.ContentType,
+						strconv.FormatInt(p.SizeBytes, 10),
+						p.Url,
+					})
+				}
 				return output.WriteTable(out, headers, rows)
 			default:
-				_, err = fmt.Fprintln(out, md)
-				return err
+				for _, p := range payloads {
+					if _, err := fmt.Fprintln(out, p.Markdown); err != nil {
+						return err
+					}
+				}
+				return nil
 			}
 		},
 	}
 
-	cmd.Flags().StringVar(&taskFlag, "task", "", "Associate attachment with a task (KEY or ID)")
-	cmd.Flags().StringVar(&projectFlag, "project", "", "Associate attachment with a project (prefix, name, or ID)")
+	cmd.Flags().StringVar(&taskFlag, "task", "", "Associate attachment(s) with a task (KEY or ID)")
+	cmd.Flags().StringVar(&projectFlag, "project", "", "Associate attachment(s) with a project (prefix, name, or ID)")
 	cmd.Flags().StringVarP(&outputFormat, "output", "o", string(output.FormatMD), "Output format: md|json|table")
 	return cmd
 }

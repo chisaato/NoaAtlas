@@ -662,6 +662,11 @@ function confirmDeleteTask() {
                   />
                 </template>
               </LiveMarkdownEditor>
+              <TaskAttachmentsBar
+                :task-id="task.id"
+                :project-id="task.projectId"
+                :disabled="onlineRestricted || isLocalTaskId(task.id)"
+              />
             </div>
 
             <TaskDetailRelations

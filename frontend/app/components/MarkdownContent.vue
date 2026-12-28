@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { classifyAttachment, isPreviewableKind } from '~/utils/attachmentPreview'
 import { isProtectedAttachmentUrl } from '~/utils/attachments'
 import { parseMarkdownBlocks } from '~/utils/markdown'
 
@@ -15,6 +16,7 @@ const emit = defineEmits<{
 
 const config = useRuntimeConfig()
 const api = useAtlasApi()
+const preview = useAttachmentPreview()
 
 const blobUrlMap = reactive<Record<string, string>>({})
 const pendingBlobLoads = new Set<string>()
@@ -74,6 +76,15 @@ async function openProtectedLink(url: string) {
     return
   }
   try {
+    // 可预览的文本类附件（.md/.txt/.json）优先走只读预览面板；其余保持新标签页打开
+    if (preview.hostMounted.value) {
+      const content = await api.fetchAttachmentContent(url)
+      const name = content.fileName ?? ''
+      if (isPreviewableKind(classifyAttachment(name, content.contentType)) && classifyAttachment(name, content.contentType) !== 'image') {
+        preview.open({ url, fileName: name || '附件', contentType: content.contentType, sizeBytes: content.blob.size })
+        return
+      }
+    }
     const objectUrl = blobUrlMap[url] ?? await api.fetchAttachmentBlobUrl(url)
     blobUrlMap[url] = objectUrl
     window.open(objectUrl, '_blank', 'noopener,noreferrer')

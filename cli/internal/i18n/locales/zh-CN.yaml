@@ -92,3 +92,23 @@ usage.heading.flags: 参数选项
 usage.heading.global_flags: 全局选项
 usage.heading.help_topics: 更多帮助主题
 usage.heading.usage: 用法
+cmd.attachments.short: "列出、下载或删除任务/项目附件"
+cmd.attachments.ls.short: "列出任务或项目的附件"
+cmd.attachments.dl.short: "使用当前凭据下载附件"
+cmd.attachments.rm.short: "删除附件"
+flag.create.body-file: "从 UTF-8 文件读取 Markdown 正文（'-' 表示 stdin；与 --body 互斥）"
+flag.create.attach: "上传本地文件并绑定到新任务（可重复指定）"
+flag.create.append-attach-links: "将已上传附件的 Markdown 链接追加到任务正文"
+flag.comment.body-file: "从 UTF-8 文件读取评论内容（'-' 表示 stdin；与位置参数文本互斥）"
+flag.comment.attach: "上传本地文件并绑定到任务（可重复指定）"
+flag.comment.append-attach-links: "将已上传附件的 Markdown 链接追加到评论内容"
+flag.patch.body-file: "用 UTF-8 文件内容替换任务描述（'-' 表示 stdin）"
+flag.patch.agent-summary: "更新完成后以 agent-summary 形式发布该文本评论"
+flag.patch.summary-file: "从 UTF-8 文件读取收口摘要评论（'-' 表示 stdin；与 --agent-summary 互斥）"
+flag.patch.attach: "上传本地文件并绑定到任务（可重复指定）"
+flag.patch.append-attach-links: "将已上传附件的 Markdown 链接追加到任务正文"
+flag.attachments.ls.task: "列出指定任务的附件（KEY 或 ID）"
+flag.attachments.ls.project: "列出指定项目的附件（前缀、名称或 ID）"
+flag.attachments.ls.output: "输出格式：table|json|yaml"
+flag.attachments.dl.output: "保存位置：文件或目录（'-' 输出到 stdout；默认使用服务端文件名保存到当前目录）"
+flag.attachments.dl.force: "目标文件已存在时覆盖"

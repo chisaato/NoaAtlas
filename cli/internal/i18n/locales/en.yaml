@@ -92,3 +92,23 @@ usage.heading.flags: Flags
 usage.heading.global_flags: Global Flags
 usage.heading.help_topics: Additional help topics
 usage.heading.usage: Usage
+cmd.attachments.short: "List, download or delete task/project attachments"
+cmd.attachments.ls.short: "List attachments of a task or project"
+cmd.attachments.dl.short: "Download an attachment with the current credentials"
+cmd.attachments.rm.short: "Delete an attachment"
+flag.create.body-file: "Read the Markdown body from a UTF-8 file ('-' for stdin; exclusive with --body)"
+flag.create.attach: "Upload local file(s) and bind them to the new task (repeatable)"
+flag.create.append-attach-links: "Append Markdown links of uploaded attachments to the task body"
+flag.comment.body-file: "Read the comment text from a UTF-8 file ('-' for stdin; exclusive with the text argument)"
+flag.comment.attach: "Upload local file(s) and bind them to the task (repeatable)"
+flag.comment.append-attach-links: "Append Markdown links of uploaded attachments to the comment"
+flag.patch.body-file: "Replace the task description with a UTF-8 file ('-' for stdin)"
+flag.patch.agent-summary: "Post this text as an agent-summary comment after patching"
+flag.patch.summary-file: "Read the agent-summary comment from a UTF-8 file ('-' for stdin; exclusive with --agent-summary)"
+flag.patch.attach: "Upload local file(s) and bind them to the task (repeatable)"
+flag.patch.append-attach-links: "Append Markdown links of uploaded attachments to the task body"
+flag.attachments.ls.task: "List attachments of a task (KEY or ID)"
+flag.attachments.ls.project: "List attachments of a project (prefix, name, or ID)"
+flag.attachments.ls.output: "Output format: table|json|yaml"
+flag.attachments.dl.output: "Destination file or directory ('-' for stdout; default: server file name in the current directory)"
+flag.attachments.dl.force: "Overwrite the destination file if it already exists"

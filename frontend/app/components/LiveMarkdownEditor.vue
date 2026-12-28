@@ -241,6 +241,7 @@ async function uploadAndInsert(file: File) {
       taskId: props.taskId
     })
     const fullUrl = api.authClient.resolveUrl(uploaded.url)
+    useAttachmentPreview().bumpAttachmentsVersion()
     const editor = uEditorRef.value?.editor
 
     if (!sourceMode.value && editor) {

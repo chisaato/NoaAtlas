@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -114,4 +115,37 @@ func (c *AtlasClient) DeleteAttachment(ctx context.Context, id openapi_types.UUI
 		return parseAPIError(resp.StatusCode(), resp.Body)
 	}
 	return nil
+}
+
+// DownloadAttachment 以当前认证身份下载附件内容，返回响应体与服务端声明的文件名（可能为空）。
+// 调用方负责关闭返回的 io.ReadCloser。
+func (c *AtlasClient) DownloadAttachment(ctx context.Context, id openapi_types.UUID) (io.ReadCloser, string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/attachments/"+id.String(), nil)
+	if err != nil {
+		return nil, "", err
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	if c.workspace != "" {
+		req.Header.Set(WorkspaceHeaderName, c.workspace)
+	}
+	httpClient := c.httpClient
+	if httpClient == nil {
+		httpClient = &http.Client{}
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		defer func() { _ = resp.Body.Close() }()
+		respBytes, _ := io.ReadAll(resp.Body)
+		return nil, "", parseAPIError(resp.StatusCode, respBytes)
+	}
+	fileName := ""
+	if _, params, err := mime.ParseMediaType(resp.Header.Get("Content-Disposition")); err == nil {
+		fileName = params["filename"]
+	}
+	return resp.Body, fileName, nil
 }

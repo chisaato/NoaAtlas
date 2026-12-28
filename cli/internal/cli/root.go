@@ -110,6 +110,7 @@ func NewRootCmdWithArgs(rawArgs []string) *cobra.Command {
 	rootCmd.AddCommand(newLinkCmd(&profileFlag))
 	rootCmd.AddCommand(newUnlinkCmd(&profileFlag))
 	rootCmd.AddCommand(newUploadCmd(&profileFlag))
+	rootCmd.AddCommand(newAttachmentsCmd(&profileFlag))
 	rootCmd.AddCommand(newJqlCmd(&profileFlag))
 	rootCmd.AddCommand(newQueryCmd(&profileFlag))
 	rootCmd.AddCommand(newGraphCmd(&profileFlag))

@@ -58,6 +58,51 @@ public static partial class AttachmentContentValidator
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DangerousMarkupRegex();
 
+    [GeneratedRegex(@"(`+)[^\r\n]*?\1", RegexOptions.CultureInvariant)]
+    private static partial Regex InlineCodeRegex();
+
+    // 剥离围栏代码块（``` / ~~~，未闭合则延伸到文末）与行内代码
+    private static string StripMarkdownCode(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+        char fenceChar = '\0';
+        var fenceLen = 0;
+        foreach (var rawLine in text.Split('\n'))
+        {
+            var line = rawLine.TrimEnd('\r');
+            var trimmed = line.TrimStart(' ');
+            var indent = line.Length - trimmed.Length;
+            if (fenceChar == '\0')
+            {
+                if (indent <= 3 && trimmed.Length >= 3 && (trimmed[0] == '`' || trimmed[0] == '~'))
+                {
+                    var c = trimmed[0];
+                    var n = 0;
+                    while (n < trimmed.Length && trimmed[n] == c) n++;
+                    // 反引号围栏的 info 串不得含反引号，否则属于行内代码
+                    if (n >= 3 && !(c == '`' && trimmed.AsSpan(n).Contains('`')))
+                    {
+                        fenceChar = c;
+                        fenceLen = n;
+                        continue;
+                    }
+                }
+                sb.Append(InlineCodeRegex().Replace(line, " ")).Append('\n');
+            }
+            else if (indent <= 3 && trimmed.Length >= fenceLen)
+            {
+                var n = 0;
+                while (n < trimmed.Length && trimmed[n] == fenceChar) n++;
+                if (n >= fenceLen && string.IsNullOrWhiteSpace(trimmed[n..]))
+                {
+                    fenceChar = '\0';
+                    fenceLen = 0;
+                }
+            }
+        }
+        return sb.ToString();
+    }
+
     public static bool IsImage(string contentType) =>
         contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
 
@@ -177,7 +222,11 @@ public static partial class AttachmentContentValidator
         }
 
         // 拒绝含 SVG/HTML/脚本标记的伪造文本载荷
-        if (DangerousMarkupRegex().IsMatch(text))
+        // Markdown 允许在围栏/行内代码中书写标记示例，仅检查剥离代码后的裸文本
+        var scanText = string.Equals(candidateTextMime, "text/markdown", StringComparison.OrdinalIgnoreCase)
+            ? StripMarkdownCode(text)
+            : text;
+        if (DangerousMarkupRegex().IsMatch(scanText))
         {
             return Invalid("unsafe_text_payload", "检测到疑似 SVG、HTML 或脚本标记，已拒绝上传。");
         }
