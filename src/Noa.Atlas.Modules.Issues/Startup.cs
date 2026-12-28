@@ -73,6 +73,7 @@ public sealed class Startup : StartupBase
             options.AddInterceptors(sp.GetRequiredService<CoAuthorAuditInterceptor>());
         });
 
+        services.AddMemoryCache();
         services.AddSingleton<JwtSigningKeyProvider>();
         services.AddSingleton<PasswordService>();
         services.AddSingleton<JwtTokenService>();

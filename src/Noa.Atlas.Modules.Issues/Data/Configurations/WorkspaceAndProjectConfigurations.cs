@@ -130,7 +130,7 @@ public sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
         e.Property(x => x.Visibility).HasConversion<string>().HasMaxLength(16).IsRequired();
 
         e.HasIndex(x => x.Path).HasMethod("gist");
-        e.HasIndex(x => x.KeyPrefix).IsUnique().HasFilter("key_prefix IS NOT NULL");
+        e.HasIndex(x => new { x.WorkspaceId, x.KeyPrefix }).IsUnique().HasFilter("key_prefix IS NOT NULL");
         e.HasIndex(x => x.OwnerPrincipalId);
         e.HasIndex(x => x.WorkspaceId);
         e.HasIndex(x => x.LabelSetId);

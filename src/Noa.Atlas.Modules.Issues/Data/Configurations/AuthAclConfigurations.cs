@@ -134,17 +134,17 @@ public sealed class InstanceSettingsConfiguration : IEntityTypeConfiguration<Ins
             t.HasCheckConstraint("ck_instance_settings_singleton", "id = 1"));
         e.HasKey(x => x.Id);
         e.Property(x => x.Id).ValueGeneratedNever();
-        e.Property(x => x.DefaultRole).HasMaxLength(32).IsRequired();
-        e.Property(x => x.WorkspaceOnboardingMode)
+        e.Property(x => x.LocalRegistrationPolicy)
             .HasConversion<string>()
-            .HasMaxLength(32)
-            .HasDefaultValue(WorkspaceOnboardingMode.SharedDefaultWorkspace)
+            .HasMaxLength(24)
+            .HasDefaultValue(SignupPolicy.Disabled)
+            .IsRequired();
+        e.Property(x => x.OidcSignupPolicy)
+            .HasConversion<string>()
+            .HasMaxLength(24)
+            .HasDefaultValue(SignupPolicy.Disabled)
             .IsRequired();
         e.Property(x => x.ProviderPoliciesJson).HasColumnType("jsonb").HasDefaultValue("{}").IsRequired();
-        e.HasOne(x => x.DefaultSharedWorkspace)
-            .WithMany()
-            .HasForeignKey(x => x.DefaultSharedWorkspaceId)
-            .OnDelete(DeleteBehavior.SetNull);
         e.HasOne(x => x.UpdatedByPrincipal)
             .WithMany()
             .HasForeignKey(x => x.UpdatedByPrincipalId)

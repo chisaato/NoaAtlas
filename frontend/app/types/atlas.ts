@@ -7,7 +7,7 @@ export type PrincipalKind = Schemas['PrincipalKind']
 export type ProjectVisibility = Schemas['ProjectVisibility']
 export type AclRole = Schemas['AclRole']
 export type WorkspaceRole = Schemas['WorkspaceRole']
-export type WorkspaceOnboardingMode = Schemas['WorkspaceOnboardingMode']
+export type SignupPolicy = Schemas['SignupPolicy']
 export type StateCategory = Schemas['StateCategory']
 export type TaskResolution = Schemas['TaskResolution']
 export type TaskPriority = Schemas['TaskPriority']
@@ -30,6 +30,8 @@ export type AuthSessionResponse = Omit<Schemas['AuthSessionResponse'], 'user'> &
 }
 
 export type CompleteSetupRequest = Schemas['CompleteSetupRequest']
+export type UpdateMyProfileRequest = Schemas['UpdateMyProfileRequest']
+export type StarMapMode = 'focus' | 'overview'
 
 // 后端 OidcProviderSummaryDto 仅返回 key/displayName，此处兼容既有 UI 读取的可选策略字段
 export type OidcProviderPublicInfo = Schemas['OidcProviderSummaryDto'] & {
@@ -133,7 +135,13 @@ export function createEmptyStarMapGraph(): StarMapGraph {
     totalNodeCount: 0,
     truncated: false,
     omittedClosedCount: 0,
-    appliedMaxNodes: 150
+    appliedMaxNodes: 150,
+    mode: 'overview',
+    isCached: false,
+    cachedAt: null,
+    windowDays: 30,
+    maxFanoutPerNode: 12,
+    omittedFanoutCount: 0
   }
 }
 
@@ -146,7 +154,13 @@ export function normalizeStarMapGraph(raw: Partial<StarMapGraph> | null | undefi
     totalNodeCount: typeof raw?.totalNodeCount === 'number' ? raw.totalNodeCount : nodes.length,
     truncated: Boolean(raw?.truncated),
     omittedClosedCount: typeof raw?.omittedClosedCount === 'number' ? raw.omittedClosedCount : 0,
-    appliedMaxNodes: typeof raw?.appliedMaxNodes === 'number' ? raw.appliedMaxNodes : 150
+    appliedMaxNodes: typeof raw?.appliedMaxNodes === 'number' ? raw.appliedMaxNodes : 150,
+    mode: raw?.mode === 'focus' ? 'focus' : 'overview',
+    isCached: Boolean(raw?.isCached),
+    cachedAt: raw?.cachedAt ?? null,
+    windowDays: typeof raw?.windowDays === 'number' ? raw.windowDays : 30,
+    maxFanoutPerNode: typeof raw?.maxFanoutPerNode === 'number' ? raw.maxFanoutPerNode : 12,
+    omittedFanoutCount: typeof raw?.omittedFanoutCount === 'number' ? raw.omittedFanoutCount : 0
   }
 }
 

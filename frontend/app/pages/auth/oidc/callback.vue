@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { OidcExchangePendingLinkResult } from '~/types/atlas'
+import { authErrorMessage } from '~/utils/signupPolicy'
 
 useHead({
   title: '身份验证 · Noa.Atlas'
@@ -36,7 +37,8 @@ const ERROR_TEXT: Record<string, string> = {
   missing_code: '外部身份提供方未返回授权码。',
   oidc_token_validation_failed: '外部身份令牌校验失败，请重试。',
   identity_already_linked: '该外部身份已经绑定到其他账号，无法重复绑定。',
-  account_disabled: '目标账号已被停用，请联系管理员。'
+  account_disabled: '目标账号已被停用，请联系管理员。',
+  oidc_group_not_allowed: '你所在的用户组不在该提供方允许的范围内，无法登录。'
 }
 
 onMounted(async () => {
@@ -73,7 +75,8 @@ onMounted(async () => {
       .replace(/[^a-z0-9._-]/g, '')
     createForm.displayName = res.displayName ?? ''
     createForm.email = res.email ?? ''
-    activeTab.value = 'link'
+    // 允许建号时默认走「一键创建」，否则回落到绑定已有账号并展示阻断原因
+    activeTab.value = res.canCreateUser ? 'create' : 'link'
     state.value = 'pending'
   } catch (err) {
     state.value = 'error'
@@ -94,7 +97,7 @@ async function submitLinkExisting() {
     toast.add({ title: '已完成账号绑定并登录', color: 'success' })
     await router.replace('/')
   } catch (err) {
-    actionError.value = err instanceof Error ? err.message : '绑定失败'
+    actionError.value = authErrorMessage(err, '绑定失败')
   } finally {
     submitting.value = false
   }
@@ -109,13 +112,13 @@ async function submitCreateUser() {
       ticket: pending.value.ticket,
       username: createForm.username.trim(),
       displayName: createForm.displayName.trim() || undefined,
-      email: createForm.email.trim(),
+      email: createForm.email.trim() || undefined,
       inviteCode: createForm.inviteCode.trim() || undefined
     })
     toast.add({ title: '已创建新账号并完成绑定', color: 'success' })
     await router.replace('/')
   } catch (err) {
-    actionError.value = err instanceof Error ? err.message : '创建账号失败'
+    actionError.value = authErrorMessage(err, '创建账号失败')
   } finally {
     submitting.value = false
   }
@@ -207,6 +210,9 @@ async function submitCreateUser() {
         </div>
 
         <form v-else class="space-y-3.5" @submit.prevent="submitCreateUser">
+          <p class="text-xs text-muted">
+            已根据外部身份预填信息，确认后将创建本地账号及专属个人工作区{{ pending.requireInvite ? '（需要邀请码）' : '' }}。
+          </p>
           <UFormField label="用户名" required>
             <UInput v-model="createForm.username" class="w-full" />
           </UFormField>

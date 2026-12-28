@@ -89,8 +89,13 @@ public sealed class TaskLabelsAndGroupsTests
         Assert.Equal(HttpStatusCode.Created, createMemberRes.StatusCode);
 
         var memberSession = await AuthTestHelpers.LoginAsync(anon, "labelmember", "LabelPassword!123");
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.PutAsJsonAsync(
+            $"/api/workspaces/{wsId}/members/{memberSession.PrincipalId}",
+            new { role = "Member" })).StatusCode);
+
         var memberClient = factory.CreateApiClient();
         AuthTestHelpers.SetBearer(memberClient, memberSession.AccessToken);
+        memberClient.DefaultRequestHeaders.Add("X-Workspace-Id", wsId.ToString());
 
         // 1. 普通成员无权在模板库创建标签或标签集
         var forbiddenWsLabel = await memberClient.PostAsJsonAsync("/api/labels", new

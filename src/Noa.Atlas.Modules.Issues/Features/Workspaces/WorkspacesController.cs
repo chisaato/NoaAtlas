@@ -268,18 +268,9 @@ public sealed class WorkspacesController(
             return Forbid();
         }
 
-        var settings = await db.InstanceSettings
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s => s.Id == 1, ct);
-        if (settings is not null &&
-            settings.WorkspaceOnboardingMode == WorkspaceOnboardingMode.SharedDefaultWorkspace &&
-            settings.DefaultSharedWorkspaceId == workspace.Id)
-        {
-            return BadRequest(new ApiErrorResponse("cannot_delete_default_workspace", "不能删除当前实例新用户默认加入的共享工作空间。"));
-        }
-
+        var myWorkspaceCount = await db.WorkspaceMembers.CountAsync(m => m.PrincipalId == current.PrincipalId, ct);
         var totalWorkspaces = await db.Workspaces.CountAsync(ct);
-        if (totalWorkspaces <= 1)
+        if (totalWorkspaces <= 1 || myWorkspaceCount <= 1)
         {
             return BadRequest(new ApiErrorResponse("cannot_delete_last_workspace", "不能删除仅剩的唯一工作空间。"));
         }

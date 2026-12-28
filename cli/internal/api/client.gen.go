@@ -780,11 +780,17 @@ type ServerMetaResponse struct {
 // StarMapConstellationResponse defines model for StarMapConstellationResponse.
 type StarMapConstellationResponse struct {
 	AppliedMaxNodes    *int32                `json:"appliedMaxNodes,omitempty"`
+	CachedAt           *time.Time            `json:"cachedAt"`
 	Edges              []StarMapEdgeResponse `json:"edges"`
+	IsCached           *bool                 `json:"isCached,omitempty"`
+	MaxFanoutPerNode   *int32                `json:"maxFanoutPerNode,omitempty"`
+	Mode               *string               `json:"mode,omitempty"`
 	Nodes              []StarMapNodeResponse `json:"nodes"`
 	OmittedClosedCount *int32                `json:"omittedClosedCount,omitempty"`
+	OmittedFanoutCount *int32                `json:"omittedFanoutCount,omitempty"`
 	TotalNodeCount     *int32                `json:"totalNodeCount,omitempty"`
 	Truncated          *bool                 `json:"truncated,omitempty"`
+	WindowDays         *int32                `json:"windowDays,omitempty"`
 }
 
 // StarMapEdgeResponse defines model for StarMapEdgeResponse.
@@ -1447,12 +1453,16 @@ type PreviewProjectWorkflowMigrationParams struct {
 
 // GetStarMapConstellationParams defines parameters for GetStarMapConstellation.
 type GetStarMapConstellationParams struct {
-	ProjectId     *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
-	CycleId       *openapi_types.UUID `form:"cycleId,omitempty" json:"cycleId,omitempty"`
-	RootTask      *string             `form:"rootTask,omitempty" json:"rootTask,omitempty"`
-	IncludeClosed *bool               `form:"includeClosed,omitempty" json:"includeClosed,omitempty"`
-	MaxNodes      *int32              `form:"maxNodes,omitempty" json:"maxNodes,omitempty"`
-	MaxDepth      *int32              `form:"maxDepth,omitempty" json:"maxDepth,omitempty"`
+	ProjectId        *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
+	CycleId          *openapi_types.UUID `form:"cycleId,omitempty" json:"cycleId,omitempty"`
+	RootTask         *string             `form:"rootTask,omitempty" json:"rootTask,omitempty"`
+	IncludeClosed    *bool               `form:"includeClosed,omitempty" json:"includeClosed,omitempty"`
+	MaxNodes         *int32              `form:"maxNodes,omitempty" json:"maxNodes,omitempty"`
+	MaxDepth         *int32              `form:"maxDepth,omitempty" json:"maxDepth,omitempty"`
+	Mode             *string             `form:"mode,omitempty" json:"mode,omitempty"`
+	MaxFanoutPerNode *int32              `form:"maxFanoutPerNode,omitempty" json:"maxFanoutPerNode,omitempty"`
+	WindowDays       *int32              `form:"windowDays,omitempty" json:"windowDays,omitempty"`
+	ForceRefresh     *bool               `form:"forceRefresh,omitempty" json:"forceRefresh,omitempty"`
 }
 
 // ListTasksParams defines parameters for ListTasks.
@@ -7328,6 +7338,54 @@ func NewGetStarMapConstellationRequest(server string, params *GetStarMapConstell
 		if params.MaxDepth != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "maxDepth", *params.MaxDepth, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Mode != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "mode", *params.Mode, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.MaxFanoutPerNode != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "maxFanoutPerNode", *params.MaxFanoutPerNode, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.WindowDays != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "windowDays", *params.WindowDays, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ForceRefresh != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "forceRefresh", *params.ForceRefresh, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

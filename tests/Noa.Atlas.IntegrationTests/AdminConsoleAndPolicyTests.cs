@@ -89,7 +89,7 @@ public sealed class AdminConsoleAndPolicyTests
         // 动态开启自助注册后立即可注册，且 PATCH 响应同样返回 configuredProviders 且不泄露 ClientSecret
         var patchSettingsRes = await adminClient.PatchAsJsonAsync("/api/admin/settings", new
         {
-            allowLocalRegistration = true
+            localRegistrationPolicy = "Open"
         });
         Assert.Equal(HttpStatusCode.OK, patchSettingsRes.StatusCode);
         var patchSettingsText = await patchSettingsRes.Content.ReadAsStringAsync();

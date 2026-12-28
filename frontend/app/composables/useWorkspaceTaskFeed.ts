@@ -7,6 +7,8 @@ import {
   type ListTasksParams
 } from '~/api/tasks'
 import { buildStarMapCacheKey, buildTaskQueryCacheKey } from '~/composables/useAtlasCache'
+import { useStarMapView } from '~/composables/useStarMapView'
+import { buildStarMapRequest } from '~/utils/starMapView'
 import { isOfflineNow } from '~/composables/useOfflineSync'
 import {
   createEmptyStarMapGraph,
@@ -73,7 +75,8 @@ export function useWorkspaceTaskFeed(options: {
 
   const tasks = ref<TaskItem[]>([])
   const starMap = ref<StarMapGraph>(createEmptyStarMapGraph())
-  const starMapIncludeClosed = ref(false)
+  const starMapView = useStarMapView()
+  const starMapIncludeClosed = starMapView.includeClosed
   const forceRenderLargeGraph = ref(false)
   const loading = ref(false)
   const jqlError = ref<string | null>(null)
@@ -91,7 +94,8 @@ export function useWorkspaceTaskFeed(options: {
 
   // 星图子集裁剪：当叠加了 View / Ready / JQL / 搜索词时，仅展示当前子集的节点与内部边
   const scopedStarMap = computed<StarMapGraph>(() => {
-    if (!options.hasActiveFilter.value) {
+    // Focus 为单任务实时关联，不叠加列表筛选裁剪
+    if (!options.hasActiveFilter.value || starMapView.rootTask.value) {
       return starMap.value
     }
     const allowedIds = new Set(tasks.value.map(t => t.id))
@@ -239,8 +243,9 @@ export function useWorkspaceTaskFeed(options: {
     })
   }
 
-  async function loadWorkspaceData(opts?: { force?: boolean }) {
-    if (!ws.scopeId.value) {
+  async function loadWorkspaceData(opts?: { force?: boolean; forceRefresh?: boolean }) {
+    const focusRoot = starMapView.rootTask.value
+    if (!ws.scopeId.value && !(focusRoot && ws.displayMode.value === 'starmap')) {
       tasks.value = []
       starMap.value = createEmptyStarMapGraph()
       resetListPagination()
@@ -253,11 +258,15 @@ export function useWorkspaceTaskFeed(options: {
     const wantStarMap = mode === 'starmap'
     const wantBoard = mode === 'board'
     const queryKey = currentQueryCacheKey()
-    const starMapKey = buildStarMapCacheKey(ws.scopeKind.value, ws.scopeId.value, starMapIncludeClosed.value)
+    const filterTasks = options.hasActiveFilter.value && !focusRoot
+    // Focus 实时溯源不走本地缓存，仅 Overview 快照按时间窗口分桶缓存
+    const starMapKey = focusRoot
+      ? null
+      : buildStarMapCacheKey(ws.scopeKind.value, ws.scopeId.value ?? '', starMapIncludeClosed.value, starMapView.windowDays.value)
 
     // 先水合内存热缓存或 IndexedDB，实现切页 0ms 秒开
     let hasCached = false
-    if (!wantStarMap || options.hasActiveFilter.value) {
+    if (!wantStarMap || filterTasks) {
       const syncTasks = cache.getCachedTaskListSync(queryKey)
       if (syncTasks) {
         tasks.value = syncTasks
@@ -272,7 +281,7 @@ export function useWorkspaceTaskFeed(options: {
       }
     }
 
-    if (wantStarMap) {
+    if (wantStarMap && starMapKey) {
       const syncGraph = cache.getCachedStarMapSync(starMapKey)
       if (syncGraph) {
         starMap.value = syncGraph
@@ -290,8 +299,8 @@ export function useWorkspaceTaskFeed(options: {
     loading.value = !hasCached
     jqlError.value = null
 
-    const revalidateKey = `query:${queryKey}:${wantStarMap ? `map:${starMapIncludeClosed.value}` : mode}`
-    if (!opts?.force && hasCached && !cache.shouldRevalidate(revalidateKey)) {
+    const revalidateKey = `query:${queryKey}:${wantStarMap ? `map:${focusRoot ?? ''}:${starMapIncludeClosed.value}:${starMapView.windowDays.value}:${starMapView.maxDepth.value}:${starMapView.maxFanout.value}` : mode}`
+    if (!opts?.force && hasCached && !focusRoot && !cache.shouldRevalidate(revalidateKey)) {
       loading.value = false
       return
     }
@@ -302,13 +311,18 @@ export function useWorkspaceTaskFeed(options: {
 
       if (wantStarMap) {
         const [graphData, filteredPage] = await Promise.all([
-          api.getStarMap({
-            ...(ws.scopeKind.value === 'project'
-              ? { projectId: ws.scopeId.value }
-              : { cycleId: ws.scopeId.value }),
-            includeClosed: starMapIncludeClosed.value
-          }),
-          options.hasActiveFilter.value
+          api.getStarMap(buildStarMapRequest(
+            {
+              rootTask: focusRoot,
+              maxDepth: starMapView.maxDepth.value,
+              maxFanout: starMapView.maxFanout.value,
+              windowDays: starMapView.windowDays.value,
+              includeClosed: starMapIncludeClosed.value
+            },
+            ws.scopeId.value ? { kind: ws.scopeKind.value, id: ws.scopeId.value } : null,
+            opts?.forceRefresh
+          )),
+          filterTasks
             ? api.listTasksPage({
                 ...baseParams,
                 category: quickCat,
@@ -322,7 +336,7 @@ export function useWorkspaceTaskFeed(options: {
 
         const normalizedGraph = normalizeStarMapGraph(graphData)
         starMap.value = normalizedGraph
-        void cache.writeCachedStarMap(starMapKey, normalizedGraph)
+        if (starMapKey) void cache.writeCachedStarMap(starMapKey, normalizedGraph)
         if (filteredPage) {
           tasks.value = filteredPage.items
           listTotalCount.value = filteredPage.totalCount ?? filteredPage.items.length
@@ -576,6 +590,31 @@ export function useWorkspaceTaskFeed(options: {
       })
     }
   }
+
+  // 星图双模式联动：参数变化即时重取；强制刷新走后端快照冷却；离开星图视图回到全览
+  const route = useRoute()
+  const router = useRouter()
+
+  function applyStarMapRoute() {
+    if (!starMapView.consumeRoute(route.query)) return
+    ws.displayMode.value = 'starmap'
+    void router.replace({ query: {} })
+  }
+  applyStarMapRoute()
+  onMounted(applyStarMapRoute)
+
+  watch(
+    [starMapView.rootTask, starMapView.maxDepth, starMapView.maxFanout, starMapView.windowDays],
+    () => {
+      if (ws.displayMode.value === 'starmap') void loadWorkspaceData({ force: true })
+    }
+  )
+  watch(starMapView.refreshNonce, () => {
+    void loadWorkspaceData({ force: true, forceRefresh: true })
+  })
+  watch(ws.displayMode, (next) => {
+    if (next !== 'starmap' && starMapView.rootTask.value) starMapView.backToOverview()
+  })
 
   return {
     tasks,

@@ -518,6 +518,11 @@ export function createAtlasAuthClient(options: AuthClientOptions = {}) {
     ensureFreshSession,
     applySession: (session: AuthSessionResponse) => applySessionInternal(session, true),
     clearSession: () => clearSessionInternal(true),
+    // 仅更新本地缓存的用户资料（不动令牌），并通知订阅方刷新 currentUser
+    updateUser: (next: AuthSessionResponse['user']) => {
+      user = next
+      options.onSessionUpdated?.(user)
+    },
     snapshot,
     hasStoredRefreshToken: () => Boolean(storage?.getItem(REFRESH_TOKEN_STORAGE_KEY) ?? refreshToken),
     attachWindowListeners,

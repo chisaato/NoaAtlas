@@ -126,7 +126,13 @@ describe('Cursor pagination API query builders & StarMap normalization', () => {
       totalNodeCount: 0,
       truncated: false,
       omittedClosedCount: 0,
-      appliedMaxNodes: 150
+      appliedMaxNodes: 150,
+      mode: 'overview',
+      isCached: false,
+      cachedAt: null,
+      windowDays: 30,
+      maxFanoutPerNode: 12,
+      omittedFanoutCount: 0
     })
 
     const legacy = normalizeStarMapGraph({
@@ -181,11 +187,16 @@ describe('Frontend views pagination, StarMap guard & style constraints', () => {
   it('StarMapCanvas defaults includeClosed=false and displays guard notice for omittedClosedCount/truncated', () => {
     const canvasSrc = readSource('app/components/StarMapCanvas.vue')
     const feedSrc = readSource('app/composables/useWorkspaceTaskFeed.ts')
-    expect(feedSrc).toContain('const starMapIncludeClosed = ref(false)')
-    expect(canvasSrc).toContain('显示已关闭')
-    expect(canvasSrc).toContain('graph.truncated')
-    expect(canvasSrc).toContain('graph.omittedClosedCount')
-    expect(canvasSrc).toContain('graph.appliedMaxNodes')
+    const barSrc = readSource('app/components/StarMapControlBar.vue')
+    const viewSrc = readSource('app/composables/useStarMapView.ts')
+    const utilSrc = readSource('app/utils/starMapView.ts')
+    expect(feedSrc).toContain('const starMapIncludeClosed = starMapView.includeClosed')
+    expect(viewSrc).toContain("useState<boolean>('atlas-starmap-include-closed', () => false)")
+    expect(canvasSrc).toContain('StarMapControlBar')
+    expect(barSrc).toContain('显示已关闭')
+    expect(barSrc).toContain('graph.truncated')
+    expect(utilSrc).toContain('graph.omittedClosedCount')
+    expect(utilSrc).toContain('graph.appliedMaxNodes')
   })
 
   it('TaskActivityFeed and useTaskDetailSession support loading older activities with scroll preservation', () => {

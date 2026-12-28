@@ -6,6 +6,7 @@ using Noa.Atlas.Modules.Issues.Features.AuthAcl;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Jql;
 using Noa.Atlas.Modules.Issues.Features.Labels;
+using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
 namespace Noa.Atlas.Modules.Issues.Features.Tasks;
 
@@ -41,6 +42,7 @@ public sealed record TaskQueryResult<T>(
 public sealed class TaskQueryService(
     IssuesDbContext db,
     ProjectAccessService accessService,
+    WorkspaceContextAccessor workspaceContext,
     TaskIdentifierResolver resolver,
     TaskLabelsService taskLabelsService,
     JqlCompiler jqlCompiler)
@@ -482,7 +484,8 @@ public sealed class TaskQueryService(
                 Error: new ApiErrorResponse("invalid_cursor", "无效的动态流分页游标。"));
         }
 
-        var task = await resolver.ResolveAsync(idOrKey, ct);
+        var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(actorPrincipalId, ct);
+        var task = await resolver.ResolveAsync(idOrKey, wsResult.Workspace?.Id, ct);
         if (task is null)
         {
             return new TaskQueryResult<TaskActivityPageResponse>(
@@ -546,7 +549,8 @@ public sealed class TaskQueryService(
         Guid actorPrincipalId,
         CancellationToken ct = default)
     {
-        var task = await resolver.ResolveAsync(idOrKey, ct);
+        var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(actorPrincipalId, ct);
+        var task = await resolver.ResolveAsync(idOrKey, wsResult.Workspace?.Id, ct);
         if (task is null)
         {
             return new TaskQueryResult<TaskDetailResponse>(IsNotFound: true);

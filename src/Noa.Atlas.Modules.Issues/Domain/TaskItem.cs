@@ -9,6 +9,9 @@ public sealed class TaskItem
     // 全局自增数字 ID（#42），便于网页 URL、Markdown 与 Git 引用
     public long Number { get; set; }
 
+    // 所属工作空间（冗余与 Project.WorkspaceId 保持一致，支撑 Workspace 级短 ID 唯一索引）
+    public Guid WorkspaceId { get; set; }
+
     // 所属主项目（用户选中的项目/子项目/隐性项目）
     public Guid ProjectId { get; set; }
 
@@ -60,6 +63,7 @@ public sealed class ProjectTask
 
 public sealed class TaskKeyAlias
 {
+    public Guid WorkspaceId { get; set; }
     public required string OldKey { get; set; }
     public Guid TaskId { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;

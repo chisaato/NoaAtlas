@@ -50,26 +50,27 @@ public sealed class WorkspacePermissionsTests
         var defaultWsId = defaultWs.GetProperty("id").GetGuid();
         Assert.Equal("Owner", defaultWs.GetProperty("myRole").GetString());
 
-        // 2. 禁止删除默认 Workspace
-        var delDefaultRes = await adminClient.DeleteAsync($"/api/workspaces/{defaultWsId}");
-        Assert.Equal(HttpStatusCode.BadRequest, delDefaultRes.StatusCode);
-        var delDefaultBody = await delDefaultRes.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("cannot_delete_default_workspace", delDefaultBody.GetProperty("code").GetString());
+        // 2. 禁止删除仅剩的唯一 Workspace
+        var delLastRes = await adminClient.DeleteAsync($"/api/workspaces/{defaultWsId}");
+        Assert.Equal(HttpStatusCode.BadRequest, delLastRes.StatusCode);
+        var delLastBody = await delLastRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("cannot_delete_last_workspace", delLastBody.GetProperty("code").GetString());
 
-        // 3. 新用户自动加入默认 Workspace 且拥有默认私有速记本
+        // 3. 新用户默认获得专属独立个人 Workspace（Owner 角色）且拥有默认私有速记本
         var bobSession = await CreateUserAndLoginAsync(factory, adminClient, "bob_default");
         var bobClient = factory.CreateApiClient();
         AuthTestHelpers.SetBearer(bobClient, bobSession.AccessToken);
 
         var bobWorkspaces = await bobClient.GetFromJsonAsync<JsonElement>("/api/workspaces");
         Assert.Single(bobWorkspaces.EnumerateArray());
-        Assert.Equal(defaultWsId, bobWorkspaces[0].GetProperty("id").GetGuid());
-        Assert.Equal("Member", bobWorkspaces[0].GetProperty("myRole").GetString());
+        var bobPersonalWsId = bobWorkspaces[0].GetProperty("id").GetGuid();
+        Assert.NotEqual(defaultWsId, bobPersonalWsId);
+        Assert.Equal("Owner", bobWorkspaces[0].GetProperty("myRole").GetString());
 
-        // 不带 X-Workspace-Id 自动回退到默认 Workspace，能看到自己的私有速记本
+        // 不带 X-Workspace-Id 自动回退到个人默认 Workspace，能看到自己的私有速记本
         var bobProjects = await bobClient.GetFromJsonAsync<JsonElement>("/api/projects");
         Assert.Contains(bobProjects.EnumerateArray(), p =>
-            p.GetProperty("workspaceId").GetGuid() == defaultWsId &&
+            p.GetProperty("workspaceId").GetGuid() == bobPersonalWsId &&
             p.GetProperty("isImplicit").GetBoolean() &&
             p.GetProperty("ownerPrincipalId").GetGuid() == bobSession.PrincipalId);
 
@@ -588,27 +589,12 @@ public sealed class WorkspacePermissionsTests
         Assert.Equal(HttpStatusCode.Created, projInSecond.StatusCode);
         Assert.Equal(secondWsId, (await projInSecond.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("workspaceId").GetGuid());
 
+        var userBWorkspaces = await userBClient.GetFromJsonAsync<JsonElement>("/api/workspaces");
+        var userBPersonalWsId = userBWorkspaces[0].GetProperty("id").GetGuid();
         var userBProjects = await userBClient.GetFromJsonAsync<JsonElement>("/api/projects");
-        Assert.All(userBProjects.EnumerateArray(), p => Assert.Equal(sharedWsId, p.GetProperty("workspaceId").GetGuid()));
+        Assert.All(userBProjects.EnumerateArray(), p => Assert.Equal(userBPersonalWsId, p.GetProperty("workspaceId").GetGuid()));
 
-        // 3. 超管传入不存在的 defaultSharedWorkspaceId 返回 400
-        var invalidSharedRes = await adminClient.PatchAsJsonAsync("/api/admin/settings", new
-        {
-            defaultSharedWorkspaceId = Guid.NewGuid()
-        });
-        Assert.Equal(HttpStatusCode.BadRequest, invalidSharedRes.StatusCode);
-        Assert.Equal("invalid_default_shared_workspace",
-            (await invalidSharedRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
-
-        // 4. 切换为 PersonalWorkspacePerUser 模式后，新用户获得各自名为 Default Workspace 的独立空间且互不可见
-        var switchModeRes = await adminClient.PatchAsJsonAsync("/api/admin/settings", new
-        {
-            workspaceOnboardingMode = "PersonalWorkspacePerUser"
-        });
-        Assert.Equal(HttpStatusCode.OK, switchModeRes.StatusCode);
-        var modeBody = await switchModeRes.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("PersonalWorkspacePerUser", modeBody.GetProperty("workspaceOnboardingMode").GetString());
-
+        // 3. 新用户默认获得各自独立个人工作空间（Owner 角色），互不可见
         var p1Session = await CreateUserAndLoginAsync(factory, adminClient, "tenant_p1");
         var p2Session = await CreateUserAndLoginAsync(factory, adminClient, "tenant_p2");
         var p1Client = factory.CreateApiClient();
@@ -624,8 +610,6 @@ public sealed class WorkspacePermissionsTests
         var p1WsId = p1Workspaces[0].GetProperty("id").GetGuid();
         var p2WsId = p2Workspaces[0].GetProperty("id").GetGuid();
         Assert.NotEqual(p1WsId, p2WsId);
-        Assert.Equal("Default Workspace", p1Workspaces[0].GetProperty("name").GetString());
-        Assert.Equal("Default Workspace", p2Workspaces[0].GetProperty("name").GetString());
         Assert.Equal("Owner", p1Workspaces[0].GetProperty("myRole").GetString());
         Assert.True(p1Workspaces[0].GetProperty("isDefault").GetBoolean());
         Assert.Equal("Owner", p2Workspaces[0].GetProperty("myRole").GetString());

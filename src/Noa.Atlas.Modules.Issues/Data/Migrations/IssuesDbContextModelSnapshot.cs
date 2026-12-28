@@ -546,23 +546,21 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("id");
 
-                    b.Property<bool>("AllowLocalRegistration")
-                        .HasColumnType("boolean")
-                        .HasColumnName("allow_local_registration");
-
-                    b.Property<bool>("AllowOidcCreateUser")
-                        .HasColumnType("boolean")
-                        .HasColumnName("allow_oidc_create_user");
-
-                    b.Property<string>("DefaultRole")
+                    b.Property<string>("LocalRegistrationPolicy")
                         .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
-                        .HasColumnName("default_role");
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasDefaultValue("Disabled")
+                        .HasColumnName("local_registration_policy");
 
-                    b.Property<Guid?>("DefaultSharedWorkspaceId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("default_shared_workspace_id");
+                    b.Property<string>("OidcSignupPolicy")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasDefaultValue("Disabled")
+                        .HasColumnName("oidc_signup_policy");
 
                     b.Property<string>("ProviderPoliciesJson")
                         .IsRequired()
@@ -579,19 +577,8 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by_principal_id");
 
-                    b.Property<string>("WorkspaceOnboardingMode")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
-                        .HasDefaultValue("SharedDefaultWorkspace")
-                        .HasColumnName("workspace_onboarding_mode");
-
                     b.HasKey("Id")
                         .HasName("pk_instance_settings");
-
-                    b.HasIndex("DefaultSharedWorkspaceId")
-                        .HasDatabaseName("ix_instance_settings_default_shared_workspace_id");
 
                     b.HasIndex("UpdatedByPrincipalId")
                         .HasDatabaseName("ix_instance_settings_updated_by_principal_id");
@@ -1032,11 +1019,6 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_projects");
 
-                    b.HasIndex("KeyPrefix")
-                        .IsUnique()
-                        .HasDatabaseName("ix_projects_key_prefix")
-                        .HasFilter("key_prefix IS NOT NULL");
-
                     b.HasIndex("LabelSetId")
                         .HasDatabaseName("ix_projects_label_set_id");
 
@@ -1056,6 +1038,11 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
 
                     b.HasIndex("WorkspaceId")
                         .HasDatabaseName("ix_projects_workspace_id");
+
+                    b.HasIndex("WorkspaceId", "KeyPrefix")
+                        .IsUnique()
+                        .HasDatabaseName("ix_projects_workspace_id_key_prefix")
+                        .HasFilter("key_prefix IS NOT NULL");
 
                     b.ToTable("projects", "issues");
                 });
@@ -1394,6 +1381,10 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.HasKey("Id")
                         .HasName("pk_tasks");
 
@@ -1410,13 +1401,11 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.HasIndex("ParentTaskId")
                         .HasDatabaseName("ix_tasks_parent_task_id");
 
-                    b.HasIndex("ShortKey")
-                        .IsUnique()
-                        .HasDatabaseName("ix_tasks_short_key")
-                        .HasFilter("short_key IS NOT NULL");
-
                     b.HasIndex("StateId")
                         .HasDatabaseName("ix_tasks_state_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_tasks_workspace_id");
 
                     b.HasIndex("NamespaceProjectId", "SeqNum")
                         .IsUnique()
@@ -1424,6 +1413,11 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
 
                     b.HasIndex("UpdatedAt", "Id")
                         .HasDatabaseName("ix_tasks_updated_at_id");
+
+                    b.HasIndex("WorkspaceId", "ShortKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tasks_workspace_id_short_key")
+                        .HasFilter("short_key IS NOT NULL");
 
                     b.HasIndex("ProjectId", "StateId", "SortOrder")
                         .HasDatabaseName("ix_tasks_project_id_state_id_sort_order");
@@ -1459,6 +1453,10 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.TaskKeyAlias", b =>
                 {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.Property<string>("OldKey")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
@@ -1472,7 +1470,7 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("task_id");
 
-                    b.HasKey("OldKey")
+                    b.HasKey("WorkspaceId", "OldKey")
                         .HasName("pk_task_key_aliases");
 
                     b.HasIndex("TaskId")
@@ -2117,19 +2115,11 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.InstanceSettings", b =>
                 {
-                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Workspace", "DefaultSharedWorkspace")
-                        .WithMany()
-                        .HasForeignKey("DefaultSharedWorkspaceId")
-                        .OnDelete(DeleteBehavior.SetNull)
-                        .HasConstraintName("fk_instance_settings_workspaces_default_shared_workspace_id");
-
                     b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "UpdatedByPrincipal")
                         .WithMany()
                         .HasForeignKey("UpdatedByPrincipalId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_instance_settings_principals_updated_by_principal_id");
-
-                    b.Navigation("DefaultSharedWorkspace");
 
                     b.Navigation("UpdatedByPrincipal");
                 });

@@ -34,10 +34,11 @@ public enum WorkspaceRole
     Owner = 3
 }
 
-public enum WorkspaceOnboardingMode
+public enum SignupPolicy
 {
-    SharedDefaultWorkspace = 0,
-    PersonalWorkspacePerUser = 1
+    Disabled = 0,
+    InviteOnly = 1,
+    Open = 2
 }
 
 public enum StateCategory

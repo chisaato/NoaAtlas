@@ -53,8 +53,26 @@ public sealed class StarMapController(
         [FromQuery] bool includeClosed = false,
         [FromQuery] int? maxNodes = null,
         [FromQuery] int? maxDepth = null,
+        [FromQuery] string? mode = null,
+        [FromQuery] int? maxFanoutPerNode = null,
+        [FromQuery] int? windowDays = null,
+        [FromQuery] bool forceRefresh = false,
         CancellationToken ct = default)
     {
+        var normalizedMode = string.IsNullOrWhiteSpace(mode)
+            ? (!string.IsNullOrWhiteSpace(rootTask) ? StarMapConstellationService.ModeFocus : StarMapConstellationService.ModeOverview)
+            : mode.Trim().ToLowerInvariant();
+
+        if (normalizedMode is not (StarMapConstellationService.ModeFocus or StarMapConstellationService.ModeOverview))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_starmap_mode", "mode 仅支持 focus 或 overview。"));
+        }
+
+        if (normalizedMode == StarMapConstellationService.ModeFocus && string.IsNullOrWhiteSpace(rootTask))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_starmap_scope", "focus 模式必须指定 rootTask。"));
+        }
+
         if (!projectId.HasValue && !cycleId.HasValue && string.IsNullOrWhiteSpace(rootTask))
         {
             return BadRequest(new ApiErrorResponse("invalid_starmap_scope", "星图查询必须指定范围（projectId、cycleId 或 rootTask）。"));
@@ -70,6 +88,16 @@ public sealed class StarMapController(
             return BadRequest(new ApiErrorResponse("invalid_max_depth", $"maxDepth 必须在 1 到 {StarMapConstellationService.HardMaxDepth} 之间。"));
         }
 
+        if (maxFanoutPerNode.HasValue && (maxFanoutPerNode.Value < 1 || maxFanoutPerNode.Value > StarMapConstellationService.HardMaxFanoutPerNode))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_max_fanout", $"maxFanoutPerNode 必须在 1 到 {StarMapConstellationService.HardMaxFanoutPerNode} 之间。"));
+        }
+
+        if (windowDays.HasValue && (windowDays.Value < 0 || windowDays.Value > StarMapConstellationService.HardWindowDays))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_window_days", $"windowDays 必须在 0 到 {StarMapConstellationService.HardWindowDays} 之间。"));
+        }
+
         var current = await principalAccessor.GetCurrentAsync(ct);
         var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
         if (wsResult.ToErrorActionResult(this) is { } wsError)
@@ -78,7 +106,7 @@ public sealed class StarMapController(
         }
         if (wsResult.Workspace is null)
         {
-            return Ok(new StarMapConstellationResponse([], []));
+            return Ok(new StarMapConstellationResponse([], [], Mode: normalizedMode));
         }
 
         var currentWorkspaceId = wsResult.Workspace.Id;
@@ -100,7 +128,7 @@ public sealed class StarMapController(
         Guid? rootId = null;
         if (!string.IsNullOrWhiteSpace(rootTask))
         {
-            var resolved = await resolver.ResolveAsync(rootTask, ct);
+            var resolved = await resolver.ResolveAsync(rootTask, currentWorkspaceId, ct);
             if (resolved is null)
             {
                 return NotFound(new ApiErrorResponse("task_not_found", "未找到指定的根任务。"));
@@ -120,7 +148,13 @@ public sealed class StarMapController(
             ct,
             includeClosed,
             maxNodes ?? StarMapConstellationService.DefaultMaxNodes,
-            maxDepth ?? StarMapConstellationService.DefaultMaxDepth);
+            maxDepth ?? StarMapConstellationService.DefaultMaxDepth,
+            normalizedMode,
+            maxFanoutPerNode ?? StarMapConstellationService.DefaultMaxFanoutPerNode,
+            windowDays ?? StarMapConstellationService.DefaultWindowDays,
+            forceRefresh,
+            currentWorkspaceId,
+            current.PrincipalId);
         return Ok(graph);
     }
 

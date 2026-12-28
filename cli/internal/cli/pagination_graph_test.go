@@ -320,6 +320,20 @@ func TestGraph_IncludeClosedMaxNodesAndGuardNotices(t *testing.T) {
 		t.Fatalf("expected includeClosed=true&maxNodes=50, got %v", gotQ)
 	}
 
+	// 2b. 双模式参数透传（window-days=0 也必须携带）
+	if _, _, err := runAtlasCmd(t, "graph", "--root", "NOA-42", "--mode", "focus", "--max-depth", "3", "--max-fanout", "8", "--window-days", "0", "--force-refresh", "-o", "json"); err != nil {
+		t.Fatalf("atlas graph dual-mode flags failed: %v", err)
+	}
+	mu.Lock()
+	gotQ = lastQuery
+	mu.Unlock()
+	if gotQ.Get("mode") != "focus" || gotQ.Get("maxDepth") != "3" || gotQ.Get("maxFanoutPerNode") != "8" || gotQ.Get("windowDays") != "0" || gotQ.Get("forceRefresh") != "true" {
+		t.Fatalf("expected dual-mode params forwarded, got %v", gotQ)
+	}
+	if _, _, err := runAtlasCmd(t, "graph", "-p", "NOA", "--mode", "bogus"); err == nil {
+		t.Fatalf("expected error for invalid --mode")
+	}
+
 	// 3. 负数 --max-nodes 报错
 	if _, _, err := runAtlasCmd(t, "graph", "-p", "NOA", "--max-nodes", "-1"); err == nil {
 		t.Fatalf("expected error for negative --max-nodes")

@@ -1,4 +1,6 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
@@ -6,7 +8,7 @@ using Noa.Atlas.Modules.Issues.Features.Labels;
 
 namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 
-public sealed class UserProvisioningService(
+public sealed partial class UserProvisioningService(
     IssuesDbContext db,
     PasswordService passwordService,
     TimeProvider timeProvider)
@@ -17,11 +19,13 @@ public sealed class UserProvisioningService(
         string? email,
         string? plainPassword,
         bool isInstanceAdmin = false,
+        string? workspaceNameOverride = null,
         CancellationToken ct = default)
     {
         var now = timeProvider.GetUtcNow();
         var normalizedUsername = NormalizeUsername(username);
         var normalizedEmail = NormalizeEmail(email);
+        var effectiveDisplayName = string.IsNullOrWhiteSpace(displayName) ? normalizedUsername : displayName.Trim();
 
         var profile = new UserProfile
         {
@@ -42,7 +46,7 @@ public sealed class UserProvisioningService(
         {
             Id = Guid.CreateVersion7(),
             Type = PrincipalType.User,
-            DisplayName = string.IsNullOrWhiteSpace(displayName) ? normalizedUsername : displayName.Trim(),
+            DisplayName = effectiveDisplayName,
             CreatedAt = now,
             UserProfile = profile
         };
@@ -50,106 +54,56 @@ public sealed class UserProvisioningService(
 
         db.Principals.Add(principal);
 
-        var settings = await db.InstanceSettings
-            .FirstOrDefaultAsync(s => s.Id == 1, ct);
-        var onboardingMode = settings?.WorkspaceOnboardingMode ?? WorkspaceOnboardingMode.SharedDefaultWorkspace;
+        // 任何新人类用户一律拥有专属独立个人工作区，绝不自动加入其他人的共享工作区
+        await CreatePersonalWorkspaceForUserAsync(
+            principal.Id,
+            effectiveDisplayName,
+            workspaceNameOverride,
+            now,
+            ct);
 
-        Workspace targetWorkspace;
-        WorkspaceRole role;
-        if (!isInstanceAdmin && onboardingMode == WorkspaceOnboardingMode.PersonalWorkspacePerUser)
-        {
-            targetWorkspace = new Workspace
-            {
-                Id = Guid.CreateVersion7(),
-                Name = "Default Workspace",
-                Description = "个人默认工作空间",
-                OwnerPrincipalId = principal.Id,
-                CreatedAt = now,
-                UpdatedAt = now
-            };
-            db.Workspaces.Add(targetWorkspace);
-            await TaskLabelsService.EnsureDefaultWorkspaceLabelsAsync(db, targetWorkspace.Id, now, ct);
-            role = WorkspaceRole.Owner;
-        }
-        else
-        {
-            targetWorkspace = await EnsureSharedDefaultWorkspaceAsync(principal.Id, now, ct);
-            role = isInstanceAdmin || targetWorkspace.OwnerPrincipalId == principal.Id
-                ? WorkspaceRole.Owner
-                : await ResolveDefaultWorkspaceRoleAsync(ct);
-        }
-
-        var hasDefault = await db.WorkspaceMembers
-            .AnyAsync(m => m.PrincipalId == principal.Id && m.IsDefault, ct);
-        var hasMembership = await db.WorkspaceMembers
-            .AnyAsync(m => m.WorkspaceId == targetWorkspace.Id && m.PrincipalId == principal.Id, ct);
-        if (!hasMembership)
-        {
-            db.WorkspaceMembers.Add(new WorkspaceMember
-            {
-                WorkspaceId = targetWorkspace.Id,
-                PrincipalId = principal.Id,
-                Role = role,
-                IsDefault = !hasDefault,
-                JoinedAt = now
-            });
-        }
-
-        await EnsureDefaultScratchpadAsync(principal.Id, targetWorkspace.Id, now, ct);
         await db.SaveChangesAsync(ct);
-
         return principal;
     }
 
-    public async Task<Workspace> EnsureSharedDefaultWorkspaceAsync(
-        Guid fallbackOwnerPrincipalId,
+    public async Task<Workspace> CreatePersonalWorkspaceForUserAsync(
+        Guid principalId,
+        string displayName,
+        string? workspaceNameOverride,
         DateTimeOffset now,
         CancellationToken ct = default)
     {
-        var settings = await db.InstanceSettings
-            .FirstOrDefaultAsync(s => s.Id == 1, ct);
+        var wsName = !string.IsNullOrWhiteSpace(workspaceNameOverride)
+            ? workspaceNameOverride.Trim()
+            : BuildDefaultPersonalWorkspaceName(displayName);
 
-        Workspace? workspace = null;
-        if (settings?.DefaultSharedWorkspaceId is Guid configuredId)
+        var workspace = new Workspace
         {
-            workspace = await db.Workspaces.FirstOrDefaultAsync(w => w.Id == configuredId, ct);
-        }
+            Id = Guid.CreateVersion7(),
+            Name = wsName,
+            Description = "个人默认工作空间",
+            OwnerPrincipalId = principalId,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        db.Workspaces.Add(workspace);
 
-        workspace ??= await db.Workspaces
-            .OrderBy(w => w.CreatedAt)
-            .FirstOrDefaultAsync(ct);
+        await TaskLabelsService.EnsureDefaultWorkspaceLabelsAsync(db, workspace.Id, now, ct);
 
-        if (workspace is null)
+        var hasDefault = await db.WorkspaceMembers
+            .AnyAsync(m => m.PrincipalId == principalId && m.IsDefault, ct);
+
+        db.WorkspaceMembers.Add(new WorkspaceMember
         {
-            workspace = new Workspace
-            {
-                Id = Guid.CreateVersion7(),
-                Name = "Default Workspace",
-                Description = "默认工作空间",
-                OwnerPrincipalId = fallbackOwnerPrincipalId,
-                CreatedAt = now,
-                UpdatedAt = now
-            };
-            db.Workspaces.Add(workspace);
-            await TaskLabelsService.EnsureDefaultWorkspaceLabelsAsync(db, workspace.Id, now, ct);
-        }
+            WorkspaceId = workspace.Id,
+            PrincipalId = principalId,
+            Role = WorkspaceRole.Owner,
+            IsDefault = !hasDefault,
+            JoinedAt = now
+        });
 
-        if (settings is not null && settings.DefaultSharedWorkspaceId is null)
-        {
-            settings.DefaultSharedWorkspaceId = workspace.Id;
-            settings.UpdatedAt = now;
-        }
-
+        await EnsureDefaultScratchpadAsync(principalId, workspace.Id, now, ct);
         return workspace;
-    }
-
-    public async Task EnsureDefaultScratchpadAsync(
-        Guid ownerPrincipalId,
-        DateTimeOffset now,
-        CancellationToken ct = default)
-    {
-        var defaultWorkspace = await EnsureSharedDefaultWorkspaceAsync(ownerPrincipalId, now, ct);
-        await EnsureDefaultScratchpadAsync(ownerPrincipalId, defaultWorkspace.Id, now, ct);
     }
 
     public async Task EnsureDefaultScratchpadAsync(
@@ -186,24 +140,17 @@ public sealed class UserProvisioningService(
         });
     }
 
-    private async Task<WorkspaceRole> ResolveDefaultWorkspaceRoleAsync(CancellationToken ct)
+    public static string BuildDefaultPersonalWorkspaceName(string displayName)
     {
-        var defaultRoleRaw = await db.InstanceSettings
-            .AsNoTracking()
-            .Where(s => s.Id == 1)
-            .Select(s => s.DefaultRole)
-            .FirstOrDefaultAsync(ct);
-
-        if (!string.IsNullOrWhiteSpace(defaultRoleRaw) &&
-            Enum.TryParse<WorkspaceRole>(defaultRoleRaw.Trim(), ignoreCase: true, out var parsed))
-        {
-            return parsed;
-        }
-
-        return WorkspaceRole.Member;
+        var baseName = string.IsNullOrWhiteSpace(displayName) ? "个人" : displayName.Trim();
+        var candidate = $"{baseName} 的工作区";
+        return candidate.Length <= 120 ? candidate : candidate[..120];
     }
 
     public static string NormalizeUsername(string username) => username.Trim().ToLowerInvariant();
+
+    public static bool IsValidUsername(string normalizedUsername) =>
+        !string.IsNullOrWhiteSpace(normalizedUsername) && UsernameRegex().IsMatch(normalizedUsername);
 
     public static string? NormalizeEmail(string? email)
     {
@@ -214,4 +161,38 @@ public sealed class UserProvisioningService(
 
         return email.Trim().ToLowerInvariant();
     }
+
+    public static bool IsValidEmail(string normalizedEmail) =>
+        normalizedEmail.Length <= 254 && EmailRegex().IsMatch(normalizedEmail);
+
+    public static bool TryMapUserUniqueViolation(DbUpdateException ex, out string code, out string message)
+    {
+        if (ex.InnerException is PostgresException pg && pg.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            var constraint = (pg.ConstraintName ?? string.Empty).ToLowerInvariant();
+            if (constraint.Contains("email"))
+            {
+                code = "email_already_exists";
+                message = "该邮箱已被其他账号使用。";
+                return true;
+            }
+
+            if (constraint.Contains("username"))
+            {
+                code = "username_already_exists";
+                message = "该用户名已被其他账号使用。";
+                return true;
+            }
+        }
+
+        code = string.Empty;
+        message = string.Empty;
+        return false;
+    }
+
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9._-]{1,31}$")]
+    private static partial Regex UsernameRegex();
+
+    [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
+    private static partial Regex EmailRegex();
 }

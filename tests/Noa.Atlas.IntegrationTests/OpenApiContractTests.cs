@@ -220,7 +220,6 @@ public sealed class OpenApiContractTests
             "ExternalIdentityItemDto",
             "ExternalIdentityListResponse",
             "AdminSettingsResponse",
-            "AdminWorkspaceOptionDto",
             "ConfiguredOidcProviderDto",
             "AdminUserListItemResponse",
             "AdminCreatedUserResponse",
@@ -287,7 +286,7 @@ public sealed class OpenApiContractTests
             "TaskLinkDirection",
             "ViewDisplayType",
             "WorkspaceRole",
-            "WorkspaceOnboardingMode"
+            "SignupPolicy"
         })
         {
             Assert.True(schemas.ContainsKey(enumName), $"缺少枚举 schema: {enumName}");

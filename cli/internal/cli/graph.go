@@ -23,6 +23,11 @@ func newGraphCmd(profileFlag *string) *cobra.Command {
 		rootTask      string
 		includeClosed bool
 		maxNodes      int
+		maxDepth      int
+		mode          string
+		maxFanout     int
+		windowDays    int
+		forceRefresh  bool
 		outputFormat  string
 	)
 
@@ -43,6 +48,13 @@ func newGraphCmd(profileFlag *string) *cobra.Command {
 
 			if maxNodes < 0 {
 				return fmt.Errorf("--max-nodes 不能为负数（当前: %d）", maxNodes)
+			}
+			if maxDepth < 0 || maxFanout < 0 || windowDays < 0 {
+				return fmt.Errorf("--max-depth / --max-fanout / --window-days 不能为负数")
+			}
+			modeValue := strings.ToLower(strings.TrimSpace(mode))
+			if modeValue != "" && modeValue != "focus" && modeValue != "overview" {
+				return fmt.Errorf("不支持的 --mode %q，可选值: focus|overview", mode)
 			}
 
 			eff, err := config.ResolveEffective(*profileFlag)
@@ -100,6 +112,27 @@ func newGraphCmd(profileFlag *string) *cobra.Command {
 				params.MaxNodes = &v
 			}
 
+			if modeValue != "" {
+				params.Mode = &modeValue
+			}
+			if maxDepth > 0 {
+				v := int32(maxDepth)
+				params.MaxDepth = &v
+			}
+			if maxFanout > 0 {
+				v := int32(maxFanout)
+				params.MaxFanoutPerNode = &v
+			}
+			// windowDays=0 表示仅活跃任务，需按 Changed 透传
+			if cmd.Flags().Changed("window-days") {
+				v := int32(windowDays)
+				params.WindowDays = &v
+			}
+			if forceRefresh {
+				v := true
+				params.ForceRefresh = &v
+			}
+
 			graph, err := client.GetStarMap(cmd.Context(), params)
 			if err != nil {
 				return err
@@ -118,6 +151,11 @@ func newGraphCmd(profileFlag *string) *cobra.Command {
 	cmd.Flags().StringVar(&rootTask, "root", "", "Expand constellation from root task key or ID")
 	cmd.Flags().BoolVar(&includeClosed, "include-closed", false, "Include closed tasks in the constellation graph")
 	cmd.Flags().IntVar(&maxNodes, "max-nodes", 0, "Maximum number of nodes to return (0 = server default)")
+	cmd.Flags().IntVar(&maxDepth, "max-depth", 0, "Maximum traversal depth for focus mode (0 = server default)")
+	cmd.Flags().StringVar(&mode, "mode", "", "Constellation mode: focus|overview (default: inferred by server)")
+	cmd.Flags().IntVar(&maxFanout, "max-fanout", 0, "Maximum fan-out per node in focus mode (0 = server default)")
+	cmd.Flags().IntVar(&windowDays, "window-days", 0, "Overview time window in days (0 = active tasks only; omit for server default)")
+	cmd.Flags().BoolVar(&forceRefresh, "force-refresh", false, "Bypass the overview snapshot cache and recompute")
 	cmd.Flags().StringVarP(&outputFormat, "output", "o", "table", "Output format: table|json|yaml|dot")
 	return cmd
 }
@@ -131,7 +169,11 @@ func writeStarMapGuardNotice(errOut io.Writer, graph *api.StarMapConstellationRe
 	if graph.OmittedClosedCount != nil && *graph.OmittedClosedCount > 0 {
 		omittedClosed = *graph.OmittedClosedCount
 	}
-	if !truncated && omittedClosed == 0 {
+	omittedFanout := int32(0)
+	if graph.OmittedFanoutCount != nil && *graph.OmittedFanoutCount > 0 {
+		omittedFanout = *graph.OmittedFanoutCount
+	}
+	if !truncated && omittedClosed == 0 && omittedFanout == 0 {
 		return
 	}
 
@@ -149,6 +191,9 @@ func writeStarMapGuardNotice(errOut io.Writer, graph *api.StarMapConstellationRe
 	}
 	if omittedClosed > 0 {
 		parts = append(parts, fmt.Sprintf("已省略 %d 个已关闭任务（如需显示请加 --include-closed）", omittedClosed))
+	}
+	if omittedFanout > 0 {
+		parts = append(parts, fmt.Sprintf("已折叠 %d 个并行关联节点（可调整 --max-fanout）", omittedFanout))
 	}
 	_, _ = fmt.Fprintf(errOut, "Note: %s\n", strings.Join(parts, "；"))
 }

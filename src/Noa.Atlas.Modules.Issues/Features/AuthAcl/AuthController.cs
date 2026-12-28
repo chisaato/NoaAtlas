@@ -145,7 +145,9 @@ public sealed class AuthController(
             return Conflict(new ApiErrorResponse("username_conflict", $"用户名 '{username}' 已存在。"));
         }
 
-        var email = string.IsNullOrWhiteSpace(req.Email) ? $"{username}@agent.local" : req.Email.Trim();
+        var email = string.IsNullOrWhiteSpace(req.Email)
+            ? $"{username}@agent.local"
+            : UserProvisioningService.NormalizeEmail(req.Email);
         var principal = new Principal
         {
             Id = Guid.CreateVersion7(),

@@ -119,6 +119,7 @@ public sealed class TaskService(
 
         var task = new TaskItem
         {
+            WorkspaceId = targetProject.WorkspaceId,
             ProjectId = targetProject.Id,
             NamespaceProjectId = ns.NamespaceProjectId,
             SeqNum = seqNum,
@@ -232,9 +233,9 @@ public sealed class TaskService(
             if (!string.IsNullOrWhiteSpace(task.ShortKey))
             {
                 var oldKey = task.ShortKey;
-                if (!await db.TaskKeyAliases.AnyAsync(a => a.OldKey == oldKey, ct))
+                if (!await db.TaskKeyAliases.AnyAsync(a => a.WorkspaceId == task.WorkspaceId && a.OldKey == oldKey, ct))
                 {
-                    db.TaskKeyAliases.Add(new TaskKeyAlias { OldKey = oldKey, TaskId = task.Id });
+                    db.TaskKeyAliases.Add(new TaskKeyAlias { WorkspaceId = task.WorkspaceId, OldKey = oldKey, TaskId = task.Id });
                 }
             }
 
@@ -252,6 +253,7 @@ public sealed class TaskService(
                 NewValue = nextShortKey ?? $"#{task.Number}"
             });
 
+            task.WorkspaceId = targetProject.WorkspaceId;
             task.ProjectId = targetProject.Id;
             task.NamespaceProjectId = ns.NamespaceProjectId;
             task.SeqNum = seqNum;
@@ -275,8 +277,8 @@ public sealed class TaskService(
             var nextKey = input.NewShortKey.Trim().ToUpperInvariant();
             if (!string.Equals(task.ShortKey, nextKey, StringComparison.Ordinal))
             {
-                if (await db.Tasks.AnyAsync(t => t.ShortKey == nextKey && t.Id != task.Id, ct) ||
-                    await db.TaskKeyAliases.AnyAsync(a => a.OldKey == nextKey && a.TaskId != task.Id, ct))
+                if (await db.Tasks.AnyAsync(t => t.WorkspaceId == task.WorkspaceId && t.ShortKey == nextKey && t.Id != task.Id, ct) ||
+                    await db.TaskKeyAliases.AnyAsync(a => a.WorkspaceId == task.WorkspaceId && a.OldKey == nextKey && a.TaskId != task.Id, ct))
                 {
                     return (false, $"短 ID '{nextKey}' 已被其他任务或历史别名占用。", null);
                 }
@@ -284,9 +286,9 @@ public sealed class TaskService(
                 if (!string.IsNullOrWhiteSpace(task.ShortKey))
                 {
                     var oldKey = task.ShortKey;
-                    if (!await db.TaskKeyAliases.AnyAsync(a => a.OldKey == oldKey, ct))
+                    if (!await db.TaskKeyAliases.AnyAsync(a => a.WorkspaceId == task.WorkspaceId && a.OldKey == oldKey, ct))
                     {
-                        db.TaskKeyAliases.Add(new TaskKeyAlias { OldKey = oldKey, TaskId = task.Id });
+                        db.TaskKeyAliases.Add(new TaskKeyAlias { WorkspaceId = task.WorkspaceId, OldKey = oldKey, TaskId = task.Id });
                     }
                 }
 

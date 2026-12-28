@@ -313,8 +313,15 @@ public sealed class TaskLinkTypesAndBidirectionalTests
         });
         Assert.Equal(HttpStatusCode.Created, createUserRes.StatusCode);
         var memberSession = await AuthTestHelpers.LoginAsync(anon, "regmember", "RegPassword!123");
+        var adminWorkspaces = await adminClient.GetFromJsonAsync<JsonElement>("/api/workspaces");
+        var adminWsId = adminWorkspaces[0].GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.PutAsJsonAsync(
+            $"/api/workspaces/{adminWsId}/members/{memberSession.PrincipalId}",
+            new { role = "Member" })).StatusCode);
+
         var memberClient = factory.CreateApiClient();
         AuthTestHelpers.SetBearer(memberClient, memberSession.AccessToken);
+        memberClient.DefaultRequestHeaders.Add("X-Workspace-Id", adminWsId.ToString());
 
         var memberTypes = await (await memberClient.GetAsync("/api/link-types")).Content.ReadFromJsonAsync<JsonElement>();
         Assert.All(memberTypes.EnumerateArray(), item => Assert.Equal(0, item.GetProperty("usageCount").GetInt32()));

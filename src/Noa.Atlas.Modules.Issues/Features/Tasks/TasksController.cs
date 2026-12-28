@@ -246,7 +246,8 @@ public sealed class TasksController(
     public async Task<ActionResult<TaskDetailResponse>> Update(string idOrKey, [FromBody] UpdateTaskRequest req, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        var task = await resolver.ResolveAsync(idOrKey, ct);
+        var wsForResolve = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        var task = await resolver.ResolveAsync(idOrKey, wsForResolve.Workspace?.Id, ct);
         if (task is null)
         {
             return NotFound();
@@ -347,7 +348,8 @@ public sealed class TasksController(
         }
 
         var current = await principalAccessor.GetCurrentAsync(ct);
-        var task = await resolver.ResolveAsync(idOrKey, ct);
+        var wsForResolve = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        var task = await resolver.ResolveAsync(idOrKey, wsForResolve.Workspace?.Id, ct);
         if (task is null)
         {
             return NotFound();
@@ -410,7 +412,8 @@ public sealed class TasksController(
     public async Task<IActionResult> MountProject(string idOrKey, Guid projectId, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        var task = await resolver.ResolveAsync(idOrKey, ct);
+        var wsForResolve = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        var task = await resolver.ResolveAsync(idOrKey, wsForResolve.Workspace?.Id, ct);
         if (task is null)
         {
             return NotFound();
@@ -470,7 +473,8 @@ public sealed class TasksController(
     public async Task<IActionResult> UnmountProject(string idOrKey, Guid projectId, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        var task = await resolver.ResolveAsync(idOrKey, ct);
+        var wsForResolve = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        var task = await resolver.ResolveAsync(idOrKey, wsForResolve.Workspace?.Id, ct);
         if (task is null)
         {
             return NotFound();
@@ -513,7 +517,8 @@ public sealed class TasksController(
     public async Task<IActionResult> Delete(string idOrKey, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        var task = await resolver.ResolveAsync(idOrKey, ct);
+        var wsForResolve = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        var task = await resolver.ResolveAsync(idOrKey, wsForResolve.Workspace?.Id, ct);
         if (task is null)
         {
             return NotFound();

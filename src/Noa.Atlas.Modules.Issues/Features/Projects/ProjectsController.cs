@@ -281,9 +281,9 @@ public sealed class ProjectsController(
         if (!string.IsNullOrWhiteSpace(req.KeyPrefix))
         {
             normalizedPrefix = req.KeyPrefix.Trim().ToUpperInvariant();
-            if (await db.Projects.AnyAsync(p => p.KeyPrefix == normalizedPrefix, ct))
+            if (await db.Projects.AnyAsync(p => p.WorkspaceId == targetWorkspaceId && p.KeyPrefix == normalizedPrefix, ct))
             {
-                return Conflict(new ApiErrorResponse("key_prefix_conflict", $"项目前缀 '{normalizedPrefix}' 已被占用。"));
+                return Conflict(new ApiErrorResponse("key_prefix_conflict", $"当前工作空间内项目前缀 '{normalizedPrefix}' 已被占用。"));
             }
         }
 
@@ -392,9 +392,9 @@ public sealed class ProjectsController(
                 foreach (var task in existingTasks)
                 {
                     var oldKey = task.ShortKey!;
-                    if (!await db.TaskKeyAliases.AnyAsync(a => a.OldKey == oldKey, ct))
+                    if (!await db.TaskKeyAliases.AnyAsync(a => a.WorkspaceId == project.WorkspaceId && a.OldKey == oldKey, ct))
                     {
-                        db.TaskKeyAliases.Add(new TaskKeyAlias { OldKey = oldKey, TaskId = task.Id });
+                        db.TaskKeyAliases.Add(new TaskKeyAlias { WorkspaceId = project.WorkspaceId, OldKey = oldKey, TaskId = task.Id });
                     }
 
                     task.ShortKey = null;
@@ -408,9 +408,9 @@ public sealed class ProjectsController(
             var newPrefix = req.KeyPrefix.Trim().ToUpperInvariant();
             if (!string.Equals(project.KeyPrefix, newPrefix, StringComparison.Ordinal))
             {
-                if (await db.Projects.AnyAsync(p => p.KeyPrefix == newPrefix && p.Id != id, ct))
+                if (await db.Projects.AnyAsync(p => p.WorkspaceId == project.WorkspaceId && p.KeyPrefix == newPrefix && p.Id != id, ct))
                 {
-                    return Conflict(new ApiErrorResponse("key_prefix_conflict", $"项目前缀 '{newPrefix}' 已被占用。"));
+                    return Conflict(new ApiErrorResponse("key_prefix_conflict", $"当前工作空间内项目前缀 '{newPrefix}' 已被占用。"));
                 }
 
                 // 前缀变更时，将本命名空间下既有任务的旧短 ID 写入历史别名表，保证原链接不 404
@@ -422,9 +422,9 @@ public sealed class ProjectsController(
                 {
                     var oldKey = task.ShortKey!;
                     var nextKey = $"{newPrefix}-{task.SeqNum}";
-                    if (!await db.TaskKeyAliases.AnyAsync(a => a.OldKey == oldKey, ct))
+                    if (!await db.TaskKeyAliases.AnyAsync(a => a.WorkspaceId == project.WorkspaceId && a.OldKey == oldKey, ct))
                     {
-                        db.TaskKeyAliases.Add(new TaskKeyAlias { OldKey = oldKey, TaskId = task.Id });
+                        db.TaskKeyAliases.Add(new TaskKeyAlias { WorkspaceId = project.WorkspaceId, OldKey = oldKey, TaskId = task.Id });
                     }
                     task.ShortKey = nextKey;
                 }

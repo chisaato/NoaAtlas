@@ -194,11 +194,8 @@ public static class IssuesDbInitializer
 
         db.Principals.AddRange(owner, agent, alice);
 
-        // 2.5 默认工作空间及成员关系（若已由 BootstrapAdminSeeder 创建则复用）
-        var settingsRow = db.InstanceSettings.FirstOrDefault(s => s.Id == 1);
-        var defaultWorkspace = settingsRow?.DefaultSharedWorkspaceId is Guid configuredWsId
-            ? db.Workspaces.FirstOrDefault(w => w.Id == configuredWsId)
-            : db.Workspaces.OrderBy(w => w.CreatedAt).FirstOrDefault();
+        // 2.5 默认工作空间及成员关系（若已存在则复用）
+        var defaultWorkspace = db.Workspaces.OrderBy(w => w.CreatedAt).FirstOrDefault();
         if (defaultWorkspace is null)
         {
             defaultWorkspace = new Workspace
@@ -212,11 +209,6 @@ public static class IssuesDbInitializer
         }
 
         TaskLabelsService.EnsureDefaultWorkspaceLabelsSync(db, defaultWorkspace.Id, DateTimeOffset.UtcNow);
-
-        if (settingsRow is not null && settingsRow.DefaultSharedWorkspaceId is null)
-        {
-            settingsRow.DefaultSharedWorkspaceId = defaultWorkspace.Id;
-        }
 
         db.WorkspaceMembers.AddRange(
             new WorkspaceMember { WorkspaceId = defaultWorkspace.Id, PrincipalId = owner.Id, Role = WorkspaceRole.Owner, IsDefault = true },
@@ -342,6 +334,7 @@ public static class IssuesDbInitializer
         // 5. 示例任务（涵盖无前缀杂事、子项目共享编号、WBS 拆解与星图 DAG 阻塞）
         var tLife1 = new TaskItem
         {
+            WorkspaceId = defaultWorkspace.Id,
             ProjectId = lifeId,
             NamespaceProjectId = lifeId,
             SeqNum = 1,
@@ -356,6 +349,7 @@ public static class IssuesDbInitializer
 
         var tLife2 = new TaskItem
         {
+            WorkspaceId = defaultWorkspace.Id,
             ProjectId = lifeId,
             NamespaceProjectId = lifeId,
             SeqNum = 2,
@@ -372,6 +366,7 @@ public static class IssuesDbInitializer
 
         var tNote1 = new TaskItem
         {
+            WorkspaceId = defaultWorkspace.Id,
             ProjectId = noteId,
             NamespaceProjectId = noteId,
             SeqNum = 1,
@@ -387,6 +382,7 @@ public static class IssuesDbInitializer
 
         var tAtlasRoot = new TaskItem
         {
+            WorkspaceId = defaultWorkspace.Id,
             ProjectId = atlasRootId,
             NamespaceProjectId = atlasRootId,
             SeqNum = 1,
@@ -402,6 +398,7 @@ public static class IssuesDbInitializer
 
         var tCore1 = new TaskItem
         {
+            WorkspaceId = defaultWorkspace.Id,
             ProjectId = coreChildId,
             NamespaceProjectId = coreChildId,
             SeqNum = 1,
@@ -419,6 +416,7 @@ public static class IssuesDbInitializer
 
         var tCore2 = new TaskItem
         {
+            WorkspaceId = defaultWorkspace.Id,
             ProjectId = coreChildId,
             NamespaceProjectId = coreChildId,
             SeqNum = 2,
@@ -435,6 +433,7 @@ public static class IssuesDbInitializer
 
         var tWeb1 = new TaskItem
         {
+            WorkspaceId = defaultWorkspace.Id,
             ProjectId = webChildId,
             NamespaceProjectId = atlasRootId,
             SeqNum = 2,
@@ -451,6 +450,7 @@ public static class IssuesDbInitializer
 
         var tWeb2 = new TaskItem
         {
+            WorkspaceId = defaultWorkspace.Id,
             ProjectId = webChildId,
             NamespaceProjectId = atlasRootId,
             SeqNum = 3,

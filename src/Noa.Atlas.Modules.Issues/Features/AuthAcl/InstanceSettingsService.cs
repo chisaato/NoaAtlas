@@ -1,5 +1,6 @@
 using System.Data;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -10,28 +11,26 @@ using Noa.Atlas.Modules.Issues.Domain;
 namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 
 public sealed record OidcProviderPolicy(
-    bool? AllowCreateUserOverride,
-    string[] AllowedGroups,
-    bool RequireInvite);
+    SignupPolicy? SignupPolicyOverride,
+    string[] AllowedGroups);
 
 public sealed record EffectiveOidcProviderPolicy(
     bool CanCreateUser,
+    string? BlockedCode,
     string? BlockedReason,
     string[] AllowedGroups,
     bool RequireInvite);
 
 public sealed record InstanceSettingsSnapshot(
-    bool AllowLocalRegistration,
-    bool AllowOidcCreateUser,
-    string DefaultRole,
-    WorkspaceOnboardingMode WorkspaceOnboardingMode,
-    Guid? DefaultSharedWorkspaceId,
+    SignupPolicy LocalRegistrationPolicy,
+    SignupPolicy OidcSignupPolicy,
     Dictionary<string, OidcProviderPolicy> ProviderPolicies,
     DateTimeOffset UpdatedAt,
     Guid? UpdatedByPrincipalId);
 
 public sealed record InviteCodeConsumeResult(
     bool Succeeded,
+    string? ErrorCode = null,
     string? ErrorMessage = null);
 
 public sealed class InstanceSettingsService(
@@ -39,7 +38,14 @@ public sealed class InstanceSettingsService(
     TimeProvider timeProvider,
     ILogger<InstanceSettingsService> logger)
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
+
+    private static JsonSerializerOptions CreateJsonOptions()
+    {
+        var opts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        opts.Converters.Add(new JsonStringEnumConverter());
+        return opts;
+    }
 
     public async Task<InstanceSettings> EnsureSettingsRowAsync(CancellationToken ct = default)
     {
@@ -52,10 +58,8 @@ public sealed class InstanceSettingsService(
         row = new InstanceSettings
         {
             Id = 1,
-            AllowLocalRegistration = false,
-            AllowOidcCreateUser = false,
-            DefaultRole = "Member",
-            WorkspaceOnboardingMode = WorkspaceOnboardingMode.SharedDefaultWorkspace,
+            LocalRegistrationPolicy = SignupPolicy.Disabled,
+            OidcSignupPolicy = SignupPolicy.Disabled,
             ProviderPoliciesJson = "{}",
             UpdatedAt = timeProvider.GetUtcNow()
         };
@@ -84,11 +88,8 @@ public sealed class InstanceSettingsService(
     }
 
     public async Task<InstanceSettingsSnapshot> UpdateAsync(
-        bool? allowLocalRegistration,
-        bool? allowOidcCreateUser,
-        string? defaultRole,
-        WorkspaceOnboardingMode? workspaceOnboardingMode,
-        Guid? defaultSharedWorkspaceId,
+        SignupPolicy? localRegistrationPolicy,
+        SignupPolicy? oidcSignupPolicy,
         Dictionary<string, OidcProviderPolicy>? providerPolicies,
         Guid updatedByPrincipalId,
         CancellationToken ct = default)
@@ -100,29 +101,14 @@ public sealed class InstanceSettingsService(
             .FromSqlInterpolated($"SELECT * FROM issues.instance_settings WHERE id = 1 FOR UPDATE")
             .FirstAsync(ct);
 
-        if (allowLocalRegistration.HasValue)
+        if (localRegistrationPolicy.HasValue)
         {
-            row.AllowLocalRegistration = allowLocalRegistration.Value;
+            row.LocalRegistrationPolicy = localRegistrationPolicy.Value;
         }
 
-        if (allowOidcCreateUser.HasValue)
+        if (oidcSignupPolicy.HasValue)
         {
-            row.AllowOidcCreateUser = allowOidcCreateUser.Value;
-        }
-
-        if (!string.IsNullOrWhiteSpace(defaultRole))
-        {
-            row.DefaultRole = defaultRole.Trim();
-        }
-
-        if (workspaceOnboardingMode.HasValue)
-        {
-            row.WorkspaceOnboardingMode = workspaceOnboardingMode.Value;
-        }
-
-        if (defaultSharedWorkspaceId.HasValue)
-        {
-            row.DefaultSharedWorkspaceId = defaultSharedWorkspaceId.Value;
+            row.OidcSignupPolicy = oidcSignupPolicy.Value;
         }
 
         if (providerPolicies is not null)
@@ -142,9 +128,8 @@ public sealed class InstanceSettingsService(
                     .ToArray();
 
                 normalized[key.Trim().ToLowerInvariant()] = new OidcProviderPolicy(
-                    policy.AllowCreateUserOverride,
-                    groups,
-                    policy.RequireInvite);
+                    policy.SignupPolicyOverride,
+                    groups);
             }
 
             row.ProviderPoliciesJson = JsonSerializer.Serialize(normalized, JsonOptions);
@@ -164,40 +149,52 @@ public sealed class InstanceSettingsService(
         IReadOnlyList<string> userGroups)
     {
         snapshot.ProviderPolicies.TryGetValue(providerKey, out var perProvider);
-        var allowed = perProvider?.AllowCreateUserOverride ?? snapshot.AllowOidcCreateUser;
+        var effectivePolicy = perProvider?.SignupPolicyOverride ?? snapshot.OidcSignupPolicy;
         var allowedGroups = perProvider?.AllowedGroups ?? [];
-        var requireInvite = perProvider?.RequireInvite ?? false;
 
-        if (!allowed)
-        {
-            return new EffectiveOidcProviderPolicy(
-                false,
-                "当前实例未允许通过该 OIDC 提供方创建新账号。",
-                allowedGroups,
-                requireInvite);
-        }
-
+        // 先校验 AllowedGroups：若配置了用户组白名单且无交集，则一律拒绝建号
         if (allowedGroups.Length > 0)
         {
             var groupSet = new HashSet<string>(userGroups, StringComparer.OrdinalIgnoreCase);
             if (!allowedGroups.Any(groupSet.Contains))
             {
                 return new EffectiveOidcProviderPolicy(
-                    false,
-                    "当前外部账号所属用户组不在允许建号范围内。",
-                    allowedGroups,
-                    requireInvite);
+                    CanCreateUser: false,
+                    BlockedCode: "oidc_group_not_allowed",
+                    BlockedReason: "当前外部账号所属用户组不在允许建号范围内。",
+                    AllowedGroups: allowedGroups,
+                    RequireInvite: false);
             }
         }
 
-        return new EffectiveOidcProviderPolicy(true, null, allowedGroups, requireInvite);
+        return effectivePolicy switch
+        {
+            SignupPolicy.Disabled => new EffectiveOidcProviderPolicy(
+                CanCreateUser: false,
+                BlockedCode: "oidc_signup_disabled",
+                BlockedReason: "当前实例未允许通过该 OIDC 提供方创建新账号。",
+                AllowedGroups: allowedGroups,
+                RequireInvite: false),
+            SignupPolicy.InviteOnly => new EffectiveOidcProviderPolicy(
+                CanCreateUser: true,
+                BlockedCode: null,
+                BlockedReason: null,
+                AllowedGroups: allowedGroups,
+                RequireInvite: true),
+            _ => new EffectiveOidcProviderPolicy(
+                CanCreateUser: true,
+                BlockedCode: null,
+                BlockedReason: null,
+                AllowedGroups: allowedGroups,
+                RequireInvite: false)
+        };
     }
 
     public async Task<InviteCodeConsumeResult> TryConsumeInviteCodeAsync(string? rawCode, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(rawCode))
         {
-            return new InviteCodeConsumeResult(false, "当前策略要求提供有效邀请码。");
+            return new InviteCodeConsumeResult(false, "invite_code_required", "当前策略要求提供有效邀请码。");
         }
 
         var now = timeProvider.GetUtcNow();
@@ -209,22 +206,22 @@ public sealed class InstanceSettingsService(
 
         if (invite is null)
         {
-            return new InviteCodeConsumeResult(false, "邀请码无效。");
+            return new InviteCodeConsumeResult(false, "invalid_invite_code", "邀请码无效。");
         }
 
         if (invite.RevokedAt.HasValue)
         {
-            return new InviteCodeConsumeResult(false, "邀请码已被吊销。");
+            return new InviteCodeConsumeResult(false, "invalid_invite_code", "邀请码已被吊销。");
         }
 
         if (invite.ExpiresAt.HasValue && now >= invite.ExpiresAt.Value)
         {
-            return new InviteCodeConsumeResult(false, "邀请码已过期。");
+            return new InviteCodeConsumeResult(false, "invalid_invite_code", "邀请码已过期。");
         }
 
         if (invite.UsedCount >= invite.MaxUses)
         {
-            return new InviteCodeConsumeResult(false, "邀请码使用次数已用尽。");
+            return new InviteCodeConsumeResult(false, "invalid_invite_code", "邀请码使用次数已用尽。");
         }
 
         invite.UsedCount += 1;
@@ -249,11 +246,8 @@ public sealed class InstanceSettingsService(
         }
 
         return new InstanceSettingsSnapshot(
-            row.AllowLocalRegistration,
-            row.AllowOidcCreateUser,
-            row.DefaultRole,
-            row.WorkspaceOnboardingMode,
-            row.DefaultSharedWorkspaceId,
+            row.LocalRegistrationPolicy,
+            row.OidcSignupPolicy,
             policies,
             row.UpdatedAt,
             row.UpdatedByPrincipalId);
@@ -326,27 +320,18 @@ public sealed class BootstrapAdminSeeder(
                 changed = true;
             }
 
-            // 幂等确保默认共享 Workspace 存在且引导超管为 Owner
-            var defaultWorkspace = await userProvisioningService.EnsureSharedDefaultWorkspaceAsync(existing.PrincipalId, now, ct);
-            var existingMember = await db.WorkspaceMembers
-                .FirstOrDefaultAsync(m => m.WorkspaceId == defaultWorkspace.Id && m.PrincipalId == existing.PrincipalId, ct);
-            if (existingMember is null)
+            // 仅在该引导超管尚无任何工作空间成员关系时，为其补建专属个人工作空间
+            var hasAnyWorkspace = await db.WorkspaceMembers
+                .AnyAsync(m => m.PrincipalId == existing.PrincipalId, ct);
+            if (!hasAnyWorkspace)
             {
-                var hasDefault = await db.WorkspaceMembers
-                    .AnyAsync(m => m.PrincipalId == existing.PrincipalId && m.IsDefault, ct);
-                db.WorkspaceMembers.Add(new WorkspaceMember
-                {
-                    WorkspaceId = defaultWorkspace.Id,
-                    PrincipalId = existing.PrincipalId,
-                    Role = WorkspaceRole.Owner,
-                    IsDefault = !hasDefault,
-                    JoinedAt = now
-                });
-                changed = true;
-            }
-            else if (existingMember.Role != WorkspaceRole.Owner)
-            {
-                existingMember.Role = WorkspaceRole.Owner;
+                var displayName = existing.Principal?.DisplayName ?? username;
+                await userProvisioningService.CreatePersonalWorkspaceForUserAsync(
+                    existing.PrincipalId,
+                    displayName,
+                    workspaceNameOverride: null,
+                    now,
+                    ct);
                 changed = true;
             }
 
@@ -366,14 +351,14 @@ public sealed class BootstrapAdminSeeder(
             return;
         }
 
-        var displayName = string.IsNullOrWhiteSpace(bootstrap.DisplayName) ? bootstrap.Username.Trim() : bootstrap.DisplayName.Trim();
+        var displayName2 = string.IsNullOrWhiteSpace(bootstrap.DisplayName) ? bootstrap.Username.Trim() : bootstrap.DisplayName.Trim();
         await userProvisioningService.CreateHumanUserAsync(
             username,
-            displayName,
+            displayName2,
             bootstrap.Email,
             bootstrap.Password,
             isInstanceAdmin: true,
-            ct);
+            ct: ct);
 
         logger.LogInformation("已通过 BootstrapAdmin 创建初始超管账号：{Username}", username);
     }

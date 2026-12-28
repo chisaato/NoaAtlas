@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PublicAuthConfig } from '~/types/atlas'
+import { authErrorMessage, resolveLoginRegistrationView } from '~/utils/signupPolicy'
 
 useHead({
   title: '登录 · Noa.Atlas'
@@ -40,8 +41,11 @@ const registerForm = reactive({
   username: '',
   displayName: '',
   email: '',
-  password: ''
+  password: '',
+  inviteCode: ''
 })
+
+const registrationView = computed(() => resolveLoginRegistrationView(authConfig.value?.localRegistrationPolicy))
 
 const redirectTarget = computed(() => {
   const raw = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
@@ -87,7 +91,7 @@ async function handleLogin() {
     toast.add({ title: '登录成功', color: 'success' })
     await router.replace(redirectTarget.value)
   } catch (err) {
-    errorMsg.value = err instanceof Error ? err.message : '登录失败'
+    errorMsg.value = authErrorMessage(err, '登录失败')
   } finally {
     submitting.value = false
   }
@@ -95,18 +99,23 @@ async function handleLogin() {
 
 async function handleRegister() {
   errorMsg.value = null
+  if (registrationView.value.requireInviteCode && !registerForm.inviteCode.trim()) {
+    errorMsg.value = '当前仅限受邀注册，请填写邀请码。'
+    return
+  }
   submitting.value = true
   try {
     await api.register({
       username: registerForm.username.trim(),
       displayName: registerForm.displayName.trim() || undefined,
       email: registerForm.email.trim() || undefined,
-      password: registerForm.password
+      password: registerForm.password,
+      inviteCode: registrationView.value.requireInviteCode ? registerForm.inviteCode.trim() : undefined
     })
     toast.add({ title: '账号已创建并登录', color: 'success' })
     await router.replace(redirectTarget.value)
   } catch (err) {
-    errorMsg.value = err instanceof Error ? err.message : '注册失败'
+    errorMsg.value = authErrorMessage(err, '注册失败')
   } finally {
     submitting.value = false
   }
@@ -139,7 +148,7 @@ function startOidc(providerKey: string) {
       </div>
 
       <div
-        v-if="authConfig?.allowLocalRegistration"
+        v-if="registrationView.showRegisterTab"
         class="grid grid-cols-2 gap-1 rounded-lg bg-default p-1 border border-default"
       >
         <UButton
@@ -154,7 +163,7 @@ function startOidc(providerKey: string) {
           size="xs"
           :color="mode === 'register' ? 'primary' : 'neutral'"
           :variant="mode === 'register' ? 'solid' : 'ghost'"
-          label="注册"
+          :label="registrationView.registerTabLabel"
           block
           @click="() => { mode = 'register'; errorMsg = null }"
         />
@@ -168,7 +177,7 @@ function startOidc(providerKey: string) {
         {{ errorMsg }}
       </div>
 
-      <form v-if="mode === 'login'" class="space-y-4" @submit.prevent="handleLogin">
+      <form v-if="mode === 'login' || !registrationView.showRegisterTab" class="space-y-4" @submit.prevent="handleLogin">
         <UFormField label="用户名或邮箱" required>
           <UInput
             v-model="loginForm.login"
@@ -225,6 +234,20 @@ function startOidc(providerKey: string) {
           />
         </UFormField>
 
+        <UFormField
+          v-if="registrationView.requireInviteCode"
+          label="邀请码"
+          required
+          description="当前仅限受邀注册，请向实例管理员索取邀请码"
+        >
+          <UInput
+            v-model="registerForm.inviteCode"
+            autocomplete="off"
+            placeholder="请输入邀请码"
+            class="w-full"
+          />
+        </UFormField>
+
         <UFormField label="密码" required description="至少 8 位">
           <UInput
             v-model="registerForm.password"
@@ -265,10 +288,10 @@ function startOidc(providerKey: string) {
       </template>
 
       <p
-        v-if="!loadingConfig && authConfig && !authConfig.allowLocalRegistration"
+        v-if="!loadingConfig && authConfig && registrationView.disabledHint"
         class="text-center text-xs text-muted"
       >
-        当前未开放公开自助注册，如需账号请联系实例管理员。
+        {{ registrationView.disabledHint }}
       </p>
       </div>
     </div>

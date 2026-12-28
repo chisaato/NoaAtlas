@@ -430,20 +430,26 @@ public sealed class OidcAuthFlowService(
 
         if (!policy.CanCreateUser)
         {
-            var code = policy.BlockedReason?.Contains("用户组") == true
-                ? "oidc_group_not_allowed"
-                : "oidc_user_creation_disabled";
+            var code = policy.BlockedCode ?? "oidc_signup_disabled";
             return OidcFlowResult<AuthSessionController.AuthSessionResponse>.Fail(
                 StatusCodes.Status403Forbidden, code, policy.BlockedReason ?? "当前实例不允许通过该 OIDC 提供方创建新账号。");
         }
 
         if (policy.RequireInvite)
         {
+            if (string.IsNullOrWhiteSpace(req.InviteCode))
+            {
+                return OidcFlowResult<AuthSessionController.AuthSessionResponse>.Fail(
+                    StatusCodes.Status400BadRequest, "invite_code_required", "当前 OIDC 创号策略要求提供有效邀请码。");
+            }
+
             var inviteResult = await settingsService.TryConsumeInviteCodeAsync(req.InviteCode, ct);
             if (!inviteResult.Succeeded)
             {
                 return OidcFlowResult<AuthSessionController.AuthSessionResponse>.Fail(
-                    StatusCodes.Status403Forbidden, "invite_code_invalid", inviteResult.ErrorMessage ?? "邀请码无效。");
+                    StatusCodes.Status400BadRequest,
+                    inviteResult.ErrorCode ?? "invalid_invite_code",
+                    inviteResult.ErrorMessage ?? "邀请码无效。");
             }
         }
 
@@ -454,17 +460,29 @@ public sealed class OidcAuthFlowService(
         }
 
         var username = UserProvisioningService.NormalizeUsername(req.Username);
+        if (!UserProvisioningService.IsValidUsername(username))
+        {
+            return OidcFlowResult<AuthSessionController.AuthSessionResponse>.Fail(
+                StatusCodes.Status400BadRequest, "invalid_username", "用户名须为 2–32 位小写字母、数字、点、下划线或连字符，且以字母或数字开头。");
+        }
+
         if (await db.Users.AnyAsync(u => u.Username == username, ct))
         {
             return OidcFlowResult<AuthSessionController.AuthSessionResponse>.Fail(
-                StatusCodes.Status409Conflict, "username_taken", $"用户名 '{username}' 已被使用。");
+                StatusCodes.Status409Conflict, "username_already_exists", $"用户名 '{username}' 已被使用。");
         }
 
         var email = UserProvisioningService.NormalizeEmail(req.Email);
+        if (email is not null && !UserProvisioningService.IsValidEmail(email))
+        {
+            return OidcFlowResult<AuthSessionController.AuthSessionResponse>.Fail(
+                StatusCodes.Status400BadRequest, "invalid_email", "邮箱格式不正确。");
+        }
+
         if (email is not null && await db.Users.AnyAsync(u => u.Email == email, ct))
         {
             return OidcFlowResult<AuthSessionController.AuthSessionResponse>.Fail(
-                StatusCodes.Status409Conflict, "email_taken", $"邮箱 '{email}' 已被使用。");
+                StatusCodes.Status409Conflict, "email_already_exists", $"邮箱 '{email}' 已被使用。");
         }
 
         var displayName = string.IsNullOrWhiteSpace(req.DisplayName)
@@ -472,13 +490,22 @@ public sealed class OidcAuthFlowService(
             : req.DisplayName.Trim();
 
         // 绝不将首个或任何 OIDC 新建用户自动提权为超管
-        var principal = await userProvisioningService.CreateHumanUserAsync(
-            username,
-            displayName,
-            email,
-            plainPassword: null,
-            isInstanceAdmin: false,
-            ct);
+        Principal principal;
+        try
+        {
+            principal = await userProvisioningService.CreateHumanUserAsync(
+                username,
+                displayName,
+                email,
+                plainPassword: null,
+                isInstanceAdmin: false,
+                ct: ct);
+        }
+        catch (DbUpdateException ex) when (UserProvisioningService.TryMapUserUniqueViolation(ex, out var code, out var message))
+        {
+            return OidcFlowResult<AuthSessionController.AuthSessionResponse>.Fail(
+                StatusCodes.Status409Conflict, code, message);
+        }
 
         db.ExternalIdentities.Add(new ExternalIdentity
         {

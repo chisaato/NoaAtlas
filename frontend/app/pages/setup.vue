@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { PublicAuthConfig } from '~/types/atlas'
 import { validateSetupInput } from '~/utils/oobe'
+import { LOCAL_REGISTRATION_POLICY_ITEMS, OIDC_SIGNUP_POLICY_ITEMS } from '~/utils/signupPolicy'
+import type { SignupPolicy } from '~/types/atlas'
 
 useHead({
   title: '初始化实例 · Noa.Atlas'
@@ -24,8 +26,8 @@ const form = reactive({
   password: '',
   confirmPassword: '',
   workspaceName: 'Default Workspace',
-  allowLocalRegistration: false,
-  allowOidcCreateUser: false
+  localRegistrationPolicy: 'Disabled' as SignupPolicy,
+  oidcSignupPolicy: 'Disabled' as SignupPolicy
 })
 
 function hasExistingSession(): boolean {
@@ -82,8 +84,8 @@ async function handleSubmit() {
       email: form.email.trim() || null,
       password: form.password,
       workspaceName: form.workspaceName.trim(),
-      allowLocalRegistration: form.allowLocalRegistration,
-      allowOidcCreateUser: form.allowOidcCreateUser,
+      localRegistrationPolicy: form.localRegistrationPolicy,
+      oidcSignupPolicy: form.oidcSignupPolicy,
       setupToken: authConfig.value?.setupTokenRequired ? form.setupToken.trim() : undefined
     })
     toast.add({ title: '实例初始化完成', color: 'success' })
@@ -229,21 +231,22 @@ async function handleSubmit() {
           <section class="space-y-3.5 py-5">
             <h2 class="text-sm font-medium text-default">注册策略</h2>
 
-            <div class="flex items-center justify-between gap-4">
-              <div class="min-w-0">
-                <p class="text-sm text-default">开放本地账号注册</p>
-                <p class="text-xs text-muted">允许访客在登录页自行创建普通账号</p>
-              </div>
-              <USwitch v-model="form.allowLocalRegistration" />
-            </div>
+            <UFormField label="本地自助注册" help="关闭：登录页不显示注册；仅凭邀请码：注册时必须提供有效邀请码；公开开放：任何访客可直接注册。">
+              <USelect
+                v-model="form.localRegistrationPolicy"
+                :items="LOCAL_REGISTRATION_POLICY_ITEMS"
+                class="w-full"
+              />
+            </UFormField>
 
-            <div class="flex items-center justify-between gap-4">
-              <div class="min-w-0">
-                <p class="text-sm text-default">允许 OIDC 自动建号</p>
-                <p class="text-xs text-muted">外部身份首次登录时可创建新本地账号</p>
-              </div>
-              <USwitch v-model="form.allowOidcCreateUser" />
-            </div>
+            <UFormField label="OIDC 首次登录创号" help="外部身份首次登录且未绑定本地账号时，是否允许创建新账号。">
+              <USelect
+                v-model="form.oidcSignupPolicy"
+                :items="OIDC_SIGNUP_POLICY_ITEMS"
+                class="w-full"
+              />
+            </UFormField>
+            <p class="text-xs text-muted">每位新用户都会获得专属个人工作区；已绑定的外部身份始终可以登录。</p>
           </section>
 
           <div class="pt-5">

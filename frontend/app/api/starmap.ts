@@ -1,5 +1,6 @@
 import type {
   StarMapGraph,
+  StarMapMode,
   TaskLinkDirection,
   TaskLinkSemantics,
   TaskLinkType,
@@ -15,6 +16,10 @@ export interface StarMapParams {
   includeClosed?: boolean
   maxNodes?: number
   maxDepth?: number
+  mode?: StarMapMode
+  maxFanoutPerNode?: number
+  windowDays?: number
+  forceRefresh?: boolean
 }
 
 export function buildStarMapQuery(params?: StarMapParams): string {
@@ -25,6 +30,10 @@ export function buildStarMapQuery(params?: StarMapParams): string {
   if (params?.includeClosed !== undefined) qs.set('includeClosed', String(params.includeClosed))
   if (params?.maxNodes !== undefined) qs.set('maxNodes', String(params.maxNodes))
   if (params?.maxDepth !== undefined) qs.set('maxDepth', String(params.maxDepth))
+  if (params?.mode) qs.set('mode', params.mode)
+  if (params?.maxFanoutPerNode !== undefined) qs.set('maxFanoutPerNode', String(params.maxFanoutPerNode))
+  if (params?.windowDays !== undefined) qs.set('windowDays', String(params.windowDays))
+  if (params?.forceRefresh) qs.set('forceRefresh', 'true')
   return qs.toString()
 }
 

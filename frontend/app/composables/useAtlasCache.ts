@@ -126,8 +126,15 @@ export function buildTaskQueryCacheKey(params: {
   return JSON.stringify(base)
 }
 
-export function buildStarMapCacheKey(scopeKind: string, scopeId: string, includeClosed = false): string {
-  return `${scopeKind}:${scopeId}:${includeClosed ? 'all' : 'active'}`
+export function buildStarMapCacheKey(
+  scopeKind: string,
+  scopeId: string,
+  includeClosed = false,
+  windowDays?: number
+): string {
+  const base = `${scopeKind}:${scopeId}:${includeClosed ? 'all' : 'active'}`
+  // 仅包含已关闭任务时时间窗口才影响结果，避免无谓分桶
+  return includeClosed && windowDays !== undefined ? `${base}:w${windowDays}` : base
 }
 
 function readOwnerUserId(): string | null {

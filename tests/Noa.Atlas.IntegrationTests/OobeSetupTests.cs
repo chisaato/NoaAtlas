@@ -130,8 +130,8 @@ public sealed class OobeSetupTests
             email = "FirstAdmin@noa.test",
             password = "StrongPassword!2026",
             workspaceName = "Acme Team",
-            allowLocalRegistration = true,
-            allowOidcCreateUser = true
+            localRegistrationPolicy = "Open",
+            oidcSignupPolicy = "Open"
         });
         Assert.Equal(HttpStatusCode.Created, setupRes.StatusCode);
         var session = await setupRes.Content.ReadFromJsonAsync<JsonElement>();
@@ -160,8 +160,8 @@ public sealed class OobeSetupTests
             p.GetProperty("visibility").GetString() == "Private");
 
         var settings = await adminClient.GetFromJsonAsync<JsonElement>("/api/admin/settings");
-        Assert.True(settings.GetProperty("allowLocalRegistration").GetBoolean());
-        Assert.True(settings.GetProperty("allowOidcCreateUser").GetBoolean());
+        Assert.Equal("Open", settings.GetProperty("localRegistrationPolicy").GetString());
+        Assert.Equal("Open", settings.GetProperty("oidcSignupPolicy").GetString());
 
         var afterConfig = await anon.GetFromJsonAsync<JsonElement>("/api/auth/config");
         Assert.False(afterConfig.GetProperty("needsSetup").GetBoolean());

@@ -5,6 +5,7 @@ import type {
   AdminUserItem,
   ApiTokenItem,
   AuthSessionResponse,
+  AuthUserInfo,
   CliAuthApproveResponse,
   CliAuthRequestInfo,
   CompleteSetupRequest,
@@ -12,7 +13,8 @@ import type {
   InviteCodeItem,
   OidcExchangeResult,
   PublicAuthConfig,
-  WorkspaceOnboardingMode
+  SignupPolicy,
+  UpdateMyProfileRequest
 } from '../types/atlas'
 import type { AtlasTransport } from './transport'
 
@@ -47,6 +49,7 @@ export function createAuthApi(
       displayName?: string
       email?: string
       password: string
+      inviteCode?: string
     }) => {
       const session = await request<AuthSessionResponse>('/api/auth/register', {
         method: 'POST',
@@ -74,6 +77,14 @@ export function createAuthApi(
       } finally {
         client.clearSession()
       }
+    },
+    updateMyProfile: async (payload: UpdateMyProfileRequest) => {
+      const user = await request<AuthUserInfo>('/api/auth/me', {
+        method: 'PATCH',
+        body: JSON.stringify(payload)
+      })
+      client.updateUser(user)
+      return user
     },
     listSessions: () => request<ActiveSessionItem[]>('/api/auth/sessions'),
     revokeSession: (familyId: string) =>
@@ -147,11 +158,8 @@ export function createAuthApi(
     // --- 超管后台 ---
     getAdminSettings: () => request<AdminSettingsResponse>('/api/admin/settings'),
     updateAdminSettings: (payload: {
-      allowLocalRegistration?: boolean
-      allowOidcCreateUser?: boolean
-      defaultRole?: string
-      workspaceOnboardingMode?: WorkspaceOnboardingMode
-      defaultSharedWorkspaceId?: string | null
+      localRegistrationPolicy?: SignupPolicy
+      oidcSignupPolicy?: SignupPolicy
       providerPolicies?: Record<string, AdminProviderPolicy>
     }) =>
       request<AdminSettingsResponse>('/api/admin/settings', {

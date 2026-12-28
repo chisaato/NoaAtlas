@@ -74,17 +74,16 @@ public sealed class OidcPendingLinkAndCreateTests
         var adminClient = factory.CreateApiClient();
         AuthTestHelpers.SetBearer(adminClient, adminSession.AccessToken);
 
-        // 配置策略：允许 OIDC 建号，corp 要求组 engineering 且必须携带邀请码
+        // 配置策略：允许 OIDC 建号，corp 覆盖为 InviteOnly 且要求组 engineering
         Assert.Equal(HttpStatusCode.OK, (await adminClient.PatchAsJsonAsync("/api/admin/settings", new
         {
-            allowOidcCreateUser = true,
+            oidcSignupPolicy = "Open",
             providerPolicies = new Dictionary<string, object>
             {
                 ["corp"] = new
                 {
-                    allowCreateUserOverride = (bool?)true,
-                    allowedGroups = new[] { "engineering" },
-                    requireInvite = true
+                    signupPolicyOverride = "InviteOnly",
+                    allowedGroups = new[] { "engineering" }
                 }
             }
         })).StatusCode);
@@ -135,7 +134,7 @@ public sealed class OidcPendingLinkAndCreateTests
             ticket,
             username = "eng1"
         });
-        Assert.Equal(HttpStatusCode.Forbidden, missingInvite.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, missingInvite.StatusCode);
 
         var createdRes = await client.PostAsJsonAsync("/api/auth/oidc/create-user", new
         {
@@ -165,7 +164,7 @@ public sealed class OidcPendingLinkAndCreateTests
             username = "eng2",
             inviteCode
         });
-        Assert.Equal(HttpStatusCode.Forbidden, reusedInvite.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, reusedInvite.StatusCode);
     }
 
     [Fact]
@@ -180,7 +179,7 @@ public sealed class OidcPendingLinkAndCreateTests
         AuthTestHelpers.SetBearer(adminClient, adminSession.AccessToken);
         Assert.Equal(HttpStatusCode.OK, (await adminClient.PatchAsJsonAsync("/api/admin/settings", new
         {
-            allowOidcCreateUser = true
+            oidcSignupPolicy = "Open"
         })).StatusCode);
 
         // 上游声明与超管冲突的邮箱 admin@noa.test

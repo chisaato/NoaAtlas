@@ -26,17 +26,9 @@ public sealed class AdminController(
     TimeProvider timeProvider) : ControllerBase
 {
     public sealed record UpdateSettingsRequest(
-        bool? AllowLocalRegistration,
-        bool? AllowOidcCreateUser,
-        string? DefaultRole,
-        Dictionary<string, OidcProviderPolicy>? ProviderPolicies,
-        WorkspaceOnboardingMode? WorkspaceOnboardingMode = null,
-        Guid? DefaultSharedWorkspaceId = null);
-
-    public sealed record AdminWorkspaceOptionDto(
-        Guid Id,
-        string Name,
-        int MemberCount);
+        SignupPolicy? LocalRegistrationPolicy,
+        SignupPolicy? OidcSignupPolicy,
+        Dictionary<string, OidcProviderPolicy>? ProviderPolicies);
 
     public sealed record AdminCreateUserRequest(
         string Username,
@@ -65,12 +57,8 @@ public sealed class AdminController(
         OidcProviderPolicy Policy);
 
     public sealed record AdminSettingsResponse(
-        bool AllowLocalRegistration,
-        bool AllowOidcCreateUser,
-        string DefaultRole,
-        WorkspaceOnboardingMode WorkspaceOnboardingMode,
-        Guid? DefaultSharedWorkspaceId,
-        IReadOnlyList<AdminWorkspaceOptionDto> AvailableWorkspaces,
+        SignupPolicy LocalRegistrationPolicy,
+        SignupPolicy OidcSignupPolicy,
         Dictionary<string, OidcProviderPolicy> ProviderPolicies,
         IReadOnlyList<ConfiguredOidcProviderDto> ConfiguredProviders,
         DateTimeOffset UpdatedAt,
@@ -140,7 +128,7 @@ public sealed class AdminController(
     public async Task<ActionResult<AdminSettingsResponse>> GetSettings(CancellationToken ct)
     {
         var snapshot = await settingsService.GetSnapshotAsync(ct);
-        return Ok(await BuildSettingsResponseAsync(snapshot, ct));
+        return Ok(BuildSettingsResponse(snapshot));
     }
 
     [HttpPatch("settings")]
@@ -151,39 +139,19 @@ public sealed class AdminController(
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<AdminSettingsResponse>> UpdateSettings([FromBody] UpdateSettingsRequest req, CancellationToken ct)
     {
-        if (req.DefaultSharedWorkspaceId.HasValue)
-        {
-            var exists = await db.Workspaces
-                .AsNoTracking()
-                .AnyAsync(w => w.Id == req.DefaultSharedWorkspaceId.Value, ct);
-            if (!exists)
-            {
-                return BadRequest(new ApiErrorResponse("invalid_default_shared_workspace", "指定的默认共享工作空间不存在。"));
-            }
-        }
-
         var current = await principalAccessor.GetCurrentAsync(ct);
         var updated = await settingsService.UpdateAsync(
-            req.AllowLocalRegistration,
-            req.AllowOidcCreateUser,
-            req.DefaultRole,
-            req.WorkspaceOnboardingMode,
-            req.DefaultSharedWorkspaceId,
+            req.LocalRegistrationPolicy,
+            req.OidcSignupPolicy,
             req.ProviderPolicies,
             current.PrincipalId,
             ct);
 
-        return Ok(await BuildSettingsResponseAsync(updated, ct));
+        return Ok(BuildSettingsResponse(updated));
     }
 
-    private async Task<AdminSettingsResponse> BuildSettingsResponseAsync(InstanceSettingsSnapshot snapshot, CancellationToken ct)
+    private AdminSettingsResponse BuildSettingsResponse(InstanceSettingsSnapshot snapshot)
     {
-        var availableWorkspaces = await db.Workspaces
-            .AsNoTracking()
-            .OrderBy(w => w.CreatedAt)
-            .Select(w => new AdminWorkspaceOptionDto(w.Id, w.Name, w.Members.Count))
-            .ToArrayAsync(ct);
-
         // 仅返回只读静态连接摘要，绝对不暴露 ClientSecret
         var configuredProviders = authOptions.Value.Oidc.Providers
             .Where(p => !string.IsNullOrWhiteSpace(p.Key))
@@ -198,17 +166,13 @@ public sealed class AdminController(
                     p.ClientId,
                     p.GroupsClaim,
                     p.Enabled,
-                    policy ?? new OidcProviderPolicy(null, [], false));
+                    policy ?? new OidcProviderPolicy(null, []));
             })
             .ToArray();
 
         return new AdminSettingsResponse(
-            snapshot.AllowLocalRegistration,
-            snapshot.AllowOidcCreateUser,
-            snapshot.DefaultRole,
-            snapshot.WorkspaceOnboardingMode,
-            snapshot.DefaultSharedWorkspaceId,
-            availableWorkspaces,
+            snapshot.LocalRegistrationPolicy,
+            snapshot.OidcSignupPolicy,
             snapshot.ProviderPolicies,
             configuredProviders,
             snapshot.UpdatedAt,
@@ -300,24 +264,42 @@ public sealed class AdminController(
         }
 
         var username = UserProvisioningService.NormalizeUsername(req.Username);
+        if (!UserProvisioningService.IsValidUsername(username))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_username", "用户名须为 2–32 位小写字母、数字、点、下划线或连字符，且以字母或数字开头。"));
+        }
+
         if (await db.Users.AnyAsync(u => u.Username == username, ct))
         {
-            return Conflict(new ApiErrorResponse("username_taken", $"用户名 '{username}' 已存在。"));
+            return Conflict(new ApiErrorResponse("username_already_exists", $"用户名 '{username}' 已存在。"));
         }
 
         var email = UserProvisioningService.NormalizeEmail(req.Email);
-        if (email is not null && await db.Users.AnyAsync(u => u.Email == email, ct))
+        if (email is not null && !UserProvisioningService.IsValidEmail(email))
         {
-            return Conflict(new ApiErrorResponse("email_taken", $"邮箱 '{email}' 已存在。"));
+            return BadRequest(new ApiErrorResponse("invalid_email", "邮箱格式不正确。"));
         }
 
-        var principal = await userProvisioningService.CreateHumanUserAsync(
-            username,
-            string.IsNullOrWhiteSpace(req.DisplayName) ? username : req.DisplayName.Trim(),
-            email,
-            plainPassword,
-            req.IsInstanceAdmin,
-            ct);
+        if (email is not null && await db.Users.AnyAsync(u => u.Email == email, ct))
+        {
+            return Conflict(new ApiErrorResponse("email_already_exists", $"邮箱 '{email}' 已存在。"));
+        }
+
+        Principal principal;
+        try
+        {
+            principal = await userProvisioningService.CreateHumanUserAsync(
+                username,
+                string.IsNullOrWhiteSpace(req.DisplayName) ? username : req.DisplayName.Trim(),
+                email,
+                plainPassword,
+                req.IsInstanceAdmin,
+                ct: ct);
+        }
+        catch (DbUpdateException ex) when (UserProvisioningService.TryMapUserUniqueViolation(ex, out var code, out var message))
+        {
+            return Conflict(new ApiErrorResponse(code, message));
+        }
 
         return Created($"/api/admin/users/{principal.Id}", new AdminCreatedUserResponse(
             principal.Id,

@@ -22,7 +22,7 @@ public sealed class OidcAuthenticatedLinkAndUnlinkTests
         AuthTestHelpers.SetBearer(adminClient, adminSession.AccessToken);
         Assert.Equal(HttpStatusCode.OK, (await adminClient.PatchAsJsonAsync("/api/admin/settings", new
         {
-            allowOidcCreateUser = true
+            oidcSignupPolicy = "Open"
         })).StatusCode);
 
         // 通过 corp 创建无本地密码的用户 carol

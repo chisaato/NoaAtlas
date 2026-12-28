@@ -20,7 +20,8 @@ public sealed class TaskItemConfiguration : IEntityTypeConfiguration<TaskItem>
 
         e.HasIndex(x => x.Number).IsUnique();
         e.HasIndex(x => new { x.NamespaceProjectId, x.SeqNum }).IsUnique();
-        e.HasIndex(x => x.ShortKey).IsUnique().HasFilter("short_key IS NOT NULL");
+        e.HasIndex(x => new { x.WorkspaceId, x.ShortKey }).IsUnique().HasFilter("short_key IS NOT NULL");
+        e.HasIndex(x => x.WorkspaceId);
         e.HasIndex(x => new { x.ProjectId, x.StateId, x.SortOrder });
         e.HasIndex(x => new { x.ProjectId, x.UpdatedAt, x.Id });
         e.HasIndex(x => new { x.UpdatedAt, x.Id });
@@ -81,7 +82,7 @@ public sealed class TaskKeyAliasConfiguration : IEntityTypeConfiguration<TaskKey
     public void Configure(EntityTypeBuilder<TaskKeyAlias> e)
     {
         e.ToTable("task_key_aliases");
-        e.HasKey(x => x.OldKey);
+        e.HasKey(x => new { x.WorkspaceId, x.OldKey });
         e.Property(x => x.OldKey).HasMaxLength(32);
         e.HasIndex(x => x.TaskId);
         e.HasOne(x => x.Task)

@@ -132,8 +132,10 @@ describe('scoped settings and admin shell guards', () => {
     expect(wsSettingsPage).not.toContain('form.slug')
     expect(wsSettingsPage).toContain('handleSetDefaultWorkspace')
     const adminAuthPage = readFileSync(resolve(FRONTEND_ROOT, 'app/pages/admin/index.vue'), 'utf8')
-    expect(adminAuthPage).toContain('workspaceOnboardingMode')
-    expect(adminAuthPage).toContain('PersonalWorkspacePerUser')
+    expect(adminAuthPage).toContain('localRegistrationPolicy')
+    expect(adminAuthPage).toContain('oidcSignupPolicy')
+    expect(adminAuthPage).not.toContain('workspaceOnboardingMode')
+    expect(adminAuthPage).not.toContain('defaultSharedWorkspaceId')
   })
 
   it('keeps each of the 4 shells strictly isolated to its own scope', () => {

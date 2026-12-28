@@ -31,19 +31,29 @@ public sealed class AuthSessionController(
     TimeProvider timeProvider) : ControllerBase
 {
     public sealed record LoginRequest(string Login, string Password);
-    public sealed record RegisterRequest(string Username, string? DisplayName, string? Email, string Password);
+    public sealed record RegisterRequest(
+        string Username,
+        string? DisplayName,
+        string? Email,
+        string Password,
+        string? InviteCode = null);
     public sealed record CompleteSetupRequest(
         string Username,
         string? DisplayName,
         string? Email,
         string Password,
         string? WorkspaceName,
-        bool AllowLocalRegistration = false,
-        bool AllowOidcCreateUser = false,
+        SignupPolicy LocalRegistrationPolicy = SignupPolicy.Disabled,
+        SignupPolicy OidcSignupPolicy = SignupPolicy.Disabled,
         string? SetupToken = null);
     public sealed record RefreshRequest(string RefreshToken);
     public sealed record LogoutRequest(string? RefreshToken);
     public sealed record UpdatePasswordRequest(string? CurrentPassword, string NewPassword);
+    public sealed record UpdateMyProfileRequest(
+        string? DisplayName = null,
+        string? Username = null,
+        string? Email = null,
+        bool ClearEmail = false);
 
     public sealed record AuthUserDto(
         Guid PrincipalId,
@@ -68,8 +78,8 @@ public sealed class AuthSessionController(
         string DisplayName);
 
     public sealed record AuthConfigResponse(
-        bool AllowLocalRegistration,
-        bool AllowOidcCreateUser,
+        SignupPolicy LocalRegistrationPolicy,
+        SignupPolicy OidcSignupPolicy,
         bool DevMockEnabled,
         IReadOnlyList<OidcProviderSummaryDto> OidcProviders,
         bool NeedsSetup = false,
@@ -96,8 +106,8 @@ public sealed class AuthSessionController(
             .ToArray();
 
         return Ok(new AuthConfigResponse(
-            settings.AllowLocalRegistration,
-            settings.AllowOidcCreateUser,
+            settings.LocalRegistrationPolicy,
+            settings.OidcSignupPolicy,
             environment.IsDevelopment() && opts.DevMock.Enabled,
             providers,
             needsSetup,
@@ -196,9 +206,9 @@ public sealed class AuthSessionController(
         }
 
         var workspaceName = string.IsNullOrWhiteSpace(req.WorkspaceName)
-            ? "Default Workspace"
+            ? null
             : req.WorkspaceName.Trim();
-        if (workspaceName.Length > 120)
+        if (workspaceName is not null && workspaceName.Length > 120)
         {
             return BadRequest(new ApiErrorResponse("invalid_workspace_name", "工作空间名称长度不能超过 120。"));
         }
@@ -225,79 +235,26 @@ public sealed class AuthSessionController(
 
             if (await db.Users.AnyAsync(u => u.Username == username, ct))
             {
-                return Conflict(new ApiErrorResponse("username_taken", $"用户名 '{username}' 已被使用。"));
+                return Conflict(new ApiErrorResponse("username_already_exists", $"用户名 '{username}' 已被使用。"));
             }
 
             if (email is not null && await db.Users.AnyAsync(u => u.Email == email, ct))
             {
-                return Conflict(new ApiErrorResponse("email_taken", $"邮箱 '{email}' 已被使用。"));
+                return Conflict(new ApiErrorResponse("email_already_exists", $"邮箱 '{email}' 已被使用。"));
             }
 
-            profile = new UserProfile
-            {
-                Username = username,
-                Email = email,
-                Kind = PrincipalKind.Human,
-                IsInstanceAdmin = true,
-                IsDisabled = false,
-                UpdatedAt = now
-            };
-            profile.PasswordHash = passwordService.Hash(profile, req.Password);
+            principal = await userProvisioningService.CreateHumanUserAsync(
+                username,
+                displayName,
+                email,
+                req.Password,
+                isInstanceAdmin: true,
+                workspaceNameOverride: workspaceName,
+                ct: ct);
+            profile = principal.UserProfile!;
 
-            principal = new Principal
-            {
-                Id = Guid.CreateVersion7(),
-                Type = PrincipalType.User,
-                DisplayName = displayName,
-                CreatedAt = now,
-                UserProfile = profile
-            };
-            profile.PrincipalId = principal.Id;
-            db.Principals.Add(principal);
-
-            var workspace = settingsRow.DefaultSharedWorkspaceId is Guid configuredWsId
-                ? await db.Workspaces.FirstOrDefaultAsync(w => w.Id == configuredWsId, ct)
-                : await db.Workspaces.OrderBy(w => w.CreatedAt).FirstOrDefaultAsync(ct);
-            if (workspace is null)
-            {
-                workspace = new Workspace
-                {
-                    Id = Guid.CreateVersion7(),
-                    Name = workspaceName,
-                    Description = "默认工作空间",
-                    OwnerPrincipalId = principal.Id,
-                    CreatedAt = now,
-                    UpdatedAt = now
-                };
-                db.Workspaces.Add(workspace);
-            }
-            else
-            {
-                workspace.Name = workspaceName;
-                workspace.OwnerPrincipalId = principal.Id;
-                workspace.UpdatedAt = now;
-            }
-
-            var hasMembership = await db.WorkspaceMembers
-                .AnyAsync(m => m.WorkspaceId == workspace.Id && m.PrincipalId == principal.Id, ct);
-            if (!hasMembership)
-            {
-                db.WorkspaceMembers.Add(new WorkspaceMember
-                {
-                    WorkspaceId = workspace.Id,
-                    PrincipalId = principal.Id,
-                    Role = WorkspaceRole.Owner,
-                    IsDefault = true,
-                    JoinedAt = now
-                });
-            }
-
-            await userProvisioningService.EnsureDefaultScratchpadAsync(principal.Id, workspace.Id, now, ct);
-            await TaskLabelsService.EnsureDefaultWorkspaceLabelsAsync(db, workspace.Id, now, ct);
-
-            settingsRow.AllowLocalRegistration = req.AllowLocalRegistration;
-            settingsRow.AllowOidcCreateUser = req.AllowOidcCreateUser;
-            settingsRow.DefaultSharedWorkspaceId = workspace.Id;
+            settingsRow.LocalRegistrationPolicy = req.LocalRegistrationPolicy;
+            settingsRow.OidcSignupPolicy = req.OidcSignupPolicy;
             settingsRow.UpdatedAt = now;
             settingsRow.UpdatedByPrincipalId = principal.Id;
 
@@ -326,16 +283,33 @@ public sealed class AuthSessionController(
         }
 
         var settings = await settingsService.GetSnapshotAsync(ct);
-        if (!settings.AllowLocalRegistration)
+        if (settings.LocalRegistrationPolicy == SignupPolicy.Disabled)
         {
             return StatusCode(
                 StatusCodes.Status403Forbidden,
                 new ApiErrorResponse("registration_disabled", "当前实例未开放本地自助注册，请联系管理员。"));
         }
 
+        if (settings.LocalRegistrationPolicy == SignupPolicy.InviteOnly && string.IsNullOrWhiteSpace(req.InviteCode))
+        {
+            return BadRequest(new ApiErrorResponse("invite_code_required", "当前实例仅支持凭邀请码注册，请输入邀请码。"));
+        }
+
         if (string.IsNullOrWhiteSpace(req.Username))
         {
             return BadRequest(new ApiErrorResponse("invalid_username", "用户名不能为空。"));
+        }
+
+        var username = UserProvisioningService.NormalizeUsername(req.Username);
+        if (!UserProvisioningService.IsValidUsername(username))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_username", "用户名须为 2–32 位小写字母、数字、点、下划线或连字符，且以字母或数字开头。"));
+        }
+
+        var email = UserProvisioningService.NormalizeEmail(req.Email);
+        if (email is not null && !UserProvisioningService.IsValidEmail(email))
+        {
+            return BadRequest(new ApiErrorResponse("invalid_email", "邮箱格式不正确。"));
         }
 
         var pwdError = passwordService.ValidateNewPassword(req.Password);
@@ -344,26 +318,48 @@ public sealed class AuthSessionController(
             return BadRequest(new ApiErrorResponse("weak_password", pwdError));
         }
 
-        var username = UserProvisioningService.NormalizeUsername(req.Username);
         if (await db.Users.AnyAsync(u => u.Username == username, ct))
         {
-            return Conflict(new ApiErrorResponse("username_taken", $"用户名 '{username}' 已被使用。"));
+            return Conflict(new ApiErrorResponse("username_already_exists", $"用户名 '{username}' 已被使用。"));
         }
 
-        var email = UserProvisioningService.NormalizeEmail(req.Email);
         if (email is not null && await db.Users.AnyAsync(u => u.Email == email, ct))
         {
-            return Conflict(new ApiErrorResponse("email_taken", $"邮箱 '{email}' 已被使用。"));
+            return Conflict(new ApiErrorResponse("email_already_exists", $"邮箱 '{email}' 已被使用。"));
         }
 
         var displayName = string.IsNullOrWhiteSpace(req.DisplayName) ? username : req.DisplayName.Trim();
-        var principal = await userProvisioningService.CreateHumanUserAsync(
-            username,
-            displayName,
-            email,
-            req.Password,
-            isInstanceAdmin: false,
-            ct);
+        Principal principal;
+        await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct))
+        {
+            if (settings.LocalRegistrationPolicy == SignupPolicy.InviteOnly)
+            {
+                var inviteResult = await settingsService.TryConsumeInviteCodeAsync(req.InviteCode, ct);
+                if (!inviteResult.Succeeded)
+                {
+                    return BadRequest(new ApiErrorResponse(
+                        inviteResult.ErrorCode ?? "invalid_invite_code",
+                        inviteResult.ErrorMessage ?? "邀请码无效。"));
+                }
+            }
+
+            try
+            {
+                principal = await userProvisioningService.CreateHumanUserAsync(
+                    username,
+                    displayName,
+                    email,
+                    req.Password,
+                    isInstanceAdmin: false,
+                    ct: ct);
+            }
+            catch (DbUpdateException ex) when (UserProvisioningService.TryMapUserUniqueViolation(ex, out var code, out var message))
+            {
+                return Conflict(new ApiErrorResponse(code, message));
+            }
+
+            await tx.CommitAsync(ct);
+        }
 
         var session = await BuildSessionResponseAsync(principal, principal.UserProfile!, ct);
         return StatusCode(StatusCodes.Status201Created, session);
@@ -449,6 +445,95 @@ public sealed class AuthSessionController(
         }
 
         return NoContent();
+    }
+
+    [HttpPatch("me")]
+    [EndpointName("updateMyProfile")]
+    [ProducesResponseType<AuthUserDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AuthUserDto>> UpdateMyProfile([FromBody] UpdateMyProfileRequest req, CancellationToken ct)
+    {
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        var user = await db.Users
+            .Include(u => u.Principal)
+            .FirstOrDefaultAsync(u => u.PrincipalId == current.PrincipalId, ct);
+
+        if (user?.Principal is null)
+        {
+            return NotFound(new ApiErrorResponse("user_not_found", "未找到当前用户。"));
+        }
+
+        if (req.DisplayName is not null)
+        {
+            var nextDisplayName = req.DisplayName.Trim();
+            if (string.IsNullOrWhiteSpace(nextDisplayName) || nextDisplayName.Length > 120)
+            {
+                return BadRequest(new ApiErrorResponse("invalid_display_name", "显示名称不能为空且长度不能超过 120 个字符。"));
+            }
+            user.Principal.DisplayName = nextDisplayName;
+        }
+
+        if (req.Username is not null)
+        {
+            var nextUsername = UserProvisioningService.NormalizeUsername(req.Username);
+            if (!UserProvisioningService.IsValidUsername(nextUsername))
+            {
+                return BadRequest(new ApiErrorResponse("invalid_username", "用户名须为 2–32 位小写字母、数字、点、下划线或连字符，且以字母或数字开头。"));
+            }
+
+            if (!string.Equals(user.Username, nextUsername, StringComparison.Ordinal))
+            {
+                if (await db.Users.AnyAsync(u => u.Username == nextUsername && u.PrincipalId != user.PrincipalId, ct))
+                {
+                    return Conflict(new ApiErrorResponse("username_already_exists", $"用户名 '{nextUsername}' 已被使用。"));
+                }
+                user.Username = nextUsername;
+            }
+        }
+
+        if (req.ClearEmail)
+        {
+            user.Email = null;
+        }
+        else if (req.Email is not null)
+        {
+            var nextEmail = UserProvisioningService.NormalizeEmail(req.Email);
+            if (nextEmail is null)
+            {
+                user.Email = null;
+            }
+            else
+            {
+                if (!UserProvisioningService.IsValidEmail(nextEmail))
+                {
+                    return BadRequest(new ApiErrorResponse("invalid_email", "邮箱格式不正确。"));
+                }
+
+                if (!string.Equals(user.Email, nextEmail, StringComparison.Ordinal))
+                {
+                    if (await db.Users.AnyAsync(u => u.Email == nextEmail && u.PrincipalId != user.PrincipalId, ct))
+                    {
+                        return Conflict(new ApiErrorResponse("email_already_exists", $"邮箱 '{nextEmail}' 已被使用。"));
+                    }
+                    user.Email = nextEmail;
+                }
+            }
+        }
+
+        user.UpdatedAt = timeProvider.GetUtcNow();
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (UserProvisioningService.TryMapUserUniqueViolation(ex, out var code, out var message))
+        {
+            return Conflict(new ApiErrorResponse(code, message));
+        }
+
+        return Ok(ToUserDto(user.Principal, user));
     }
 
     [HttpPost("password")]

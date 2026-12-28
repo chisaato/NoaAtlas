@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { handleAuthPageError } from '~/utils/authError'
-import type { AdminProviderPolicy, AdminSettingsResponse, WorkspaceOnboardingMode } from '~/types/atlas'
+import type { AdminProviderPolicy, AdminSettingsResponse, SignupPolicy } from '~/types/atlas'
+import {
+  INHERIT_POLICY_VALUE,
+  LOCAL_REGISTRATION_POLICY_ITEMS,
+  OIDC_SIGNUP_POLICY_ITEMS,
+  PROVIDER_POLICY_OVERRIDE_ITEMS
+} from '~/utils/signupPolicy'
 
-type ProviderCreateUserOverride = 'inherit' | 'allow' | 'deny'
+type ProviderPolicyOverride = SignupPolicy | typeof INHERIT_POLICY_VALUE
 
 useHead({
   title: '认证与注册策略 · 超管后台 · Noa.Atlas'
@@ -19,41 +25,14 @@ const loading = ref(false)
 const settings = ref<AdminSettingsResponse | null>(null)
 const savingSettings = ref(false)
 
-const providerDraft = reactive<Record<string, { allowCreateUserOverride: ProviderCreateUserOverride; allowedGroupsText: string; requireInvite: boolean }>>({})
-
-const onboardingModeItems: Array<{ label: string; value: WorkspaceOnboardingMode }> = [
-  { label: '加入共享默认工作区（单团队自托管）', value: 'SharedDefaultWorkspace' },
-  { label: '为每位新用户创建独立个人工作区（多租户共享）', value: 'PersonalWorkspacePerUser' }
-]
-
-const sharedWorkspaceItems = computed(() =>
-  (settings.value?.availableWorkspaces ?? []).map(w => ({
-    label: `${w.name}（${w.memberCount} 位成员）`,
-    value: w.id
-  }))
-)
-
-const defaultSharedWorkspaceIdModel = computed<string | undefined>({
-  get: () => settings.value?.defaultSharedWorkspaceId ?? undefined,
-  set: (value) => {
-    if (settings.value) {
-      settings.value.defaultSharedWorkspaceId = value ?? null
-    }
-  }
-})
+const providerDraft = reactive<Record<string, { signupPolicyOverride: ProviderPolicyOverride; allowedGroupsText: string }>>({})
 
 function syncDrafts(s: AdminSettingsResponse) {
   for (const p of s.configuredProviders) {
     const existing = s.providerPolicies[p.key]
     providerDraft[p.key] = {
-      allowCreateUserOverride:
-        existing?.allowCreateUserOverride === true
-          ? 'allow'
-          : existing?.allowCreateUserOverride === false
-            ? 'deny'
-            : 'inherit',
-      allowedGroupsText: (existing?.allowedGroups ?? []).join(', '),
-      requireInvite: Boolean(existing?.requireInvite)
+      signupPolicyOverride: existing?.signupPolicyOverride ?? INHERIT_POLICY_VALUE,
+      allowedGroupsText: (existing?.allowedGroups ?? []).join(', ')
     }
   }
 }
@@ -88,28 +67,17 @@ async function handleSaveSettings() {
     const policies: Record<string, AdminProviderPolicy> = {}
     for (const [key, draft] of Object.entries(providerDraft)) {
       policies[key] = {
-        allowCreateUserOverride:
-          draft.allowCreateUserOverride === 'allow'
-            ? true
-            : draft.allowCreateUserOverride === 'deny'
-              ? false
-              : null,
+        signupPolicyOverride: draft.signupPolicyOverride === INHERIT_POLICY_VALUE ? null : draft.signupPolicyOverride,
         allowedGroups: draft.allowedGroupsText
           .split(',')
           .map(s => s.trim())
-          .filter(Boolean),
-        requireInvite: draft.requireInvite
+          .filter(Boolean)
       }
     }
 
     const updated = await api.updateAdminSettings({
-      allowLocalRegistration: settings.value.allowLocalRegistration,
-      allowOidcCreateUser: settings.value.allowOidcCreateUser,
-      defaultRole: settings.value.defaultRole,
-      workspaceOnboardingMode: settings.value.workspaceOnboardingMode,
-      defaultSharedWorkspaceId: settings.value.workspaceOnboardingMode === 'SharedDefaultWorkspace'
-        ? (settings.value.defaultSharedWorkspaceId ?? null)
-        : undefined,
+      localRegistrationPolicy: settings.value.localRegistrationPolicy,
+      oidcSignupPolicy: settings.value.oidcSignupPolicy,
       providerPolicies: policies
     })
     settings.value = updated
@@ -122,11 +90,6 @@ async function handleSaveSettings() {
   }
 }
 
-const overrideItems = [
-  { label: '继承全局', value: 'inherit' },
-  { label: '强制允许', value: 'allow' },
-  { label: '强制关闭', value: 'deny' }
-]
 </script>
 
 <template>
@@ -151,59 +114,37 @@ const overrideItems = [
       <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 class="text-sm font-semibold text-default">全局注册与建号开关</h2>
+            <h2 class="text-sm font-semibold text-default">全局注册与建号策略</h2>
             <p class="mt-0.5 text-xs text-muted">修改后立即写入数据库并生效，无需重启后端。</p>
           </div>
         </div>
 
         <div class="grid gap-4 sm:grid-cols-2">
-          <div class="flex items-center justify-between gap-3 rounded-lg border border-default bg-default px-4 py-3">
-            <div>
-              <div class="text-xs font-medium text-default">开放本地自助注册</div>
-              <div class="text-xs text-muted">允许匿名访问者通过用户名密码创建账号</div>
-            </div>
-            <USwitch v-model="settings.allowLocalRegistration" />
-          </div>
+          <UFormField label="本地自助注册策略" help="关闭：不显示注册入口；仅凭邀请码：注册须提供有效邀请码；公开开放：任何访客可直接注册。">
+            <USelect
+              v-model="settings.localRegistrationPolicy"
+              :items="LOCAL_REGISTRATION_POLICY_ITEMS"
+              size="sm"
+              class="w-full"
+            />
+          </UFormField>
 
-          <div class="flex items-center justify-between gap-3 rounded-lg border border-default bg-default px-4 py-3">
-            <div>
-              <div class="text-xs font-medium text-default">允许 OIDC 首次登录建号</div>
-              <div class="text-xs text-muted">未绑定的外部身份是否可自主新建本地用户</div>
-            </div>
-            <USwitch v-model="settings.allowOidcCreateUser" />
-          </div>
+          <UFormField label="OIDC 首次登录创号策略" help="未绑定的外部身份首次登录时是否可创建新本地用户；已绑定身份始终可登录。">
+            <USelect
+              v-model="settings.oidcSignupPolicy"
+              :items="OIDC_SIGNUP_POLICY_ITEMS"
+              size="sm"
+              class="w-full"
+            />
+          </UFormField>
         </div>
       </section>
 
-      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
-        <div>
-          <h2 class="text-sm font-semibold text-default">新用户工作区归属策略</h2>
-          <p class="mt-0.5 text-xs text-muted">决定新注册或管理员创建的用户首次进入实例时归属的工作区模式。</p>
-        </div>
-
-        <div class="grid gap-4 sm:grid-cols-2">
-          <UFormField label="归属模式">
-            <USelect
-              v-model="settings.workspaceOnboardingMode"
-              :items="onboardingModeItems"
-              size="sm"
-              class="w-full"
-            />
-          </UFormField>
-
-          <UFormField
-            v-if="settings.workspaceOnboardingMode === 'SharedDefaultWorkspace'"
-            label="默认加入的共享工作区"
-          >
-            <USelect
-              v-model="defaultSharedWorkspaceIdModel"
-              :items="sharedWorkspaceItems"
-              placeholder="选择默认共享工作区"
-              size="sm"
-              class="w-full"
-            />
-          </UFormField>
-        </div>
+      <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-2">
+        <h2 class="text-sm font-semibold text-default">新用户工作区</h2>
+        <p class="text-xs text-muted">
+          新注册与 OIDC 建号的用户默认创建专属个人工作区；需要拉人加入指定工作区，请在对应工作区的成员管理中操作。
+        </p>
       </section>
 
       <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
@@ -224,12 +165,12 @@ const overrideItems = [
               </div>
               <div class="text-xs text-muted truncate">{{ p.authority }}</div>
             </div>
-            <div class="sm:col-span-3">
-              <UFormField label="建号覆盖">
-                <USelect v-model="providerDraft[p.key]!.allowCreateUserOverride" :items="overrideItems" size="xs" class="w-full" />
+            <div class="sm:col-span-4">
+              <UFormField label="建号策略覆盖">
+                <USelect v-model="providerDraft[p.key]!.signupPolicyOverride" :items="PROVIDER_POLICY_OVERRIDE_ITEMS" size="xs" class="w-full" />
               </UFormField>
             </div>
-            <div class="sm:col-span-4">
+            <div class="sm:col-span-5">
               <UFormField label="允许用户组（逗号分隔）">
                 <UInput
                   v-model="providerDraft[p.key]!.allowedGroupsText"
@@ -239,9 +180,6 @@ const overrideItems = [
                   class="w-full"
                 />
               </UFormField>
-            </div>
-            <div class="sm:col-span-2 flex items-center gap-2 pb-1">
-              <UCheckbox v-model="providerDraft[p.key]!.requireInvite" label="需邀请码" size="sm" />
             </div>
           </div>
         </div>

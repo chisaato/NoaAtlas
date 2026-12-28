@@ -481,6 +481,11 @@ async function writeClipboard(text: string, title: string, description?: string)
   }
 }
 
+// 跳转首页星图并以当前任务为 Focus 根节点
+function openLinkedStarMap() {
+  void navigateTo({ path: '/', query: { view: 'starmap', rootTask: getTaskRouteKey(props.task) } })
+}
+
 async function copyTaskLink() {
   if (typeof window === 'undefined') return
   const url = `${window.location.origin}/tasks/${encodeURIComponent(getTaskRouteKey(props.task))}`
@@ -547,6 +552,16 @@ function confirmDeleteTask() {
               aria-label="复制任务链接"
               class="shrink-0 text-muted hover:text-default"
               @click="copyTaskLink"
+            />
+            <UButton
+              v-if="!isLocalTaskId(task.id)"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-orbit"
+              aria-label="关联星图"
+              class="shrink-0 text-muted hover:text-default"
+              @click="openLinkedStarMap"
             />
           </div>
           <UBadge

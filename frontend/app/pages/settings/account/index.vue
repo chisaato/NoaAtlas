@@ -96,6 +96,8 @@ async function handleUnlink(identity: ExternalIdentityItem) {
     </div>
 
     <template v-else>
+      <AccountProfileForm />
+
       <!-- 本地密码 -->
       <section class="rounded-lg border border-default bg-elevated/30 p-5 space-y-4">
         <div>
