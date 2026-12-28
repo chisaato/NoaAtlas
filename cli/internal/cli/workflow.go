@@ -104,14 +104,9 @@ func newWorkflowCloneCmd(profileFlag *string) *cobra.Command {
 				return fmt.Errorf("必须通过 --name 指定新工作流名称")
 			}
 
-			format := strings.ToLower(strings.TrimSpace(outputFormat))
-			if format == "" {
-				format = "table"
-			}
-			switch format {
-			case "table", "json", "yaml":
-			default:
-				return fmt.Errorf("不支持的输出格式 %q，可选值: table|json|yaml", outputFormat)
+			format, err := output.ParseFormatAllowed(outputFormat, output.FormatTable, output.FormatJSON, output.FormatYAML)
+			if err != nil {
+				return err
 			}
 
 			eff, err := config.ResolveEffective(*profileFlag)
@@ -146,9 +141,9 @@ func newWorkflowCloneCmd(profileFlag *string) *cobra.Command {
 
 			out := cmd.OutOrStdout()
 			switch format {
-			case "json":
+			case output.FormatJSON:
 				return output.WriteJSON(out, cloned)
-			case "yaml":
+			case output.FormatYAML:
 				return output.WriteYAML(out, cloned)
 			default:
 				_, err = fmt.Fprintf(out, "Cloned workflow %q -> %q (key: %s, states: %d)\n", src.Key, cloned.Name, cloned.Key, len(cloned.States))

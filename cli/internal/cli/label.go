@@ -101,14 +101,9 @@ func newLabelCreateCmd(profileFlag *string) *cobra.Command {
 				return fmt.Errorf("标签名称不能为空")
 			}
 
-			format := strings.ToLower(strings.TrimSpace(outputFormat))
-			if format == "" {
-				format = "table"
-			}
-			switch format {
-			case "table", "json", "yaml":
-			default:
-				return fmt.Errorf("不支持的输出格式 %q，可选值: table|json|yaml", outputFormat)
+			format, err := output.ParseFormatAllowed(outputFormat, output.FormatTable, output.FormatJSON, output.FormatYAML)
+			if err != nil {
+				return err
 			}
 
 			eff, err := config.ResolveEffective(*profileFlag)
@@ -151,9 +146,9 @@ func newLabelCreateCmd(profileFlag *string) *cobra.Command {
 
 			out := cmd.OutOrStdout()
 			switch format {
-			case "json":
+			case output.FormatJSON:
 				return output.WriteJSON(out, created)
-			case "yaml":
+			case output.FormatYAML:
 				return output.WriteYAML(out, created)
 			default:
 				targetScope := render.FormatLabelScope(created.Scope)

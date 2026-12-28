@@ -9,6 +9,7 @@ import {
   resolveProjectByParam,
   SETTINGS_WORKSPACE_WORKFLOWS_PATH
 } from '~/utils/settingsNav'
+import { resolveInheritedWorkflow } from '~/utils/workflowTransitions'
 
 const route = useRoute()
 const router = useRouter()
@@ -83,11 +84,7 @@ const previewedWorkflow = computed<WorkflowItem | null>(() => {
   if (selectedWorkflowId.value !== PROJECT_WORKFLOW_INHERIT_VALUE) {
     return workflows.value.find(w => w.id === selectedWorkflowId.value) ?? null
   }
-  const effectiveId = project.value?.effectiveWorkflowId ?? project.value?.effectiveWorkflow.id
-  return workflows.value.find(w => w.id === effectiveId)
-    ?? workflows.value.find(w => w.isWorkspaceDefault)
-    ?? workflows.value[0]
-    ?? null
+  return resolveInheritedWorkflow(project.value, ws.meta.value.projects, workflows.value)
 })
 
 const previewStates = computed(() =>

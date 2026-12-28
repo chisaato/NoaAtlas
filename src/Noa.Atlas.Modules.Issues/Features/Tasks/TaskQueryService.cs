@@ -67,10 +67,10 @@ public sealed class TaskQueryService(
 
         var effectiveLimit = req.Limit ?? CursorPagination.DefaultTaskLimit;
         var normalizedSortBy = (req.SortBy ?? "updatedAt").Trim().ToLowerInvariant();
-        if (normalizedSortBy is not ("updatedat" or "createdat" or "number"))
+        if (normalizedSortBy is not ("updatedat" or "createdat" or "number" or "priority" or "displaykey"))
         {
             return new TaskQueryResult<TaskListPageResponse>(
-                Error: new ApiErrorResponse("invalid_sort_by", "sortBy 仅支持 updatedAt、createdAt 或 number。"));
+                Error: new ApiErrorResponse("invalid_sort_by", "sortBy 仅支持 updatedAt、createdAt、number、priority 或 displayKey。"));
         }
 
         var normalizedSortDir = (req.SortDir ?? "desc").Trim().ToLowerInvariant();
@@ -88,7 +88,9 @@ public sealed class TaskQueryService(
                 !string.Equals(parsedCursor.SortBy, normalizedSortBy, StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(parsedCursor.SortDir, normalizedSortDir, StringComparison.OrdinalIgnoreCase) ||
                 ((normalizedSortBy is "updatedat" or "createdat") && !parsedCursor.Timestamp.HasValue) ||
-                (normalizedSortBy == "number" && !parsedCursor.Number.HasValue))
+                (normalizedSortBy == "number" && !parsedCursor.Number.HasValue) ||
+                (normalizedSortBy == "priority" && !parsedCursor.Priority.HasValue) ||
+                (normalizedSortBy == "displaykey" && (parsedCursor.DisplayKey is null || !parsedCursor.Number.HasValue)))
             {
                 return new TaskQueryResult<TaskListPageResponse>(
                     Error: new ApiErrorResponse("invalid_cursor", "无效或与当前排序不匹配的分页游标。"));
@@ -246,6 +248,25 @@ public sealed class TaskQueryService(
                     ? query.Where(t => t.Number < numVal || (t.Number == numVal && t.Id.CompareTo(cursorId) < 0))
                     : query.Where(t => t.Number > numVal || (t.Number == numVal && t.Id.CompareTo(cursorId) > 0));
             }
+            else if (normalizedSortBy == "priority" && parsedCursor.Priority.HasValue)
+            {
+                var prioVal = (TaskPriority)parsedCursor.Priority.Value;
+                query = normalizedSortDir == "desc"
+                    ? query.Where(t => t.Priority < prioVal || (t.Priority == prioVal && t.Id.CompareTo(cursorId) < 0))
+                    : query.Where(t => t.Priority > prioVal || (t.Priority == prioVal && t.Id.CompareTo(cursorId) > 0));
+            }
+            else if (normalizedSortBy == "displaykey" && parsedCursor.DisplayKey is not null && parsedCursor.Number.HasValue)
+            {
+                var keyVal = parsedCursor.DisplayKey;
+                var numVal = parsedCursor.Number.Value;
+                query = normalizedSortDir == "desc"
+                    ? query.Where(t =>
+                        string.Compare(t.ShortKey ?? "", keyVal) < 0 ||
+                        ((t.ShortKey ?? "") == keyVal && (t.Number < numVal || (t.Number == numVal && t.Id.CompareTo(cursorId) < 0))))
+                    : query.Where(t =>
+                        string.Compare(t.ShortKey ?? "", keyVal) > 0 ||
+                        ((t.ShortKey ?? "") == keyVal && (t.Number > numVal || (t.Number == numVal && t.Id.CompareTo(cursorId) > 0))));
+            }
         }
 
         IOrderedQueryable<TaskItem> orderedQuery = (normalizedSortBy, normalizedSortDir) switch
@@ -255,6 +276,10 @@ public sealed class TaskQueryService(
             ("createdat", "asc") => query.OrderBy(t => t.CreatedAt).ThenBy(t => t.Id),
             ("number", "desc") => query.OrderByDescending(t => t.Number).ThenByDescending(t => t.Id),
             ("number", "asc") => query.OrderBy(t => t.Number).ThenBy(t => t.Id),
+            ("priority", "desc") => query.OrderByDescending(t => t.Priority).ThenByDescending(t => t.Id),
+            ("priority", "asc") => query.OrderBy(t => t.Priority).ThenBy(t => t.Id),
+            ("displaykey", "desc") => query.OrderByDescending(t => t.ShortKey ?? "").ThenByDescending(t => t.Number).ThenByDescending(t => t.Id),
+            ("displaykey", "asc") => query.OrderBy(t => t.ShortKey ?? "").ThenBy(t => t.Number).ThenBy(t => t.Id),
             _ => query.OrderByDescending(t => t.UpdatedAt).ThenByDescending(t => t.Id)
         };
 
@@ -263,11 +288,17 @@ public sealed class TaskQueryService(
 
         if (isPageMode)
         {
-            // Deferred Join（两段延迟关联查询）：先仅按索引扫描当前页主键，再按 pageIds 回表水合完整字段
-            var offset = (req.Page!.Value - 1) * effectiveLimit;
+            // Deferred Join（两段延迟关联查询）：使用 long 计算 offset 避免大页码 32 位溢出
+            var offset = (long)(req.Page!.Value - 1) * effectiveLimit;
+            if ((totalCount.HasValue && offset >= totalCount.Value) || offset > int.MaxValue)
+            {
+                return new TaskQueryResult<TaskListPageResponse>(
+                    Value: new TaskListPageResponse([], null, false, totalCount, req.Page.Value, effectiveLimit, totalPages));
+            }
+
             var orderedPageIds = await orderedQuery
                 .Select(t => t.Id)
-                .Skip(offset)
+                .Skip((int)offset)
                 .Take(effectiveLimit)
                 .ToListAsync(ct);
 
@@ -370,8 +401,10 @@ public sealed class TaskQueryService(
                 normalizedSortBy,
                 normalizedSortDir,
                 normalizedSortBy == "createdat" ? last.CreatedAt : normalizedSortBy == "updatedat" ? last.UpdatedAt : null,
-                normalizedSortBy == "number" ? last.Number : null,
-                last.Id));
+                normalizedSortBy is "number" or "displaykey" ? last.Number : null,
+                last.Id,
+                normalizedSortBy == "priority" ? (int)last.Priority : null,
+                normalizedSortBy == "displaykey" ? (last.ShortKey ?? "") : null));
         }
 
         return new TaskQueryResult<TaskListPageResponse>(
@@ -384,42 +417,6 @@ public sealed class TaskQueryService(
                 isPageMode ? effectiveLimit : null,
                 totalPages));
     }
-
-    private sealed record TaskListRowProjection(
-        Guid Id,
-        long Number,
-        Guid ProjectId,
-        string ProjectName,
-        string? ProjectPrefix,
-        bool IsImplicitProject,
-        Guid NamespaceProjectId,
-        int SeqNum,
-        string? ShortKey,
-        Guid? ParentTaskId,
-        Guid? ParentProjectId,
-        string? ParentShortKey,
-        long? ParentNumber,
-        Guid StateId,
-        string StateName,
-        StateCategory StateCategory,
-        string StateColor,
-        TaskResolution Resolution,
-        string Title,
-        string? DescriptionMd,
-        string? Emoji,
-        TaskPriority Priority,
-        double SortOrder,
-        Guid? AssigneePrincipalId,
-        string? AssigneeName,
-        PrincipalKind? AssigneeKind,
-        Guid CreatorPrincipalId,
-        int ChildTotal,
-        int ChildDone,
-        List<Guid> CycleIds,
-        List<Guid> MountedProjectIds,
-        DateTimeOffset CreatedAt,
-        DateTimeOffset UpdatedAt,
-        DateTimeOffset? ClosedAt);
 
     private static Task<List<TaskListRowProjection>> ProjectTaskRowsAsync(
         IQueryable<TaskItem> source,

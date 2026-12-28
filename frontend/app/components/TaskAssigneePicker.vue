@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { createDebouncedController, SEARCH_DEBOUNCE_MS } from '~/utils/debounce'
 import {
   ASSIGNEE_NONE_VALUE,
   filterAssigneeSelectItems,
@@ -21,9 +20,7 @@ const emit = defineEmits<{
 }>()
 
 const open = ref(false)
-const searchInput = ref('')
-const debouncedSearch = ref('')
-const debouncer = createDebouncedController(SEARCH_DEBOUNCE_MS)
+const { searchInput, debouncedSearch, clearSearch } = useDebouncedSearch()
 
 const selectedOption = computed(() =>
   props.items.find(i => i.value === (props.modelValue || ASSIGNEE_NONE_VALUE)) ?? props.items[0]
@@ -33,34 +30,11 @@ const filteredItems = computed(() =>
   filterAssigneeSelectItems(props.items, debouncedSearch.value)
 )
 
-watch(searchInput, (val) => {
-  if (!val.trim()) {
-    debouncer.cancel()
-    debouncedSearch.value = ''
-    return
-  }
-  debouncer.schedule(() => {
-    debouncedSearch.value = val
-  })
-})
-
 watch(open, (opened) => {
   if (!opened) {
-    debouncer.cancel()
-    searchInput.value = ''
-    debouncedSearch.value = ''
+    clearSearch()
   }
 })
-
-onBeforeUnmount(() => {
-  debouncer.cancel()
-})
-
-function clearSearch() {
-  debouncer.cancel()
-  searchInput.value = ''
-  debouncedSearch.value = ''
-}
 
 function selectOption(option: AssigneeSelectOption) {
   if (props.disabled) return

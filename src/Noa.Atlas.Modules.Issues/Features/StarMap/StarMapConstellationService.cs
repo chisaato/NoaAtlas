@@ -118,6 +118,7 @@ public sealed class StarMapConstellationService(IssuesDbContext db)
                     .Select(l => new { l.SourceTaskId, l.TargetTaskId })
                     .ToListAsync(ct);
 
+                var nodeById = rawNodes.ToDictionary(n => n.Id);
                 var visited = new HashSet<Guid> { rootTaskId.Value };
                 var queue = new Queue<(Guid Id, int Depth)>();
                 queue.Enqueue((rootTaskId.Value, 0));
@@ -128,6 +129,15 @@ public sealed class StarMapConstellationService(IssuesDbContext db)
                     if (depth >= appliedMaxDepth)
                     {
                         continue;
+                    }
+
+                    // 向上扩展父任务（当父任务位于当前候选集内时）
+                    if (nodeById.TryGetValue(cur, out var curNode) &&
+                        curNode.ParentTaskId.HasValue &&
+                        nodeById.ContainsKey(curNode.ParentTaskId.Value) &&
+                        visited.Add(curNode.ParentTaskId.Value))
+                    {
+                        queue.Enqueue((curNode.ParentTaskId.Value, depth + 1));
                     }
 
                     foreach (var n in rawNodes)

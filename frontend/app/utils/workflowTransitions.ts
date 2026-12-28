@@ -1,4 +1,6 @@
 import type {
+  LabelSetItem,
+  ProjectItem,
   ProjectLabelSetMigrationPreview,
   ProjectWorkflowMigrationPreview,
   WorkflowItem,
@@ -128,4 +130,51 @@ export function resolveFullWorkflowForProject(
 ): WorkflowItem | null {
   if (!projectWorkflowId) return null
   return workflows.find(w => w.id === projectWorkflowId) ?? null
+}
+
+/**
+ * 解析项目切换为「继承父项目 / 工作区默认」时将要生效的工作流模板（用于切回继承时的实时只读预览）。
+ */
+export function resolveInheritedWorkflow(
+  project: Pick<ProjectItem, 'parentId' | 'isImplicit'> | null | undefined,
+  projects: readonly Pick<ProjectItem, 'id' | 'effectiveWorkflowId' | 'effectiveWorkflow'>[],
+  workflows: readonly WorkflowItem[]
+): WorkflowItem | null {
+  if (!project) return workflows.find(w => w.isWorkspaceDefault) ?? workflows[0] ?? null
+  if (project.parentId) {
+    const parent = projects.find(p => p.id === project.parentId)
+    const parentWfId = parent?.effectiveWorkflowId ?? parent?.effectiveWorkflow?.id
+    if (parentWfId) {
+      const matched = workflows.find(w => w.id === parentWfId)
+      if (matched) return matched
+    }
+  }
+  if (project.isImplicit) {
+    return workflows.find(w => w.key === 'todo')
+      ?? workflows.find(w => w.isWorkspaceDefault)
+      ?? workflows[0]
+      ?? null
+  }
+  return workflows.find(w => w.isWorkspaceDefault)
+    ?? workflows.find(w => w.key === 'simple')
+    ?? workflows[0]
+    ?? null
+}
+
+/**
+ * 解析项目切换为「继承父项目 / 工作区默认」时将要生效的标签集模板（用于切回继承时的实时只读预览）。
+ */
+export function resolveInheritedLabelSet(
+  project: Pick<ProjectItem, 'parentId'> | null | undefined,
+  projects: readonly Pick<ProjectItem, 'id' | 'effectiveLabelSetId'>[],
+  labelSets: readonly LabelSetItem[]
+): LabelSetItem | null {
+  if (project?.parentId) {
+    const parent = projects.find(p => p.id === project.parentId)
+    if (parent?.effectiveLabelSetId) {
+      const matched = labelSets.find(s => s.id === parent.effectiveLabelSetId)
+      if (matched) return matched
+    }
+  }
+  return labelSets.find(s => s.isDefault) ?? labelSets[0] ?? null
 }

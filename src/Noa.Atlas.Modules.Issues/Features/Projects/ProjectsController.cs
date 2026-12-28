@@ -149,12 +149,18 @@ public sealed class ProjectsController(
             })
             .ToListAsync(ct);
 
+        var projectIds = projects.Select(p => p.Id).ToList();
+        var workflowsByProject = await workflowService.ResolveProjectWorkflowsForWorkspaceAsync(
+            wsResult.Workspace.Id, projectIds, ct);
+        var labelSetsByProject = await labelSetService.ResolveProjectLabelSetIdsForWorkspaceAsync(
+            wsResult.Workspace.Id, projectIds, ct);
+
         var result = new List<ProjectResponse>(projects.Count);
         foreach (var p in projects)
         {
             var effectiveNs = await projectsService.ResolveNamespaceAsync(p.Id, ct);
-            var wf = await workflowService.ResolveProjectWorkflowAsync(p.Id, ct);
-            var effectiveLabelSet = await labelSetService.ResolveProjectLabelSetAsync(p.Id, ct);
+            var wf = workflowsByProject[p.Id];
+            var effectiveLabelSetId = labelSetsByProject.GetValueOrDefault(p.Id);
             result.Add(new ProjectResponse(
                 p.Id,
                 p.WorkspaceId,
@@ -188,7 +194,7 @@ public sealed class ProjectsController(
                 p.CreatedAt,
                 p.LabelSetId,
                 wf.Id,
-                effectiveLabelSet?.Id));
+                effectiveLabelSetId));
         }
 
         return Ok(result);

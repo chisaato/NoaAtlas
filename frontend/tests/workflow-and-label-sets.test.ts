@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type {
+  LabelSetItem,
   ProjectLabelSetMigrationPreview,
   ProjectWorkflowMigrationPreview,
   WorkflowItem
@@ -17,7 +18,9 @@ import {
   buildWorkflowTransitionMatrix,
   canTransitionState,
   formatStrictTransitionHint,
-  getAllowedTargetStates
+  getAllowedTargetStates,
+  resolveInheritedLabelSet,
+  resolveInheritedWorkflow
 } from '../app/utils/workflowTransitions'
 
 const readSource = (relativePath: string) =>
@@ -122,6 +125,33 @@ describe('workflowTransitions pure helpers', () => {
       'ol-1': 'nl-1',
       'ol-2': null
     })
+  })
+
+  it('resolves inherited workflow and label set from parent project or workspace default rather than stale override', () => {
+    const wsDefaultWf: WorkflowItem = { ...looseWorkflow, id: 'wf-default', isWorkspaceDefault: true }
+    const todoWf: WorkflowItem = { ...looseWorkflow, id: 'wf-todo', key: 'todo', isWorkspaceDefault: false }
+    const workflows = [strictDevWorkflow, wsDefaultWf, todoWf]
+
+    const parentProject = {
+      id: 'p-parent',
+      effectiveWorkflowId: 'wf-dev',
+      effectiveWorkflow: { id: 'wf-dev', key: 'dev', name: '研发五态', strictTransitions: true, states: [] },
+      effectiveLabelSetId: 'ls-parent'
+    }
+
+    // 子项目切回继承时，优先继承父项目的 effectiveWorkflow，而非自身旧覆盖或工作区默认
+    expect(resolveInheritedWorkflow({ parentId: 'p-parent', isImplicit: false }, [parentProject], workflows)?.id).toBe('wf-dev')
+    // 根正式项目切回继承时，回落工作区默认工作流
+    expect(resolveInheritedWorkflow({ parentId: null, isImplicit: false }, [parentProject], workflows)?.id).toBe('wf-default')
+    // 隐式速记本回落 todo
+    expect(resolveInheritedWorkflow({ parentId: null, isImplicit: true }, [parentProject], workflows)?.id).toBe('wf-todo')
+
+    const labelSets: LabelSetItem[] = [
+      { id: 'ls-default', workspaceId: 'ws-1', name: '默认标签集', description: null, isDefault: true, usageCount: 1, labels: [], createdAt: '', updatedAt: '' },
+      { id: 'ls-parent', workspaceId: 'ws-1', name: '父项目标签集', description: null, isDefault: false, usageCount: 1, labels: [], createdAt: '', updatedAt: '' }
+    ]
+    expect(resolveInheritedLabelSet({ parentId: 'p-parent' }, [parentProject], labelSets)?.id).toBe('ls-parent')
+    expect(resolveInheritedLabelSet({ parentId: null }, [parentProject], labelSets)?.id).toBe('ls-default')
   })
 })
 

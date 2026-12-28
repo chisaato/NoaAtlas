@@ -68,7 +68,8 @@ public sealed record ProjectMigrationResult<T>(
 public sealed class ProjectTemplateMigrationService(
     IssuesDbContext db,
     WorkflowService workflowService,
-    LabelSetService labelSetService)
+    LabelSetService labelSetService,
+    TimeProvider timeProvider)
 {
     public async Task<bool> HasWorkflowMigrationImpactAsync(
         Guid projectId,
@@ -207,7 +208,7 @@ public sealed class ProjectTemplateMigrationService(
                 }
             }
 
-            var now = DateTimeOffset.UtcNow;
+            var now = timeProvider.GetUtcNow();
             foreach (var task in tasksToMigrate)
             {
                 var nextStateId = mappings[task.StateId];
@@ -356,7 +357,7 @@ public sealed class ProjectTemplateMigrationService(
             .Where(tl => affectedProjectIds.Contains(tl.TaskItem!.ProjectId))
             .ToListAsync(ct);
 
-        var now = DateTimeOffset.UtcNow;
+        var now = timeProvider.GetUtcNow();
         foreach (var group in allAffectedLinks.GroupBy(tl => tl.TaskItemId))
         {
             var staleLinks = group.Where(tl => tl.Label is not null && tl.Label.LabelSetId != targetSet.Id).ToList();

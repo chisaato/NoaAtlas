@@ -352,6 +352,26 @@ public sealed class PaginationAndStarMapGuardTests
         var depth4Graph = await depth4Res.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(5, depth4Graph.GetProperty("nodes").GetArrayLength());
 
+        // 5. rootTask 为子任务时，向上父任务 BFS 必须保留父节点
+        var parentNode = await CreateTaskAsync(client, projId, "StarMap Parent");
+        var childNodeRes = await client.PostAsJsonAsync("/api/tasks", new
+        {
+            projectId = projId,
+            title = "StarMap Child",
+            parentTaskId = parentNode.Id
+        });
+        Assert.Equal(HttpStatusCode.OK, childNodeRes.StatusCode);
+        var childNodeKey = (await childNodeRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("displayKey").GetString()!;
+
+        var childRootRes = await client.GetAsync($"/api/starmap?rootTask={childNodeKey}&maxDepth=1");
+        Assert.Equal(HttpStatusCode.OK, childRootRes.StatusCode);
+        var childRootIds = (await childRootRes.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("nodes")
+            .EnumerateArray()
+            .Select(n => n.GetProperty("id").GetGuid())
+            .ToHashSet();
+        Assert.Contains(parentNode.Id, childRootIds);
+
         // 4.5 截断优先级：rootTask 与其直连依赖（Open）优先于非直连的 Active 节点被保留
         Assert.Equal(HttpStatusCode.OK, (await client.PatchAsJsonAsync($"/api/tasks/{chain[3].Key}", new { targetCategory = "Active" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.PatchAsJsonAsync($"/api/tasks/{chain[4].Key}", new { targetCategory = "Active" })).StatusCode);
@@ -444,6 +464,46 @@ public sealed class PaginationAndStarMapGuardTests
         Assert.Equal(3, outOfRange.GetProperty("pageSize").GetInt32());
         Assert.Equal(3, outOfRange.GetProperty("totalPages").GetInt32());
         Assert.False(outOfRange.GetProperty("hasMore").GetBoolean());
+
+        // 超大 page 不发生 32 位偏移溢出，安全早退返回空页
+        var hugePageRes = await client.GetAsync($"/api/tasks?projectId={projId}&limit=3&page={int.MaxValue}");
+        Assert.Equal(HttpStatusCode.OK, hugePageRes.StatusCode);
+        var hugePage = await hugePageRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(0, hugePage.GetProperty("items").GetArrayLength());
+        Assert.Equal(7, hugePage.GetProperty("totalCount").GetInt32());
+        Assert.Equal(3, hugePage.GetProperty("totalPages").GetInt32());
+        Assert.False(hugePage.GetProperty("hasMore").GetBoolean());
+
+        // sortBy=priority 与 sortBy=displayKey 在 page 与 cursor 模式下均正常排序且翻页无重复无遗漏
+        var prioPage1 = await client.GetAsync($"/api/tasks?projectId={projId}&sortBy=priority&sortDir=desc&limit=4&page=1");
+        Assert.Equal(HttpStatusCode.OK, prioPage1.StatusCode);
+        var prioCursorPage1Res = await client.GetAsync($"/api/tasks?projectId={projId}&sortBy=priority&sortDir=desc&limit=4");
+        Assert.Equal(HttpStatusCode.OK, prioCursorPage1Res.StatusCode);
+        var prioCursorPage1 = await prioCursorPage1Res.Content.ReadFromJsonAsync<JsonElement>();
+        var prioCursor = prioCursorPage1.GetProperty("nextCursor").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(prioCursor));
+        var prioCursorPage2Res = await client.GetAsync($"/api/tasks?projectId={projId}&sortBy=priority&sortDir=desc&limit=4&cursor={Uri.EscapeDataString(prioCursor!)}");
+        Assert.Equal(HttpStatusCode.OK, prioCursorPage2Res.StatusCode);
+        var prioAllIds = prioCursorPage1.GetProperty("items").EnumerateArray()
+            .Concat((await prioCursorPage2Res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray())
+            .Select(x => x.GetProperty("id").GetGuid())
+            .ToList();
+        Assert.Equal(7, prioAllIds.Count);
+        Assert.Equal(7, prioAllIds.Distinct().Count());
+
+        var dkCursorPage1Res = await client.GetAsync($"/api/tasks?projectId={projId}&sortBy=displayKey&sortDir=asc&limit=4");
+        Assert.Equal(HttpStatusCode.OK, dkCursorPage1Res.StatusCode);
+        var dkCursorPage1 = await dkCursorPage1Res.Content.ReadFromJsonAsync<JsonElement>();
+        var dkCursor = dkCursorPage1.GetProperty("nextCursor").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(dkCursor));
+        var dkCursorPage2Res = await client.GetAsync($"/api/tasks?projectId={projId}&sortBy=displayKey&sortDir=asc&limit=4&cursor={Uri.EscapeDataString(dkCursor!)}");
+        Assert.Equal(HttpStatusCode.OK, dkCursorPage2Res.StatusCode);
+        var dkAllKeys = dkCursorPage1.GetProperty("items").EnumerateArray()
+            .Concat((await dkCursorPage2Res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray())
+            .Select(x => x.GetProperty("displayKey").GetString()!)
+            .ToList();
+        Assert.Equal(7, dkAllKeys.Count);
+        Assert.Equal(7, dkAllKeys.Distinct().Count());
 
         // page < 1 返回 400 invalid_page
         var invalidPageRes = await client.GetAsync($"/api/tasks?projectId={projId}&page=0");

@@ -86,6 +86,7 @@ public sealed class Startup : StartupBase
 
         services.AddScoped<WorkspaceAccessService>();
         services.AddScoped<WorkspaceContextAccessor>();
+        services.AddScoped<WorkspaceAdminGuard>();
         services.AddScoped<ProjectAccessService>();
         services.AddScoped<WorkflowService>();
         services.AddScoped<WorkflowTemplateService>();

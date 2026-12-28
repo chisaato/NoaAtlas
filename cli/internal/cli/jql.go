@@ -194,7 +194,7 @@ func buildJqlSchema() jqlSchemaDocument {
 			{
 				Category: "null",
 				Operators: []jqlSchemaOperator{
-					{Symbol: "IS EMPTY", Description: "字段为空（NULL 可作为 EMPTY 同义词；适用于 assignee / parent / text / description / key / cycle / closed）"},
+					{Symbol: "IS EMPTY", Description: "字段为空（NULL 可作为 EMPTY 同义词；适用于 assignee / parent / text / description / key / cycle / label / closed）"},
 					{Symbol: "IS NOT EMPTY", Description: "字段非空（NULL 可作为 EMPTY 同义词）"},
 				},
 			},

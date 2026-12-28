@@ -127,13 +127,19 @@ describe('Semantic icons, debounced pickers, move-project modal & comment spacin
     const list = readSource('app/components/TaskListView.vue')
     const board = readSource('app/components/TaskBoardView.vue')
 
-    // 180ms 防抖搜索与清理
-    expect(assigneePicker).toContain('createDebouncedController')
+    // 180ms 防抖搜索统一复用 useDebouncedSearch 并在卸载时清理 timer
+    const debouncedComposable = readSource('app/composables/useDebouncedSearch.ts')
+    expect(debouncedComposable).toContain('createDebouncedController')
+    expect(debouncedComposable).toContain('onBeforeUnmount')
+    expect(assigneePicker).toContain('useDebouncedSearch()')
     expect(assigneePicker).toContain('filterAssigneeSelectItems')
     expect(assigneePicker).toContain('min-w-56')
     expect(assigneePicker).toContain('min-h-10')
-    expect(labelPicker).toContain('createDebouncedController')
-    expect(labelPicker).toContain('onBeforeUnmount')
+    expect(labelPicker).toContain('useDebouncedSearch()')
+    expect(moveModal).toContain('useDebouncedSearch()')
+    // TaskMoveProjectModal 不在 confirm 时同步关闭弹窗，由父组件根据请求结果关闭
+    expect(moveModal).not.toContain('emit(\'confirm\', selectedProjectId.value)\n  isOpen.value = false')
+    expect(detail).toContain(':submitting="movingProject"')
 
     // 移动端与侧栏不再提供直接切换项目的下拉，侧栏项目只读，迁移收进独立弹窗
     expect(mobilePills).not.toContain('patchProject')

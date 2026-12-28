@@ -17,7 +17,9 @@ public static class CursorPagination
         string SortDir,
         DateTimeOffset? Timestamp,
         long? Number,
-        Guid Id);
+        Guid Id,
+        int? Priority = null,
+        string? DisplayKey = null);
 
     public sealed record ActivityCursorPayload(
         DateTimeOffset CreatedAt,

@@ -8,7 +8,7 @@ using Noa.Atlas.Modules.Issues.Domain;
 
 namespace Noa.Atlas.Modules.Issues.Features.Workflows;
 
-public sealed partial class WorkflowTemplateService(IssuesDbContext db)
+public sealed partial class WorkflowTemplateService(IssuesDbContext db, TimeProvider timeProvider)
 {
     public async Task<IReadOnlyList<WorkflowResponse>> ListAsync(Guid? workspaceId, CancellationToken ct = default)
     {
@@ -91,7 +91,7 @@ public sealed partial class WorkflowTemplateService(IssuesDbContext db)
             Description = desc,
             StrictTransitions = req.StrictTransitions,
             IsSystem = false,
-            CreatedAt = DateTimeOffset.UtcNow
+            CreatedAt = timeProvider.GetUtcNow()
         };
 
         var stateByTempKey = new Dictionary<string, WorkflowState>(StringComparer.OrdinalIgnoreCase);
@@ -183,7 +183,7 @@ public sealed partial class WorkflowTemplateService(IssuesDbContext db)
             Description = req?.Description is not null ? (string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim()) : source.Description,
             StrictTransitions = source.StrictTransitions,
             IsSystem = false,
-            CreatedAt = DateTimeOffset.UtcNow
+            CreatedAt = timeProvider.GetUtcNow()
         };
 
         var idMap = new Dictionary<Guid, Guid>();
@@ -318,20 +318,36 @@ public sealed partial class WorkflowTemplateService(IssuesDbContext db)
             if (occupiedRemoved.Count > 0)
             {
                 var mappings = req.RemovedStateMappings ?? [];
-                var survivingIds = incomingExistingIds;
-                var missingOrInvalid = occupiedRemoved
-                    .Where(r => !mappings.TryGetValue(r.Id, out var targetId) || !survivingIds.Contains(targetId))
+                var survivingIds = workflow.States
+                    .Select(s => s.Id)
+                    .Intersect(incomingExistingIds)
+                    .ToHashSet();
+
+                // 先检查是否提供了指向外部或未知状态的非法映射目标
+                foreach (var removed in occupiedRemoved)
+                {
+                    if (mappings.TryGetValue(removed.Id, out var targetId) && !survivingIds.Contains(targetId))
+                    {
+                        return WorkflowOperationResult<WorkflowResponse>.Fail(
+                            StatusCodes.Status400BadRequest,
+                            "invalid_state_mapping",
+                            $"状态「{removed.Name}」的迁移目标 '{targetId}' 不属于当前工作流保留的状态。");
+                    }
+                }
+
+                var missing = occupiedRemoved
+                    .Where(r => !mappings.ContainsKey(r.Id))
                     .Select(r => new WorkflowStateInUseItem(r.Id, r.Name, affectedCounts[r.Id]))
                     .ToList();
 
-                if (missingOrInvalid.Count > 0)
+                if (missing.Count > 0)
                 {
                     return new WorkflowOperationResult<WorkflowResponse>(
                         StatusCodes.Status409Conflict,
                         StateInUseConflict: new WorkflowStateInUseConflictResponse(
                             "workflow_state_in_use",
                             "要删除的状态仍有任务占用，请为每个受影响状态指定迁移目标状态。",
-                            missingOrInvalid));
+                            missing));
                 }
             }
 
@@ -377,7 +393,7 @@ public sealed partial class WorkflowTemplateService(IssuesDbContext db)
             // 2. 先迁移被占用状态的任务，再删除旧状态
             if (occupiedRemoved.Count > 0 && req.RemovedStateMappings is not null)
             {
-                var now = DateTimeOffset.UtcNow;
+                var now = timeProvider.GetUtcNow();
                 foreach (var removed in occupiedRemoved)
                 {
                     var targetId = req.RemovedStateMappings[removed.Id];
@@ -542,7 +558,7 @@ public sealed partial class WorkflowTemplateService(IssuesDbContext db)
         }
 
         workspace.DefaultWorkflowId = workflow.Id;
-        workspace.UpdatedAt = DateTimeOffset.UtcNow;
+        workspace.UpdatedAt = timeProvider.GetUtcNow();
         await db.SaveChangesAsync(ct);
 
         var usageCount = await db.Projects

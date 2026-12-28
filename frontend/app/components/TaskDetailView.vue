@@ -96,9 +96,14 @@ function patchAssignee(val: string) {
 }
 
 function patchProject(projectId: string) {
-  if (projectId !== props.task.projectId) {
-    emit('patch', props.task.id, { moveToProjectId: projectId })
-  }
+  if (projectId === props.task.projectId || movingProject.value) return
+  movingProject.value = true
+  emit('patch', props.task.id, { moveToProjectId: projectId }, (ok: boolean) => {
+    movingProject.value = false
+    if (ok) {
+      moveProjectModalOpen.value = false
+    }
+  })
 }
 
 function patchResolution(resolution: TaskResolution) {
@@ -156,6 +161,7 @@ const linkTargetKey = ref('')
 const linkOptionValue = ref('blocks:Outward')
 const linkSubmitting = ref(false)
 const moveProjectModalOpen = ref(false)
+const movingProject = ref(false)
 const deleteModalOpen = ref(false)
 const cancelDeleteBtnRef = ref<{ $el?: HTMLElement } | HTMLElement | null>(null)
 
@@ -716,6 +722,7 @@ function confirmDeleteTask() {
       :current-project-name="currentProjectName"
       :task-key="primaryTaskKey"
       :projects="projects"
+      :submitting="movingProject"
       @confirm="patchProject"
     />
 

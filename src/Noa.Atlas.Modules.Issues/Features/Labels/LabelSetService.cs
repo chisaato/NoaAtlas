@@ -114,9 +114,21 @@ public sealed class LabelSetService(IssuesDbContext db, TimeProvider timeProvide
 
     public async Task<LabelSet?> ResolveProjectLabelSetAsync(Guid projectId, CancellationToken ct = default)
     {
+        var workspaceId = await db.Projects
+            .AsNoTracking()
+            .Where(p => p.Id == projectId)
+            .Select(p => (Guid?)p.WorkspaceId)
+            .FirstOrDefaultAsync(ct);
+
+        if (!workspaceId.HasValue)
+        {
+            return null;
+        }
+
         var projects = await db.Projects
             .AsNoTracking()
-            .Select(p => new { p.Id, p.WorkspaceId, p.ParentId, p.LabelSetId })
+            .Where(p => p.WorkspaceId == workspaceId.Value)
+            .Select(p => new { p.Id, p.ParentId, p.LabelSetId })
             .ToListAsync(ct);
 
         var map = projects.ToDictionary(p => p.Id);
@@ -140,12 +152,64 @@ public sealed class LabelSetService(IssuesDbContext db, TimeProvider timeProvide
             cursor = node.ParentId;
         }
 
-        if (!map.TryGetValue(projectId, out var target))
+        return await ResolveWorkspaceDefaultLabelSetAsync(workspaceId.Value, ct);
+    }
+
+    public async Task<Dictionary<Guid, Guid?>> ResolveProjectLabelSetIdsForWorkspaceAsync(
+        Guid workspaceId,
+        IReadOnlyCollection<Guid> projectIds,
+        CancellationToken ct = default)
+    {
+        if (projectIds.Count == 0)
         {
-            return null;
+            return new Dictionary<Guid, Guid?>();
         }
 
-        return await ResolveWorkspaceDefaultLabelSetAsync(target.WorkspaceId, ct);
+        var projects = await db.Projects
+            .AsNoTracking()
+            .Where(p => p.WorkspaceId == workspaceId)
+            .Select(p => new { p.Id, p.ParentId, p.LabelSetId })
+            .ToListAsync(ct);
+
+        var defaultSetId = await db.LabelSets
+            .AsNoTracking()
+            .Where(ls => ls.WorkspaceId == workspaceId)
+            .OrderByDescending(ls => ls.IsDefault)
+            .ThenBy(ls => ls.CreatedAt)
+            .Select(ls => (Guid?)ls.Id)
+            .FirstOrDefaultAsync(ct);
+
+        var validSetIds = (await db.LabelSets
+            .AsNoTracking()
+            .Where(ls => ls.WorkspaceId == workspaceId)
+            .Select(ls => ls.Id)
+            .ToListAsync(ct))
+            .ToHashSet();
+
+        var map = projects.ToDictionary(p => p.Id);
+        var result = new Dictionary<Guid, Guid?>(projectIds.Count);
+
+        foreach (var projectId in projectIds)
+        {
+            Guid? resolved = null;
+            Guid? cursor = projectId;
+            var visited = new HashSet<Guid>();
+
+            while (cursor.HasValue && map.TryGetValue(cursor.Value, out var node) && visited.Add(node.Id))
+            {
+                if (node.LabelSetId.HasValue && validSetIds.Contains(node.LabelSetId.Value))
+                {
+                    resolved = node.LabelSetId.Value;
+                    break;
+                }
+
+                cursor = node.ParentId;
+            }
+
+            result[projectId] = resolved ?? defaultSetId;
+        }
+
+        return result;
     }
 
     public async Task<LabelSet?> ResolveWorkspaceDefaultLabelSetAsync(Guid workspaceId, CancellationToken ct = default)

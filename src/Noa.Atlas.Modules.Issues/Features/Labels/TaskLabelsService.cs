@@ -1,35 +1,21 @@
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
 namespace Noa.Atlas.Modules.Issues.Features.Labels;
 
-public sealed record TaskLabelBadgeDto(
-    Guid Id,
-    string Name,
-    string Color,
-    string? GroupKey,
-    string? GroupName,
-    string Scope);
-
-public sealed record TaskLabelResponse(
-    Guid Id,
-    Guid WorkspaceId,
-    Guid? ProjectId,
-    string Name,
-    string Color,
-    string? Description,
-    string? GroupKey,
-    string? GroupName,
-    int SortOrder,
-    string Scope,
-    DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt,
-    Guid? LabelSetId = null,
-    string? LabelSetName = null);
-
-public sealed partial class TaskLabelsService(IssuesDbContext db, LabelSetService labelSetService)
+public sealed partial class TaskLabelsService(
+    IssuesDbContext db,
+    LabelSetService labelSetService,
+    WorkspaceAccessService workspaceAccess,
+    ProjectAccessService projectAccess,
+    TimeProvider timeProvider)
 {
     public const string WorkspaceScope = "workspace";
     public const string TemplateScope = "template";
@@ -44,120 +30,7 @@ public sealed partial class TaskLabelsService(IssuesDbContext db, LabelSetServic
     };
 
     public static IReadOnlyList<TaskLabel> CreateDefaultSeedLabels(Guid workspaceId, Guid labelSetId, DateTimeOffset now) =>
-    [
-        new TaskLabel
-        {
-            Id = Guid.CreateVersion7(),
-            WorkspaceId = workspaceId,
-            LabelSetId = labelSetId,
-            Name = "Epic",
-            Color = "#8b5cf6",
-            Description = "大型特性或跨周期目标",
-            GroupKey = "type",
-            GroupName = "类型",
-            SortOrder = 10,
-            CreatedAt = now,
-            UpdatedAt = now
-        },
-        new TaskLabel
-        {
-            Id = Guid.CreateVersion7(),
-            WorkspaceId = workspaceId,
-            LabelSetId = labelSetId,
-            Name = "Story",
-            Color = "#3b82f6",
-            Description = "用户故事或可独立交付的需求切片",
-            GroupKey = "type",
-            GroupName = "类型",
-            SortOrder = 20,
-            CreatedAt = now,
-            UpdatedAt = now
-        },
-        new TaskLabel
-        {
-            Id = Guid.CreateVersion7(),
-            WorkspaceId = workspaceId,
-            LabelSetId = labelSetId,
-            Name = "Feature",
-            Color = "#10b981",
-            Description = "新增功能与产品能力",
-            GroupKey = "type",
-            GroupName = "类型",
-            SortOrder = 30,
-            CreatedAt = now,
-            UpdatedAt = now
-        },
-        new TaskLabel
-        {
-            Id = Guid.CreateVersion7(),
-            WorkspaceId = workspaceId,
-            LabelSetId = labelSetId,
-            Name = "Bug",
-            Color = "#ef4444",
-            Description = "缺陷与异常修复",
-            GroupKey = "type",
-            GroupName = "类型",
-            SortOrder = 40,
-            CreatedAt = now,
-            UpdatedAt = now
-        },
-        new TaskLabel
-        {
-            Id = Guid.CreateVersion7(),
-            WorkspaceId = workspaceId,
-            LabelSetId = labelSetId,
-            Name = "Chore",
-            Color = "#64748b",
-            Description = "工程杂项、依赖升级与维护",
-            GroupKey = "type",
-            GroupName = "类型",
-            SortOrder = 50,
-            CreatedAt = now,
-            UpdatedAt = now
-        },
-        new TaskLabel
-        {
-            Id = Guid.CreateVersion7(),
-            WorkspaceId = workspaceId,
-            LabelSetId = labelSetId,
-            Name = "needs-info",
-            Color = "#f59e0b",
-            Description = "需要补充上下文或澄清需求",
-            GroupKey = null,
-            GroupName = null,
-            SortOrder = 110,
-            CreatedAt = now,
-            UpdatedAt = now
-        },
-        new TaskLabel
-        {
-            Id = Guid.CreateVersion7(),
-            WorkspaceId = workspaceId,
-            LabelSetId = labelSetId,
-            Name = "ready",
-            Color = "#14b8a6",
-            Description = "已分诊就绪，可直接认领执行",
-            GroupKey = null,
-            GroupName = null,
-            SortOrder = 120,
-            CreatedAt = now,
-            UpdatedAt = now
-        },
-        new TaskLabel
-        {
-            Id = Guid.CreateVersion7(),
-            WorkspaceId = workspaceId,
-            LabelSetId = labelSetId,
-            Name = "tech-debt",
-            Color = "#f97316",
-            Description = "技术债清理与架构重构",
-            GroupKey = null,
-            GroupName = null,
-            SortOrder = 130,
-            CreatedAt = now,
-            UpdatedAt = now
-        }
-    ];
+        DefaultLabelSeeds.Create(workspaceId, labelSetId, now);
 
     public static Task EnsureDefaultWorkspaceLabelsAsync(
         IssuesDbContext db,
@@ -554,6 +427,308 @@ public sealed partial class TaskLabelsService(IssuesDbContext db, LabelSetServic
             OldValue = oldNames.Count == 0 ? null : string.Join(", ", oldNames),
             NewValue = newNames.Count == 0 ? null : string.Join(", ", newNames)
         });
+    }
+
+    public async Task<LabelOperationResult<IReadOnlyList<TaskLabelResponse>>> ListAsync(
+        Guid actorPrincipalId,
+        Guid workspaceId,
+        Guid? projectId,
+        Guid? labelSetId,
+        CancellationToken ct = default)
+    {
+        LabelSet? resolvedSet;
+        if (labelSetId.HasValue)
+        {
+            resolvedSet = await db.LabelSets
+                .AsNoTracking()
+                .Include(ls => ls.Labels.OrderBy(l => l.SortOrder).ThenBy(l => l.Name))
+                .FirstOrDefaultAsync(ls => ls.Id == labelSetId.Value && ls.WorkspaceId == workspaceId, ct);
+
+            if (resolvedSet is null)
+            {
+                return LabelOperationResult<IReadOnlyList<TaskLabelResponse>>.Fail(
+                    StatusCodes.Status404NotFound, "label_set_not_found", "未找到指定的标签集。");
+            }
+        }
+        else if (projectId.HasValue)
+        {
+            var project = await db.Projects
+                .AsNoTracking()
+                .Where(p => p.Id == projectId.Value)
+                .Select(p => new { p.Id, p.WorkspaceId })
+                .FirstOrDefaultAsync(ct);
+
+            if (project is null || project.WorkspaceId != workspaceId)
+            {
+                return LabelOperationResult<IReadOnlyList<TaskLabelResponse>>.Fail(
+                    StatusCodes.Status404NotFound, "project_not_found", "未找到指定的项目。");
+            }
+
+            if (!await projectAccess.HasProjectAccessAsync(actorPrincipalId, projectId.Value, AclRole.Viewer, ct))
+            {
+                return LabelOperationResult<IReadOnlyList<TaskLabelResponse>>.Forbid();
+            }
+
+            resolvedSet = await labelSetService.ResolveProjectLabelSetAsync(projectId.Value, ct);
+        }
+        else
+        {
+            resolvedSet = await labelSetService.ResolveWorkspaceDefaultLabelSetAsync(workspaceId, ct);
+        }
+
+        if (resolvedSet is null)
+        {
+            return LabelOperationResult<IReadOnlyList<TaskLabelResponse>>.Ok(Array.Empty<TaskLabelResponse>());
+        }
+
+        var items = resolvedSet.Labels
+            .OrderBy(l => l.SortOrder)
+            .ThenBy(l => l.Name, StringComparer.Ordinal)
+            .Select(l => ToResponse(l, resolvedSet.Name))
+            .ToList();
+
+        return LabelOperationResult<IReadOnlyList<TaskLabelResponse>>.Ok(items);
+    }
+
+    public async Task<LabelOperationResult<TaskLabelResponse>> CreateAsync(
+        Guid workspaceId,
+        CreateLabelRequest req,
+        CancellationToken ct = default)
+    {
+        var name = req.Name?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 64)
+        {
+            return LabelOperationResult<TaskLabelResponse>.Fail(
+                StatusCodes.Status400BadRequest, "invalid_name", "标签名称不能为空且长度不能超过 64 个字符。");
+        }
+
+        var color = string.IsNullOrWhiteSpace(req.Color) ? "#64748b" : req.Color.Trim();
+        if (!IsValidColor(color))
+        {
+            return LabelOperationResult<TaskLabelResponse>.Fail(
+                StatusCodes.Status400BadRequest, "invalid_color", "标签颜色必须为合法的十六进制色值或语义色名。");
+        }
+
+        var description = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim();
+        if (description is not null && description.Length > 256)
+        {
+            return LabelOperationResult<TaskLabelResponse>.Fail(
+                StatusCodes.Status400BadRequest, "invalid_description", "标签描述长度不能超过 256 个字符。");
+        }
+
+        var (groupKeyValid, normalizedGroupKey) = NormalizeGroupKey(req.GroupKey);
+        if (!groupKeyValid)
+        {
+            return LabelOperationResult<TaskLabelResponse>.Fail(
+                StatusCodes.Status400BadRequest, "invalid_group_key", "groupKey 仅允许小写字母、数字、连字符或下划线（最多 48 字符）。");
+        }
+
+        var groupName = normalizedGroupKey is null || string.IsNullOrWhiteSpace(req.GroupName)
+            ? null
+            : req.GroupName.Trim();
+        if (groupName is not null && groupName.Length > 64)
+        {
+            return LabelOperationResult<TaskLabelResponse>.Fail(
+                StatusCodes.Status400BadRequest, "invalid_group_name", "groupName 长度不能超过 64 个字符。");
+        }
+
+        LabelSet? targetSet;
+        if (req.LabelSetId.HasValue)
+        {
+            targetSet = await db.LabelSets
+                .AsNoTracking()
+                .FirstOrDefaultAsync(ls => ls.Id == req.LabelSetId.Value && ls.WorkspaceId == workspaceId, ct);
+            if (targetSet is null)
+            {
+                return LabelOperationResult<TaskLabelResponse>.Fail(
+                    StatusCodes.Status404NotFound, "label_set_not_found", "未找到指定的标签集。");
+            }
+        }
+        else
+        {
+            targetSet = await labelSetService.ResolveWorkspaceDefaultLabelSetAsync(workspaceId, ct);
+            if (targetSet is null)
+            {
+                targetSet = await LabelSetService.EnsureDefaultLabelSetAsync(db, workspaceId, timeProvider.GetUtcNow(), ct);
+                await db.SaveChangesAsync(ct);
+            }
+        }
+
+        var lowerName = name.ToLowerInvariant();
+        if (await db.TaskLabels.AnyAsync(l => l.LabelSetId == targetSet.Id && l.Name.ToLower() == lowerName, ct))
+        {
+            return LabelOperationResult<TaskLabelResponse>.Fail(
+                StatusCodes.Status409Conflict, "label_already_exists", $"标签集「{targetSet.Name}」中已存在名为 '{name}' 的标签。");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var entity = new TaskLabel
+        {
+            Id = Guid.CreateVersion7(),
+            WorkspaceId = workspaceId,
+            LabelSetId = targetSet.Id,
+            Name = name,
+            Color = color,
+            Description = description,
+            GroupKey = normalizedGroupKey,
+            GroupName = groupName,
+            SortOrder = req.SortOrder,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+        db.TaskLabels.Add(entity);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg && pg.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return LabelOperationResult<TaskLabelResponse>.Fail(
+                StatusCodes.Status409Conflict, "label_already_exists", $"标签集「{targetSet.Name}」中已存在名为 '{name}' 的标签。");
+        }
+
+        return LabelOperationResult<TaskLabelResponse>.Ok(ToResponse(entity, targetSet.Name), StatusCodes.Status201Created);
+    }
+
+    public async Task<LabelOperationResult<TaskLabelResponse>> UpdateAsync(
+        Guid actorPrincipalId,
+        Guid labelId,
+        UpdateLabelRequest req,
+        CancellationToken ct = default)
+    {
+        var entity = await db.TaskLabels
+            .Include(l => l.LabelSet)
+            .FirstOrDefaultAsync(l => l.Id == labelId, ct);
+        if (entity is null)
+        {
+            return LabelOperationResult<TaskLabelResponse>.Fail(
+                StatusCodes.Status404NotFound, "label_not_found", "未找到指定的标签。");
+        }
+
+        if (!await workspaceAccess.HasWorkspaceAccessAsync(actorPrincipalId, entity.WorkspaceId, WorkspaceRole.Admin, ct))
+        {
+            return LabelOperationResult<TaskLabelResponse>.Forbid();
+        }
+
+        if (req.Name is not null)
+        {
+            var nextName = req.Name.Trim();
+            if (string.IsNullOrWhiteSpace(nextName) || nextName.Length > 64)
+            {
+                return LabelOperationResult<TaskLabelResponse>.Fail(
+                    StatusCodes.Status400BadRequest, "invalid_name", "标签名称不能为空且长度不能超过 64 个字符。");
+            }
+
+            var lowerName = nextName.ToLowerInvariant();
+            if (await db.TaskLabels.AnyAsync(l => l.Id != entity.Id && l.LabelSetId == entity.LabelSetId && l.Name.ToLower() == lowerName, ct))
+            {
+                return LabelOperationResult<TaskLabelResponse>.Fail(
+                    StatusCodes.Status409Conflict, "label_already_exists", $"同一标签集内已存在名为 '{nextName}' 的标签。");
+            }
+
+            entity.Name = nextName;
+        }
+
+        if (req.Color is not null)
+        {
+            var nextColor = req.Color.Trim();
+            if (!IsValidColor(nextColor))
+            {
+                return LabelOperationResult<TaskLabelResponse>.Fail(
+                    StatusCodes.Status400BadRequest, "invalid_color", "标签颜色必须为合法的十六进制色值或语义色名。");
+            }
+            entity.Color = nextColor;
+        }
+
+        if (req.ClearDescription)
+        {
+            entity.Description = null;
+        }
+        else if (req.Description is not null)
+        {
+            var nextDesc = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim();
+            if (nextDesc is not null && nextDesc.Length > 256)
+            {
+                return LabelOperationResult<TaskLabelResponse>.Fail(
+                    StatusCodes.Status400BadRequest, "invalid_description", "标签描述长度不能超过 256 个字符。");
+            }
+            entity.Description = nextDesc;
+        }
+
+        if (req.ClearGroup)
+        {
+            entity.GroupKey = null;
+            entity.GroupName = null;
+        }
+        else
+        {
+            if (req.GroupKey is not null)
+            {
+                var (valid, normalized) = NormalizeGroupKey(req.GroupKey);
+                if (!valid)
+                {
+                    return LabelOperationResult<TaskLabelResponse>.Fail(
+                        StatusCodes.Status400BadRequest, "invalid_group_key", "groupKey 仅允许小写字母、数字、连字符或下划线（最多 48 字符）。");
+                }
+                entity.GroupKey = normalized;
+                if (normalized is null)
+                {
+                    entity.GroupName = null;
+                }
+            }
+
+            if (req.GroupName is not null)
+            {
+                var nextGroupName = string.IsNullOrWhiteSpace(req.GroupName) ? null : req.GroupName.Trim();
+                if (nextGroupName is not null && nextGroupName.Length > 64)
+                {
+                    return LabelOperationResult<TaskLabelResponse>.Fail(
+                        StatusCodes.Status400BadRequest, "invalid_group_name", "groupName 长度不能超过 64 个字符。");
+                }
+                entity.GroupName = entity.GroupKey is null ? null : nextGroupName;
+            }
+        }
+
+        if (req.SortOrder.HasValue)
+        {
+            entity.SortOrder = req.SortOrder.Value;
+        }
+
+        entity.UpdatedAt = timeProvider.GetUtcNow();
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg && pg.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return LabelOperationResult<TaskLabelResponse>.Fail(
+                StatusCodes.Status409Conflict, "label_already_exists", $"同一标签集内已存在名为 '{entity.Name}' 的标签。");
+        }
+
+        return LabelOperationResult<TaskLabelResponse>.Ok(ToResponse(entity, entity.LabelSet?.Name));
+    }
+
+    public async Task<LabelOperationResult<bool>> DeleteAsync(
+        Guid actorPrincipalId,
+        Guid labelId,
+        CancellationToken ct = default)
+    {
+        var entity = await db.TaskLabels.FirstOrDefaultAsync(l => l.Id == labelId, ct);
+        if (entity is null)
+        {
+            return LabelOperationResult<bool>.Fail(
+                StatusCodes.Status404NotFound, "label_not_found", "未找到指定的标签。");
+        }
+
+        if (!await workspaceAccess.HasWorkspaceAccessAsync(actorPrincipalId, entity.WorkspaceId, WorkspaceRole.Admin, ct))
+        {
+            return LabelOperationResult<bool>.Forbid();
+        }
+
+        db.TaskLabels.Remove(entity);
+        await db.SaveChangesAsync(ct);
+        return LabelOperationResult<bool>.Ok(true, StatusCodes.Status204NoContent);
     }
 
     [GeneratedRegex(@"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")]

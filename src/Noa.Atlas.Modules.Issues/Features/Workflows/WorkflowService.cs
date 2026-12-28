@@ -14,55 +14,19 @@ public sealed class WorkflowService(IssuesDbContext db)
 {
     public async Task<Workflow> ResolveProjectWorkflowAsync(Guid projectId, CancellationToken ct = default)
     {
-        var projects = await db.Projects
+        var workspaceId = await db.Projects
             .AsNoTracking()
-            .Select(p => new { p.Id, p.WorkspaceId, p.ParentId, p.WorkflowId, p.IsImplicit })
-            .ToListAsync(ct);
+            .Where(p => p.Id == projectId)
+            .Select(p => (Guid?)p.WorkspaceId)
+            .FirstOrDefaultAsync(ct);
 
-        var map = projects.ToDictionary(p => p.Id);
-        Guid? cursor = projectId;
-        var visited = new HashSet<Guid>();
-
-        while (cursor.HasValue && map.TryGetValue(cursor.Value, out var node) && visited.Add(node.Id))
+        if (workspaceId.HasValue)
         {
-            if (node.WorkflowId.HasValue)
+            var batch = await ResolveProjectWorkflowsForWorkspaceAsync(workspaceId.Value, [projectId], ct);
+            if (batch.TryGetValue(projectId, out var resolved))
             {
-                var wf = await LoadWorkflowByIdAsync(node.WorkflowId.Value, ct);
-                if (wf is not null)
-                {
-                    return wf;
-                }
+                return resolved;
             }
-
-            cursor = node.ParentId;
-        }
-
-        if (map.TryGetValue(projectId, out var target))
-        {
-            if (!target.IsImplicit)
-            {
-                var wsDefaultWorkflowId = await db.Workspaces
-                    .AsNoTracking()
-                    .Where(w => w.Id == target.WorkspaceId)
-                    .Select(w => w.DefaultWorkflowId)
-                    .FirstOrDefaultAsync(ct);
-
-                if (wsDefaultWorkflowId.HasValue)
-                {
-                    var wsDefault = await LoadWorkflowByIdAsync(wsDefaultWorkflowId.Value, ct);
-                    if (wsDefault is not null)
-                    {
-                        return wsDefault;
-                    }
-                }
-            }
-
-            var fallbackKey = target.IsImplicit ? "todo" : "simple";
-            return await db.Workflows
-                .AsNoTracking()
-                .Include(w => w.States.OrderBy(s => s.SortOrder))
-                .Include(w => w.Transitions)
-                .FirstAsync(w => w.WorkspaceId == null && w.Key == fallbackKey, ct);
         }
 
         return await db.Workflows
@@ -70,6 +34,72 @@ public sealed class WorkflowService(IssuesDbContext db)
             .Include(w => w.States.OrderBy(s => s.SortOrder))
             .Include(w => w.Transitions)
             .FirstAsync(w => w.WorkspaceId == null && w.Key == "simple", ct);
+    }
+
+    public async Task<Dictionary<Guid, Workflow>> ResolveProjectWorkflowsForWorkspaceAsync(
+        Guid workspaceId,
+        IReadOnlyCollection<Guid> projectIds,
+        CancellationToken ct = default)
+    {
+        if (projectIds.Count == 0)
+        {
+            return new Dictionary<Guid, Workflow>();
+        }
+
+        var projects = await db.Projects
+            .AsNoTracking()
+            .Where(p => p.WorkspaceId == workspaceId)
+            .Select(p => new { p.Id, p.ParentId, p.WorkflowId, p.IsImplicit })
+            .ToListAsync(ct);
+
+        var wsDefaultWorkflowId = await db.Workspaces
+            .AsNoTracking()
+            .Where(w => w.Id == workspaceId)
+            .Select(w => w.DefaultWorkflowId)
+            .FirstOrDefaultAsync(ct);
+
+        var workflows = await db.Workflows
+            .AsNoTracking()
+            .Where(w => w.WorkspaceId == null || w.WorkspaceId == workspaceId)
+            .Include(w => w.States.OrderBy(s => s.SortOrder))
+            .Include(w => w.Transitions)
+            .ToListAsync(ct);
+
+        var wfById = workflows.ToDictionary(w => w.Id);
+        var simpleWf = workflows.First(w => w.WorkspaceId == null && w.Key == "simple");
+        var todoWf = workflows.First(w => w.WorkspaceId == null && w.Key == "todo");
+        var wsDefaultWf = wsDefaultWorkflowId.HasValue && wfById.TryGetValue(wsDefaultWorkflowId.Value, out var d) ? d : null;
+
+        var map = projects.ToDictionary(p => p.Id);
+        var result = new Dictionary<Guid, Workflow>(projectIds.Count);
+
+        foreach (var projectId in projectIds)
+        {
+            Workflow? resolved = null;
+            Guid? cursor = projectId;
+            var visited = new HashSet<Guid>();
+
+            while (cursor.HasValue && map.TryGetValue(cursor.Value, out var node) && visited.Add(node.Id))
+            {
+                if (node.WorkflowId.HasValue && wfById.TryGetValue(node.WorkflowId.Value, out var explicitWf))
+                {
+                    resolved = explicitWf;
+                    break;
+                }
+
+                cursor = node.ParentId;
+            }
+
+            if (resolved is null)
+            {
+                var isImplicit = map.TryGetValue(projectId, out var target) && target.IsImplicit;
+                resolved = isImplicit ? todoWf : (wsDefaultWf ?? simpleWf);
+            }
+
+            result[projectId] = resolved;
+        }
+
+        return result;
     }
 
     public async Task<WorkflowState> GetDefaultStateForCategoryAsync(

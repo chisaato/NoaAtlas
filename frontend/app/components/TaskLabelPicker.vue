@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { TaskLabelItem } from '~/types/atlas'
-import { createDebouncedController, SEARCH_DEBOUNCE_MS } from '~/utils/debounce'
 import { groupLabelsForPicker, toggleLabelSelection } from '~/utils/taskLabels'
 
 const props = withDefaults(defineProps<{
@@ -22,9 +21,7 @@ const emit = defineEmits<{
 }>()
 
 const open = ref(false)
-const search = ref('')
-const debouncedSearch = ref('')
-const debouncer = createDebouncedController(SEARCH_DEBOUNCE_MS)
+const { searchInput: search, debouncedSearch, clearSearch } = useDebouncedSearch()
 
 const selectedIdSet = computed(() => new Set(props.modelValue))
 
@@ -48,31 +45,10 @@ function handleRemove(labelId: string) {
   emit('update:modelValue', props.modelValue.filter(id => id !== labelId))
 }
 
-function clearSearch() {
-  debouncer.cancel()
-  search.value = ''
-  debouncedSearch.value = ''
-}
-
-watch(search, (val) => {
-  if (!val.trim()) {
-    debouncer.cancel()
-    debouncedSearch.value = ''
-    return
-  }
-  debouncer.schedule(() => {
-    debouncedSearch.value = val
-  })
-})
-
 watch(open, (opened) => {
   if (!opened) {
     clearSearch()
   }
-})
-
-onBeforeUnmount(() => {
-  debouncer.cancel()
 })
 </script>
 

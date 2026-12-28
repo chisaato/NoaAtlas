@@ -105,6 +105,18 @@ public sealed class WorkflowAndLabelSetTemplatesTests
         Assert.Equal(stateByName["评审中"], affected.GetProperty("stateId").GetGuid());
         Assert.Equal(1, affected.GetProperty("taskCount").GetInt32());
 
+        // 传入外部未知状态 ID 作为 removedStateMappings 目标时必须返 400 invalid_state_mapping（不能 500 崩溃）
+        var badTargetDeleteState = await client.PatchAsJsonAsync($"/api/workflows/{clonedWfId}", new
+        {
+            states = keptStates,
+            removedStateMappings = new Dictionary<Guid, Guid>
+            {
+                [stateByName["评审中"]] = Guid.CreateVersion7()
+            }
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, badTargetDeleteState.StatusCode);
+        Assert.Equal("invalid_state_mapping", (await badTargetDeleteState.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+
         // 带 removedStateMappings 将「评审中」任务原子迁移到「测试中」后删除「评审中」
         var okDeleteState = await client.PatchAsJsonAsync($"/api/workflows/{clonedWfId}", new
         {

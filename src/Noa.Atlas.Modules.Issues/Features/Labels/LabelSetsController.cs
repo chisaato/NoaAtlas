@@ -14,7 +14,7 @@ public sealed class LabelSetsController(
     LabelSetService labelSetService,
     ICurrentPrincipalAccessor principalAccessor,
     WorkspaceContextAccessor workspaceContext,
-    WorkspaceAccessService workspaceAccess) : ControllerBase
+    WorkspaceAdminGuard adminGuard) : ControllerBase
 {
     [HttpGet]
     [EndpointName("listLabelSets")]
@@ -49,7 +49,7 @@ public sealed class LabelSetsController(
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<LabelSetResponse>> Create([FromBody] CreateLabelSetRequest req, CancellationToken ct)
     {
-        var (workspaceId, errorResult) = await RequireWorkspaceAdminAsync(ct);
+        var (workspaceId, errorResult) = await adminGuard.RequireAdminAsync(this, ct);
         if (errorResult is not null)
         {
             return errorResult;
@@ -68,7 +68,7 @@ public sealed class LabelSetsController(
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<LabelSetResponse>> Clone(Guid id, [FromBody] CloneLabelSetRequest? req, CancellationToken ct)
     {
-        var (workspaceId, errorResult) = await RequireWorkspaceAdminAsync(ct);
+        var (workspaceId, errorResult) = await adminGuard.RequireAdminAsync(this, ct);
         if (errorResult is not null)
         {
             return errorResult;
@@ -88,7 +88,7 @@ public sealed class LabelSetsController(
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<LabelSetResponse>> Update(Guid id, [FromBody] UpdateLabelSetRequest req, CancellationToken ct)
     {
-        var (workspaceId, errorResult) = await RequireWorkspaceAdminAsync(ct);
+        var (workspaceId, errorResult) = await adminGuard.RequireAdminAsync(this, ct);
         if (errorResult is not null)
         {
             return errorResult;
@@ -107,7 +107,7 @@ public sealed class LabelSetsController(
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
-        var (workspaceId, errorResult) = await RequireWorkspaceAdminAsync(ct);
+        var (workspaceId, errorResult) = await adminGuard.RequireAdminAsync(this, ct);
         if (errorResult is not null)
         {
             return errorResult;
@@ -127,7 +127,7 @@ public sealed class LabelSetsController(
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<LabelSetResponse>> SetDefault(Guid id, CancellationToken ct)
     {
-        var (workspaceId, errorResult) = await RequireWorkspaceAdminAsync(ct);
+        var (workspaceId, errorResult) = await adminGuard.RequireAdminAsync(this, ct);
         if (errorResult is not null)
         {
             return errorResult;
@@ -135,27 +135,6 @@ public sealed class LabelSetsController(
 
         var result = await labelSetService.SetDefaultAsync(workspaceId, id, ct);
         return ToActionResult(result);
-    }
-
-    private async Task<(Guid WorkspaceId, ActionResult? Error)> RequireWorkspaceAdminAsync(CancellationToken ct)
-    {
-        var current = await principalAccessor.GetCurrentAsync(ct);
-        var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
-        if (wsResult.ToErrorActionResult(this) is { } wsError)
-        {
-            return (Guid.Empty, wsError);
-        }
-        if (wsResult.Workspace is null)
-        {
-            return (Guid.Empty, Forbid());
-        }
-
-        if (!await workspaceAccess.HasWorkspaceAccessAsync(current.PrincipalId, wsResult.Workspace.Id, WorkspaceRole.Admin, ct))
-        {
-            return (Guid.Empty, Forbid());
-        }
-
-        return (wsResult.Workspace.Id, null);
     }
 
     private ActionResult<T> ToActionResult<T>(LabelSetOperationResult<T> result)

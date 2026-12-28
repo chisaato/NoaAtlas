@@ -9,6 +9,7 @@ import {
   resolveProjectByParam,
   SETTINGS_WORKSPACE_LABELS_PATH
 } from '~/utils/settingsNav'
+import { resolveInheritedLabelSet } from '~/utils/workflowTransitions'
 
 const route = useRoute()
 const router = useRouter()
@@ -83,11 +84,7 @@ const previewedLabelSet = computed<LabelSetItem | null>(() => {
   if (selectedLabelSetId.value !== PROJECT_LABEL_SET_INHERIT_VALUE) {
     return labelSets.value.find(s => s.id === selectedLabelSetId.value) ?? null
   }
-  const effectiveId = project.value?.effectiveLabelSetId
-  return labelSets.value.find(s => s.id === effectiveId)
-    ?? labelSets.value.find(s => s.isDefault)
-    ?? labelSets.value[0]
-    ?? null
+  return resolveInheritedLabelSet(project.value, ws.meta.value.projects, labelSets.value)
 })
 
 async function handleRequestApply() {

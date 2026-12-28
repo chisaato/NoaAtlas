@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { ProjectItem } from '~/types/atlas'
-import { createDebouncedController, SEARCH_DEBOUNCE_MS } from '~/utils/debounce'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -23,10 +22,8 @@ const isOpen = computed({
   set: (v: boolean) => emit('update:open', v)
 })
 
-const searchInput = ref('')
-const debouncedSearch = ref('')
+const { searchInput, debouncedSearch, clearSearch } = useDebouncedSearch()
 const selectedProjectId = ref('')
-const debouncer = createDebouncedController(SEARCH_DEBOUNCE_MS)
 
 const candidateProjects = computed(() =>
   props.projects.filter(p => p.id !== props.currentProjectId)
@@ -41,40 +38,16 @@ const filteredProjects = computed(() => {
   )
 })
 
-watch(searchInput, (val) => {
-  if (!val.trim()) {
-    debouncer.cancel()
-    debouncedSearch.value = ''
-    return
-  }
-  debouncer.schedule(() => {
-    debouncedSearch.value = val
-  })
-})
-
 watch(isOpen, (opened) => {
-  debouncer.cancel()
-  searchInput.value = ''
-  debouncedSearch.value = ''
+  clearSearch()
   if (opened) {
     selectedProjectId.value = candidateProjects.value[0]?.id ?? ''
   }
 })
 
-onBeforeUnmount(() => {
-  debouncer.cancel()
-})
-
-function clearSearch() {
-  debouncer.cancel()
-  searchInput.value = ''
-  debouncedSearch.value = ''
-}
-
 function handleConfirm() {
   if (!selectedProjectId.value || props.submitting) return
   emit('confirm', selectedProjectId.value)
-  isOpen.value = false
 }
 </script>
 
