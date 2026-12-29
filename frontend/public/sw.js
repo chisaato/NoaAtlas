@@ -1,8 +1,10 @@
 // Noa.Atlas Service Worker
 // 仅缓存同源静态资源与 App Shell，绝不缓存任何 /api/ 或跨域接口响应（避免泄露 Bearer Token 鉴权数据）
 const CACHE_PREFIX = 'noa-atlas-shell-'
-const DEFAULT_CACHE_NAME = `${CACHE_PREFIX}v2`
+const DEFAULT_CACHE_NAME = `${CACHE_PREFIX}v3`
 const META_CACHE_NAME = 'noa-atlas-sw-meta'
+const SHARE_TARGET_CACHE_NAME = 'noa-atlas-share-target-v1'
+const SHARE_TARGET_TTL_MS = 15 * 60 * 1000
 const ACTIVE_CACHE_META_KEY = '/__atlas_active_cache__'
 const APP_SHELL_FALLBACK_URLS = [
   '/',
@@ -137,14 +139,92 @@ self.addEventListener('message', (event) => {
   }
 })
 
+async function pruneExpiredShareEntries(cache, now) {
+  const keys = await cache.keys()
+  const expiredIds = new Set()
+  for (const req of keys) {
+    const pathname = new URL(req.url).pathname
+    if (!pathname.endsWith('/meta.json')) continue
+    try {
+      const res = await cache.match(req)
+      if (!res) continue
+      const data = await res.json()
+      if (!data?.createdAt || now - Number(data.createdAt) > SHARE_TARGET_TTL_MS) {
+        const prefix = pathname.slice(0, -'/meta.json'.length)
+        expiredIds.add(prefix)
+      }
+    } catch {
+      expiredIds.add(pathname.slice(0, -'/meta.json'.length))
+    }
+  }
+  if (expiredIds.size === 0) return
+  await Promise.all(
+    keys
+      .filter((req) => {
+        const pathname = new URL(req.url).pathname
+        return Array.from(expiredIds).some((prefix) => pathname.startsWith(`${prefix}/`))
+      })
+      .map((req) => cache.delete(req))
+  )
+}
+
+async function handleShareTargetPost(request) {
+  const formData = await request.formData()
+  const shareId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  const now = Date.now()
+  const title = String(formData.get('title') ?? '').trim()
+  const text = String(formData.get('text') ?? '').trim()
+  const url = String(formData.get('url') ?? '').trim()
+  const rawFiles = formData.getAll('media').filter((item) => item && typeof item === 'object' && 'arrayBuffer' in item)
+
+  const cache = await caches.open(SHARE_TARGET_CACHE_NAME)
+  await pruneExpiredShareEntries(cache, now)
+
+  const fileEntries = []
+  for (let i = 0; i < rawFiles.length; i += 1) {
+    const file = rawFiles[i]
+    const fileName = file.name || `shared-${i + 1}`
+    const contentType = file.type || 'application/octet-stream'
+    const keyPath = `/__share/${shareId}/file/${i}`
+    await cache.put(
+      keyPath,
+      new Response(file, {
+        headers: {
+          'Content-Type': contentType,
+          'X-Share-Filename': encodeURIComponent(fileName)
+        }
+      })
+    )
+    fileEntries.push({ key: keyPath, name: fileName, type: contentType })
+  }
+
+  await cache.put(
+    `/__share/${shareId}/meta.json`,
+    new Response(
+      JSON.stringify({ shareId, title, text, url, files: fileEntries, createdAt: now }),
+      { headers: { 'Content-Type': 'application/json' } }
+    )
+  )
+
+  return Response.redirect(`/tasks/new?shared=1&shareId=${encodeURIComponent(shareId)}`, 303)
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event
-  if (request.method !== 'GET') return
-
   const url = new URL(request.url)
 
   // 跨域请求（含独立域名的后端 API）直接放行，不做缓存
   if (url.origin !== self.location.origin) return
+
+  // 在非 GET 早退之前拦截 PWA share_target POST，缓存载荷后 303 跳转至新建任务页
+  if (request.method === 'POST' && url.pathname === '/share-target') {
+    event.respondWith(
+      handleShareTargetPost(request).catch(() => Response.redirect('/tasks/new', 303))
+    )
+    return
+  }
+
+  if (request.method !== 'GET') return
 
   // 跳过 API 代理、预缓存清单、Vite HMR、Nuxt 开发端点
   if (

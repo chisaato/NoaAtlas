@@ -67,18 +67,19 @@ export function extractImageFilesFromDataTransfer(dt: DataTransfer | null | unde
 export interface ProtectedImageExtensionOptions {
   apiBaseUrl: string
   fetchBlobUrl: (url: string) => Promise<string>
+  onPreviewImage?: (payload: { url: string; alt: string; allImages: Array<{ url: string; alt: string }> }) => void
 }
 
 export function createProtectedImageExtension(options: ProtectedImageExtensionOptions) {
   return Image.extend({
     addNodeView() {
-      return ({ node }) => {
+      return ({ node, editor }) => {
         const wrapper = document.createElement('span')
         wrapper.className = 'atlas-protected-image inline-block my-1.5 max-w-full align-bottom'
         wrapper.setAttribute('data-atlas-image', 'true')
 
         const img = document.createElement('img')
-        img.className = 'rounded-lg border border-default max-h-96 max-w-full object-contain block'
+        img.className = 'rounded-lg border border-default max-h-96 max-w-full object-contain block cursor-zoom-in'
         img.loading = 'lazy'
 
         const status = document.createElement('span')
@@ -88,9 +89,37 @@ export function createProtectedImageExtension(options: ProtectedImageExtensionOp
         wrapper.appendChild(status)
 
         let currentRawSrc = ''
+        let currentAlt = ''
         let currentBlobUrl: string | null = null
         let destroyed = false
         let loadToken = 0
+
+        function collectAllImages(): Array<{ url: string; alt: string }> {
+          const images: Array<{ url: string; alt: string }> = []
+          editor.state.doc.descendants((n) => {
+            if (n.type.name === 'image' && n.attrs.src) {
+              images.push({
+                url: String(n.attrs.src),
+                alt: String(n.attrs.alt ?? '')
+              })
+            }
+            return true
+          })
+          return images
+        }
+
+        const handlePreviewClick = (event: Event) => {
+          if (!options.onPreviewImage || !currentRawSrc || !isSafeMarkdownUrl(currentRawSrc)) return
+          event.preventDefault()
+          event.stopPropagation()
+          options.onPreviewImage({
+            url: currentRawSrc,
+            alt: currentAlt,
+            allImages: collectAllImages()
+          })
+        }
+
+        img.addEventListener('click', handlePreviewClick)
 
         function revokeCurrentBlob() {
           if (currentBlobUrl) {
@@ -123,6 +152,7 @@ export function createProtectedImageExtension(options: ProtectedImageExtensionOp
 
         async function applyNode(rawSrc: string, alt: string, title: string) {
           const normalized = (rawSrc || '').trim()
+          currentAlt = alt
           if (normalized === currentRawSrc && (img.src || status.textContent)) {
             img.alt = alt
             if (title) img.title = title
@@ -165,6 +195,10 @@ export function createProtectedImageExtension(options: ProtectedImageExtensionOp
 
         return {
           dom: wrapper,
+          stopEvent(event) {
+            // 阻止编辑器对图片节点的 mousedown/click 抢焦点，避免移动端点击放大时弹出软键盘
+            return event.target === img && (event.type === 'mousedown' || event.type === 'click' || event.type === 'pointerdown')
+          },
           update(updatedNode) {
             if (updatedNode.type.name !== 'image') return false
             void applyNode(
@@ -177,6 +211,7 @@ export function createProtectedImageExtension(options: ProtectedImageExtensionOp
           destroy() {
             destroyed = true
             loadToken += 1
+            img.removeEventListener('click', handlePreviewClick)
             revokeCurrentBlob()
           }
         }

@@ -11,16 +11,25 @@ import type { CreateTaskPayload } from '~/composables/useTaskComposer'
 import { AtlasApiError } from '~/utils/authClient'
 import { isOfflineNow } from '~/composables/useOfflineSync'
 import { isTransientOfflineError } from '~/utils/offlineOutbox'
+import { warmCreatedTaskCache } from '~/utils/taskCreationCache'
+import { formatAttachmentMarkdown } from '~/utils/attachments'
+import { prepareImageForUpload } from '~/utils/imageCompression'
+import { consumeSharedPayload, mergeSharedIntoDraft } from '~/utils/shareTarget'
 
 const route = useRoute()
 const router = useRouter()
 const api = useAtlasApi()
 const ws = useAtlasWorkspace()
+const cache = useAtlasCache()
 const sync = useOfflineSync()
 const toast = useToast()
-const { initDraft, consumePreserveFlag } = useTaskComposer()
+const { draft, initDraft, consumePreserveFlag } = useTaskComposer()
 
-const composerRef = ref<{ focusTitle: () => void } | null>(null)
+const composerRef = ref<{ focusTitle: () => void; bumpEditorResetSeq: () => void } | null>(null)
+let isUnmounted = false
+onBeforeUnmount(() => {
+  isUnmounted = true
+})
 const submitting = ref(false)
 const createViewOpen = ref(false)
 const createViewSubmitting = ref(false)
@@ -64,6 +73,52 @@ onMounted(async () => {
     cycleId: qCycleId ?? (ws.scopeKind.value === 'cycle' ? ws.scopeId.value : undefined),
     keepExisting
   })
+
+  if (route.query.shared === '1') {
+    const shareId = typeof route.query.shareId === 'string' ? route.query.shareId : undefined
+    const cleanedQuery = { ...route.query }
+    delete cleanedQuery.shared
+    delete cleanedQuery.shareId
+    void router.replace({ path: '/tasks/new', query: cleanedQuery })
+
+    const shared = await consumeSharedPayload(shareId)
+    if (shared) {
+      const merged = mergeSharedIntoDraft(draft.value, shared)
+      draft.value.title = merged.title
+      draft.value.descriptionMd = merged.descriptionMd
+      composerRef.value?.bumpEditorResetSeq()
+
+      if (shared.files.length > 0) {
+        if (isOfflineNow()) {
+          toast.add({
+            title: '已导入分享文本',
+            description: '当前离线，图片附件需联网后手动添加',
+            color: 'warning'
+          })
+        } else {
+          const appended: string[] = []
+          for (const rawFile of shared.files) {
+            try {
+              const file = await prepareImageForUpload(rawFile)
+              const uploaded = await api.uploadAttachment(file, {
+                projectId: draft.value.projectId || undefined
+              })
+              const fullUrl = api.authClient.resolveUrl(uploaded.url)
+              appended.push(formatAttachmentMarkdown(uploaded.fileName, fullUrl, uploaded.isImage))
+            } catch {
+              toast.add({ title: `分享附件上传失败：${rawFile.name}`, color: 'error' })
+            }
+          }
+          if (appended.length > 0) {
+            draft.value.descriptionMd = draft.value.descriptionMd.trim()
+              ? `${draft.value.descriptionMd.trim()}\n\n${appended.join('\n')}`
+              : appended.join('\n')
+            composerRef.value?.bumpEditorResetSeq()
+          }
+        }
+      }
+    }
+  }
 })
 
 function handleBack() {
@@ -80,6 +135,7 @@ function handleOpenCreateTask() {
 
 async function handleCreateTask(payload: CreateTaskPayload, done: (ok: boolean) => void) {
   submitting.value = true
+  const startRoute = route.fullPath
   const targetProject = ws.meta.value.projects.find(p => p.id === payload.projectId)
   const queueOffline = async () => {
     const localTask = await sync.enqueueCreateTask({
@@ -113,17 +169,19 @@ async function handleCreateTask(payload: CreateTaskPayload, done: (ok: boolean) 
       descriptionMd: payload.descriptionMd,
       labelIds: payload.labelIds
     })
+    warmCreatedTaskCache(cache, ws.meta, created)
     done(true)
     const targetKey = getTaskRouteKey(created)
-    await ws.refreshMetadata({ force: true })
+    const stillOnPage = !isUnmounted && route.fullPath === startRoute
+    void ws.refreshMetadata({ force: true }).catch(() => {})
 
-    if (payload.continuousAdd) {
+    if (payload.continuousAdd || !stillOnPage) {
       toast.add({
         title: `已创建 ${created.displayKey}`,
         description: created.title,
         color: 'success',
         actions: [{
-          label: '打开',
+          label: '查看任务',
           onClick: () => {
             void router.push(`/tasks/${encodeURIComponent(targetKey)}`)
           }
@@ -137,7 +195,7 @@ async function handleCreateTask(payload: CreateTaskPayload, done: (ok: boolean) 
       description: created.title,
       color: 'success'
     })
-    void router.push(`/tasks/${encodeURIComponent(targetKey)}`)
+    await router.push(`/tasks/${encodeURIComponent(targetKey)}`)
   } catch (err) {
     if (isTransientOfflineError(err)) {
       await queueOffline()
@@ -196,6 +254,7 @@ async function handleCreateProject(payload: {
   workflowId?: string | null
   isImplicit: boolean
   visibility: ProjectVisibility
+  agentInstructions?: string | null
 }) {
   projectSubmitting.value = true
   try {

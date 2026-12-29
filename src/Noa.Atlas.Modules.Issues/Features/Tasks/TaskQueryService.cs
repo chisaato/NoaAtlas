@@ -202,22 +202,7 @@ public sealed class TaskQueryService(
                     l.SourceTask!.State!.Category != StateCategory.Closed));
         }
 
-        if (!string.IsNullOrWhiteSpace(req.SearchTerm))
-        {
-            var term = req.SearchTerm.Trim();
-            var numCandidate = term.TrimStart('#');
-            if (long.TryParse(numCandidate, out var num))
-            {
-                query = query.Where(t => t.Number == num || EF.Functions.ILike(t.Title, $"%{term}%"));
-            }
-            else
-            {
-                query = query.Where(t =>
-                    EF.Functions.ILike(t.Title, $"%{term}%") ||
-                    (t.ShortKey != null && EF.Functions.ILike(t.ShortKey, $"%{term}%")) ||
-                    (t.DescriptionMd != null && EF.Functions.ILike(t.DescriptionMd, $"%{term}%")));
-            }
-        }
+        query = TaskSearchFilter.Apply(query, db, req.SearchTerm);
 
         var isPageMode = req.Page.HasValue;
         var shouldComputeTotal = isPageMode || (req.IncludeTotal ?? (parsedCursor is null));
@@ -349,10 +334,24 @@ public sealed class TaskQueryService(
 
         var labelsByTask = await taskLabelsService.LoadBadgesForTasksAsync(pageIds, ct);
 
+        // 单次批量投影当前页涉及的父任务信息（零 N+1，且受 ACL 可访问项目集约束）
+        var parentIds = items.Where(i => i.ParentTaskId.HasValue).Select(i => i.ParentTaskId!.Value).Distinct().ToList();
+        var parentsById = parentIds.Count == 0
+            ? new Dictionary<Guid, (string DisplayKey, string Title)>()
+            : (await db.Tasks
+                .AsNoTracking()
+                .Where(p => parentIds.Contains(p.Id))
+                .Select(p => new { p.Id, p.ProjectId, p.ShortKey, p.Number, p.Title })
+                .ToListAsync(ct))
+                .Where(p => accessibleIds.Contains(p.ProjectId))
+                .ToDictionary(p => p.Id, p => (DisplayKey: p.ShortKey ?? $"#{p.Number}", p.Title));
+
         var projected = items
             .Select(i =>
             {
                 var blockers = blockedTaskIds.GetValueOrDefault(i.Id, 0);
+                (string DisplayKey, string Title) parentInfo = default;
+                var hasParent = i.ParentTaskId.HasValue && parentsById.TryGetValue(i.ParentTaskId.Value, out parentInfo);
                 return new TaskListItemResponse(
                     i.Id,
                     i.Number,
@@ -391,7 +390,10 @@ public sealed class TaskQueryService(
                     i.CreatedAt,
                     i.UpdatedAt,
                     i.ClosedAt,
-                    labelsByTask.GetValueOrDefault(i.Id, []));
+                    labelsByTask.GetValueOrDefault(i.Id, []),
+                    TaskMetadataHelper.ToDictionary(i.MetadataJson),
+                    hasParent ? parentInfo.DisplayKey : null,
+                    hasParent ? parentInfo.Title : null);
             })
             .ToList();
 
@@ -460,7 +462,8 @@ public sealed class TaskQueryService(
                 t.ProjectLinks.Select(pl => pl.ProjectId).ToList(),
                 t.CreatedAt,
                 t.UpdatedAt,
-                t.ClosedAt))
+                t.ClosedAt,
+                t.MetadataJson))
             .ToListAsync(ct);
 
     public async Task<TaskQueryResult<TaskActivityPageResponse>> ListActivitiesAsync(
@@ -510,25 +513,20 @@ public sealed class TaskQueryService(
             actQuery = actQuery.Where(a => a.CreatedAt < ts || (a.CreatedAt == ts && a.Id.CompareTo(cid) < 0));
         }
 
-        var rows = await actQuery
+        var rows = (await actQuery
             .OrderByDescending(a => a.CreatedAt)
             .ThenByDescending(a => a.Id)
             .Take(effectiveLimit + 1)
-            .Select(a => new TaskActivityResponse(
-                a.Id,
-                a.ActorPrincipalId,
-                a.ActorPrincipal!.DisplayName,
-                a.ActorPrincipal.UserProfile != null ? a.ActorPrincipal.UserProfile.Kind : (PrincipalKind?)null,
-                a.Action,
-                a.Field,
-                a.OldValue,
-                a.NewValue,
-                a.DetailMd,
-                a.IsAgentSummary,
-                a.CreatedAt,
-                a.CoAuthorType,
-                a.CoAuthorName))
-            .ToListAsync(ct);
+            .Select(a => new
+            {
+                a.Id, a.ActorPrincipalId, ActorName = a.ActorPrincipal!.DisplayName,
+                ActorKind = a.ActorPrincipal.UserProfile != null ? a.ActorPrincipal.UserProfile.Kind : (PrincipalKind?)null,
+                a.Action, a.Field, a.OldValue, a.NewValue, a.DetailMd, a.IsAgentSummary, a.CreatedAt, a.MetadataJson
+            })
+            .ToListAsync(ct))
+            .Select(a => TaskMetadataHelper.ToActivityResponse(
+                a.Id, a.ActorPrincipalId, a.ActorName, a.ActorKind, a.Action, a.Field, a.OldValue, a.NewValue, a.DetailMd, a.IsAgentSummary, a.CreatedAt, a.MetadataJson))
+            .ToList();
 
         var hasMore = rows.Count > effectiveLimit;
         if (hasMore)
@@ -671,27 +669,22 @@ public sealed class TaskQueryService(
             })
             .ToList();
 
-        var rawActivities = await db.TaskActivities
+        var rawActivities = (await db.TaskActivities
             .AsNoTracking()
             .Where(a => a.TaskId == task.Id)
             .OrderByDescending(a => a.CreatedAt)
             .ThenByDescending(a => a.Id)
             .Take(CursorPagination.DefaultActivityLimit + 1)
-            .Select(a => new TaskActivityResponse(
-                a.Id,
-                a.ActorPrincipalId,
-                a.ActorPrincipal!.DisplayName,
-                a.ActorPrincipal.UserProfile != null ? a.ActorPrincipal.UserProfile.Kind : (PrincipalKind?)null,
-                a.Action,
-                a.Field,
-                a.OldValue,
-                a.NewValue,
-                a.DetailMd,
-                a.IsAgentSummary,
-                a.CreatedAt,
-                a.CoAuthorType,
-                a.CoAuthorName))
-            .ToListAsync(ct);
+            .Select(a => new
+            {
+                a.Id, a.ActorPrincipalId, ActorName = a.ActorPrincipal!.DisplayName,
+                ActorKind = a.ActorPrincipal.UserProfile != null ? a.ActorPrincipal.UserProfile.Kind : (PrincipalKind?)null,
+                a.Action, a.Field, a.OldValue, a.NewValue, a.DetailMd, a.IsAgentSummary, a.CreatedAt, a.MetadataJson
+            })
+            .ToListAsync(ct))
+            .Select(a => TaskMetadataHelper.ToActivityResponse(
+                a.Id, a.ActorPrincipalId, a.ActorName, a.ActorKind, a.Action, a.Field, a.OldValue, a.NewValue, a.DetailMd, a.IsAgentSummary, a.CreatedAt, a.MetadataJson))
+            .ToList();
 
         var activitiesHasMore = rawActivities.Count > CursorPagination.DefaultActivityLimit;
         var activities = activitiesHasMore
@@ -782,6 +775,7 @@ public sealed class TaskQueryService(
             task.ClosedAt,
             activitiesHasMore,
             activitiesNextCursor,
-            detailLabels);
+            detailLabels,
+            TaskMetadataHelper.ToDictionary(task.MetadataJson));
     }
 }

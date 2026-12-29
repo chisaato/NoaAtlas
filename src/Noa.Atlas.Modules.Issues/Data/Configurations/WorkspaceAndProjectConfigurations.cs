@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Noa.Atlas.Modules.Issues.Domain;
+using Noa.Atlas.Modules.Issues.Features.Projects;
 
 namespace Noa.Atlas.Modules.Issues.Data.Configurations;
 
@@ -126,6 +127,9 @@ public sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
         e.Property(x => x.Path).HasColumnType("ltree").IsRequired();
         e.Property(x => x.Name).HasMaxLength(128).IsRequired();
         e.Property(x => x.Description).HasMaxLength(2000);
+        e.Property(x => x.AgentInstructions)
+            .HasColumnName("agent_instructions")
+            .HasMaxLength(ProjectsService.MaxAgentInstructionsLength);
         e.Property(x => x.KeyPrefix).HasMaxLength(16);
         e.Property(x => x.Visibility).HasConversion<string>().HasMaxLength(16).IsRequired();
 
@@ -159,5 +163,25 @@ public sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
             .WithMany()
             .HasForeignKey(x => x.OwnerPrincipalId)
             .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class ProjectStarConfiguration : IEntityTypeConfiguration<ProjectStar>
+{
+    public void Configure(EntityTypeBuilder<ProjectStar> e)
+    {
+        e.ToTable("project_stars");
+        e.HasKey(x => new { x.PrincipalId, x.ProjectId });
+        e.HasIndex(x => new { x.PrincipalId, x.CreatedAt });
+
+        e.HasOne(x => x.Principal)
+            .WithMany()
+            .HasForeignKey(x => x.PrincipalId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        e.HasOne(x => x.Project)
+            .WithMany()
+            .HasForeignKey(x => x.ProjectId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

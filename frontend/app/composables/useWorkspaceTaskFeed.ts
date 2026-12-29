@@ -17,6 +17,7 @@ import {
   STARMAP_SNAPSHOT_POLL_INTERVAL_MS
 } from '~/utils/starMapView'
 import { isOfflineNow } from '~/composables/useOfflineSync'
+import { buildEffectiveTaskJql, filterTasksByLabelIdsOr } from '~/utils/labelFilterJql'
 import {
   createEmptyStarMapGraph,
   normalizeStarMapGraph,
@@ -197,6 +198,14 @@ export function useWorkspaceTaskFeed(options: {
     }
   }
 
+  function resolveSelectedLabelNames(): string[] {
+    if (ws.selectedLabelIds.value.length === 0) return []
+    const byId = new Map(ws.availableLabels.value.map(l => [l.id, l.name]))
+    return ws.selectedLabelIds.value
+      .map(id => byId.get(id))
+      .filter((name): name is string => Boolean(name))
+  }
+
   function buildBaseTaskQueryParams(): ListTasksParams {
     const params: ListTasksParams = {
       q: options.searchText.value.trim() || undefined,
@@ -211,8 +220,9 @@ export function useWorkspaceTaskFeed(options: {
       params.cycleId = ws.scopeId.value
     }
 
-    if (ws.appliedJql.value.trim()) {
-      params.jql = ws.appliedJql.value.trim()
+    const effectiveJql = buildEffectiveTaskJql(ws.appliedJql.value, resolveSelectedLabelNames())
+    if (effectiveJql) {
+      params.jql = effectiveJql
     }
     if (ws.readyOnly.value) {
       params.readyOnly = true
@@ -235,12 +245,14 @@ export function useWorkspaceTaskFeed(options: {
 
   function currentQueryCacheKey(): string {
     const isBoard = ws.displayMode.value === 'board'
+    const effectiveJql = buildEffectiveTaskJql(ws.appliedJql.value, resolveSelectedLabelNames()) ?? ''
+    const sortedLabelKey = [...ws.selectedLabelIds.value].sort().join(',')
     return buildTaskQueryCacheKey({
       scopeKind: ws.scopeKind.value,
       scopeId: ws.scopeId.value ?? '',
       quickFilter: ws.quickFilter.value,
       readyOnly: ws.readyOnly.value,
-      appliedJql: ws.appliedJql.value,
+      appliedJql: sortedLabelKey ? `${effectiveJql}|lbl:${sortedLabelKey}` : effectiveJql,
       searchText: options.searchText.value,
       displayMode: isBoard ? 'board' : 'list',
       sortField: ws.sortField.value,
@@ -276,13 +288,13 @@ export function useWorkspaceTaskFeed(options: {
     if (!wantStarMap || filterTasks) {
       const syncTasks = cache.getCachedTaskListSync(queryKey)
       if (syncTasks) {
-        tasks.value = syncTasks
+        tasks.value = isOfflineNow() ? filterTasksByLabelIdsOr(syncTasks, ws.selectedLabelIds.value) : syncTasks
         hasCached = true
       } else {
         const storedTasks = await cache.readCachedTaskList(queryKey)
         if (seq !== requestSeq) return
         if (storedTasks) {
-          tasks.value = storedTasks
+          tasks.value = isOfflineNow() ? filterTasksByLabelIdsOr(storedTasks, ws.selectedLabelIds.value) : storedTasks
           hasCached = true
         }
       }

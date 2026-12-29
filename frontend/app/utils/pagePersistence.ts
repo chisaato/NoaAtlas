@@ -21,6 +21,7 @@ export interface PersistedWorkspaceViewState {
   readyOnly: boolean
   activeViewId?: string
   appliedJql: string
+  selectedLabelIds?: string[]
 }
 
 export interface PersistedIndexSessionState {

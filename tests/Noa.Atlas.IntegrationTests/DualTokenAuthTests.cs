@@ -32,9 +32,6 @@ public sealed class DualTokenAuthTests
                 Assert.True(res.StatusCode == HttpStatusCode.Unauthorized, $"{path} 预期 401，实际 {(int)res.StatusCode}");
             }
 
-            var mcpRes = await anon.PostAsJsonAsync("/api/mcp", new { jsonrpc = "2.0", method = "tools/list", id = 1 });
-            Assert.Equal(HttpStatusCode.Unauthorized, mcpRes.StatusCode);
-
             // X-Principal-Id 在 DevMock 关闭时必须无效
             var spoof = factory.CreateApiClient();
             spoof.DefaultRequestHeaders.Add("X-Principal-Id", HttpCurrentPrincipalAccessor.DefaultOwnerPrincipalId.ToString());

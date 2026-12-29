@@ -957,6 +957,11 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("AgentInstructions")
+                        .HasMaxLength(16000)
+                        .HasColumnType("character varying(16000)")
+                        .HasColumnName("agent_instructions");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1045,6 +1050,32 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasFilter("key_prefix IS NOT NULL");
 
                     b.ToTable("projects", "issues");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.ProjectStar", b =>
+                {
+                    b.Property<Guid>("PrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("principal_id");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("PrincipalId", "ProjectId")
+                        .HasName("pk_project_stars");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_project_stars_project_id");
+
+                    b.HasIndex("PrincipalId", "CreatedAt")
+                        .HasDatabaseName("ix_project_stars_principal_id_created_at");
+
+                    b.ToTable("project_stars", "issues");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.ProjectTask", b =>
@@ -1337,16 +1368,6 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("actor_principal_id");
 
-                    b.Property<string>("CoAuthorName")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("co_author_name");
-
-                    b.Property<string>("CoAuthorType")
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
-                        .HasColumnName("co_author_type");
-
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1363,6 +1384,13 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.Property<bool>("IsAgentSummary")
                         .HasColumnType("boolean")
                         .HasColumnName("is_agent_summary");
+
+                    b.Property<string>("MetadataJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("metadata")
+                        .HasDefaultValueSql("'{}'::jsonb");
 
                     b.Property<string>("NewValue")
                         .HasMaxLength(512)
@@ -1383,6 +1411,11 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
 
                     b.HasIndex("ActorPrincipalId")
                         .HasDatabaseName("ix_task_activities_actor_principal_id");
+
+                    b.HasIndex("MetadataJson")
+                        .HasDatabaseName("ix_task_activities_metadata_gin");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("MetadataJson"), "gin");
 
                     b.HasIndex("TaskId", "CreatedAt", "Id")
                         .HasDatabaseName("ix_task_activities_task_id_created_at_id");
@@ -1421,6 +1454,13 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("emoji");
+
+                    b.Property<string>("MetadataJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("metadata")
+                        .HasDefaultValueSql("'{}'::jsonb");
 
                     b.Property<Guid>("NamespaceProjectId")
                         .HasColumnType("uuid")
@@ -1492,6 +1532,11 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
 
                     b.HasIndex("CreatorPrincipalId")
                         .HasDatabaseName("ix_tasks_creator_principal_id");
+
+                    b.HasIndex("MetadataJson")
+                        .HasDatabaseName("ix_tasks_metadata_gin");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("MetadataJson"), "gin");
 
                     b.HasIndex("Number")
                         .IsUnique()
@@ -2319,6 +2364,27 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.Navigation("Workflow");
 
                     b.Navigation("Workspace");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.ProjectStar", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "Principal")
+                        .WithMany()
+                        .HasForeignKey("PrincipalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_stars_principals_principal_id");
+
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_stars_projects_project_id");
+
+                    b.Navigation("Principal");
+
+                    b.Navigation("Project");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.ProjectTask", b =>

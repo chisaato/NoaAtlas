@@ -8,6 +8,7 @@ import {
 } from '~/types/atlas'
 import { isOfflineNow } from '~/composables/useOfflineSync'
 import { isTransientOfflineError } from '~/utils/offlineOutbox'
+import { warmCreatedTaskCache } from '~/utils/taskCreationCache'
 
 export interface WorkspaceCreateTaskPayload {
   title: string
@@ -24,7 +25,7 @@ export interface UseWorkspaceMutationsOptions {
   /** 创建/切换 Scope 后是否需要跳回首页（详情页使用） */
   navigateHomeOnScopeChange?: boolean
   onTaskCreatedOffline?: (localTask: TaskDetail) => void
-  onTaskCreatedOnline?: (created: TaskDetail) => Promise<void> | void
+  onTaskCreatedOnline?: (created: TaskDetail, ctx: { continuousAdd: boolean; stillOnPage: boolean }) => Promise<void> | void
   onViewCreated?: (created: SavedViewItem) => void
   onWorkspaceSwitched?: () => Promise<void> | void
 }
@@ -41,13 +42,29 @@ export function formatJqlValidationError(check: { error?: string; line?: number;
  */
 export function useWorkspaceMutations(options: UseWorkspaceMutationsOptions = {}) {
   const router = useRouter()
+  const route = useRoute()
   const toast = useToast()
   const api = useAtlasApi()
   const ws = useAtlasWorkspace()
+  const cache = useAtlasCache()
   const sync = useOfflineSync()
 
   const createTaskOpen = ref(false)
   const createTaskSubmitting = ref(false)
+  let modalClosedWhileSubmitting = false
+  let isUnmounted = false
+
+  watch(createTaskOpen, (open) => {
+    if (!open && createTaskSubmitting.value) {
+      modalClosedWhileSubmitting = true
+    }
+  })
+
+  if (getCurrentInstance()) {
+    onBeforeUnmount(() => {
+      isUnmounted = true
+    })
+  }
 
   const createViewOpen = ref(false)
   const createViewSubmitting = ref(false)
@@ -79,6 +96,8 @@ export function useWorkspaceMutations(options: UseWorkspaceMutationsOptions = {}
     done: (ok: boolean) => void
   ) {
     createTaskSubmitting.value = true
+    modalClosedWhileSubmitting = false
+    const startRoute = route.fullPath
     const targetProject = ws.meta.value.projects.find(p => p.id === payload.projectId)
 
     const queueCreate = async () => {
@@ -124,32 +143,54 @@ export function useWorkspaceMutations(options: UseWorkspaceMutationsOptions = {}
         descriptionMd: payload.descriptionMd,
         labelIds: payload.labelIds
       })
+      warmCreatedTaskCache(cache, ws.meta, created)
       done(true)
       const targetKey = getTaskRouteKey(created)
+      const stillOnPage = !isUnmounted && route.fullPath === startRoute
+      const shouldHijack = stillOnPage && !modalClosedWhileSubmitting
+
+      // 非阻塞后台刷新元数据，避免慢请求拖住详情页秒跳
+      void ws.refreshMetadata({ force: true }).catch(() => {})
       if (options.onTaskCreatedOnline) {
-        await options.onTaskCreatedOnline(created)
-      } else {
-        await ws.refreshMetadata({ force: true })
+        void Promise.resolve(options.onTaskCreatedOnline(created, {
+          continuousAdd: payload.continuousAdd,
+          stillOnPage
+        })).catch(() => {})
       }
+
       if (payload.continuousAdd) {
         toast.add({
           title: `已创建 ${created.displayKey}`,
           description: created.title,
           color: 'success',
           actions: [{
-            label: '打开',
+            label: '查看任务',
             onClick: () => { void router.push(`/tasks/${encodeURIComponent(targetKey)}`) }
           }]
         })
         return
       }
+
+      if (!shouldHijack) {
+        toast.add({
+          title: `已创建 ${created.displayKey}`,
+          description: created.title,
+          color: 'success',
+          actions: [{
+            label: '查看任务',
+            onClick: () => { void router.push(`/tasks/${encodeURIComponent(targetKey)}`) }
+          }]
+        })
+        return
+      }
+
       createTaskOpen.value = false
       toast.add({
         title: `已创建 ${created.displayKey}`,
         description: created.title,
         color: 'success'
       })
-      void router.push(`/tasks/${encodeURIComponent(targetKey)}`)
+      await router.push(`/tasks/${encodeURIComponent(targetKey)}`)
     } catch (err) {
       if (isTransientOfflineError(err)) {
         await queueCreate()
@@ -250,6 +291,7 @@ export function useWorkspaceMutations(options: UseWorkspaceMutationsOptions = {}
     workflowId?: string | null
     isImplicit: boolean
     visibility: ProjectVisibility
+    agentInstructions?: string | null
   }) {
     projectSubmitting.value = true
     try {

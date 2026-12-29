@@ -80,9 +80,12 @@ public sealed class OpenApiContractTests
             ("/api/projects/{id}/acl", "get", "listProjectAcl"),
             ("/api/projects/{id}/acl", "put", "upsertProjectAcl"),
             ("/api/projects/{id}/acl/{principalId}", "delete", "deleteProjectAcl"),
+            ("/api/projects/{id}/star", "put", "starProject"),
+            ("/api/projects/{id}/star", "delete", "unstarProject"),
             ("/api/workflows", "get", "listWorkflows"),
             ("/api/tasks", "get", "listTasks"),
             ("/api/tasks", "post", "createTask"),
+            ("/api/tasks/suggest", "get", "suggestTasks"),
             ("/api/tasks/{idOrKey}", "get", "getTask"),
             ("/api/tasks/{idOrKey}", "patch", "updateTask"),
             ("/api/tasks/{idOrKey}", "delete", "deleteTask"),
@@ -133,7 +136,7 @@ public sealed class OpenApiContractTests
             ("/api/admin/invites", "get", "listAdminInvites"),
             ("/api/admin/invites", "post", "createAdminInvite"),
             ("/api/admin/invites/{id}", "delete", "revokeAdminInvite"),
-            // StarMapController, TaskLinkTypesController & McpController
+            // StarMapController & TaskLinkTypesController
             ("/api/starmap", "get", "getStarMapConstellation"),
             ("/api/starmap/overview/refresh", "post", "refreshStarMapOverview"),
             ("/api/link-types", "get", "listLinkTypes"),
@@ -142,7 +145,6 @@ public sealed class OpenApiContractTests
             ("/api/admin/link-types", "post", "createAdminLinkType"),
             ("/api/admin/link-types/{id}", "patch", "updateAdminLinkType"),
             ("/api/admin/link-types/{id}", "delete", "deleteAdminLinkType"),
-            ("/api/mcp", "post", "handleMcpJsonRpc"),
             // WorkspacesController
             ("/api/workspaces", "get", "listWorkspaces"),
             ("/api/workspaces", "post", "createWorkspace"),
@@ -234,7 +236,6 @@ public sealed class OpenApiContractTests
             "TaskLinkTypeResponse",
             "TaskLinkTypeTemplateResponse",
             "TaskLinkTypeTemplateEntryResponse",
-            "McpJsonRpcResponse",
             "ProjectAclItemResponse",
             "ProjectAclUpsertResponse",
             "WorkspaceResponse",

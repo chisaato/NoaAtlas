@@ -515,7 +515,9 @@ func newQueryCmd(profileFlag *string) *cobra.Command {
 
 	cmd.Flags().StringVarP(&opts.outputFormat, "output", "o", string(output.FormatTable), "Output format: table|wide|json|yaml|md")
 	cmd.Flags().StringVarP(&opts.project, "project", "p", "", "Filter by project key prefix or ID")
+	cmd.Flags().BoolVar(&opts.allProjects, "all-projects", false, "Ignore default/bound project filter and query across all projects")
 	cmd.Flags().StringVar(&opts.jql, "jql", "", "JQL query expression (alternative to positional argument)")
+	cmd.Flags().StringVarP(&opts.keyword, "search", "q", "", "Combine JQL with multi-word keyword search (title/key/description/comments)")
 	cmd.Flags().StringVar(&opts.category, "category", "", "Filter by state category: Open|Active|Closed")
 	cmd.Flags().BoolVar(&opts.readyOnly, "ready", false, "Show only tasks with no unresolved blockers")
 	cmd.Flags().StringVar(&opts.cycle, "cycle", "", "Filter by cycle name or ID")

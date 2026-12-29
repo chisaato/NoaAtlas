@@ -14,6 +14,7 @@ public sealed class Project
 
     public required string Name { get; set; }
     public string? Description { get; set; }
+    public string? AgentInstructions { get; set; }
 
     // 可空：留空时向上继承最近带前缀祖先；个人隐性项目也可不设前缀，仅使用全局 #number
     public string? KeyPrefix { get; set; }

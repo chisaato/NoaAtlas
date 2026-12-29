@@ -7,6 +7,7 @@ import type {
   ProjectAclItem,
   ProjectItem,
   ProjectLabelSetMigrationPreview,
+  ProjectStarStatus,
   ProjectVisibility,
   ProjectWorkflowMigrationPreview,
   SavedViewItem,
@@ -85,6 +86,7 @@ export function createWorkspacesApi(transport: AtlasTransport) {
       workflowId?: string | null
       isImplicit?: boolean
       visibility?: ProjectVisibility
+      agentInstructions?: string | null
     }) =>
       request<ProjectItem>('/api/projects', {
         method: 'POST',
@@ -101,6 +103,8 @@ export function createWorkspacesApi(transport: AtlasTransport) {
         visibility?: ProjectVisibility
         workflowId?: string
         clearWorkflowId?: boolean
+        agentInstructions?: string
+        clearAgentInstructions?: boolean
       }
     ) =>
       request<ProjectItem>(`/api/projects/${id}`, {
@@ -115,6 +119,14 @@ export function createWorkspacesApi(transport: AtlasTransport) {
       }),
     deleteProjectAcl: (projectId: string, principalId: string) =>
       request<void>(`/api/projects/${projectId}/acl/${principalId}`, {
+        method: 'DELETE'
+      }),
+    starProject: (projectId: string) =>
+      request<ProjectStarStatus>(`/api/projects/${encodeURIComponent(projectId)}/star`, {
+        method: 'PUT'
+      }),
+    unstarProject: (projectId: string) =>
+      request<ProjectStarStatus>(`/api/projects/${encodeURIComponent(projectId)}/star`, {
         method: 'DELETE'
       }),
 

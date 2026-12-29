@@ -61,7 +61,7 @@ flag.global.profile: CLI profile name (overrides ATLAS_PROFILE and current_profi
 flag.global.project: Filter by project key prefix or ID
 flag.global.workspace: Workspace UUID (overrides ATLAS_WORKSPACE and default_workspace)
 flag.graph.cycle: Filter by cycle name or ID
-flag.graph.output: "Output format: table|json|yaml|dot"
+flag.graph.output: "Output format: table|brief|json|yaml|dot"
 flag.graph.root: Expand constellation from root task key or ID
 flag.label.create.color: "Hex or semantic color (e.g. #ef4444)"
 flag.label.create.description: Optional label description

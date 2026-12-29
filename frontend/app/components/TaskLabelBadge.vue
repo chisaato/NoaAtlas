@@ -6,10 +6,12 @@ const props = withDefaults(defineProps<{
   size?: 'xs' | 'sm'
   removable?: boolean
   showScope?: boolean
+  maxWidthClass?: string
 }>(), {
   size: 'xs',
   removable: false,
-  showScope: false
+  showScope: false,
+  maxWidthClass: 'max-w-full'
 })
 
 const emit = defineEmits<{
@@ -32,8 +34,8 @@ const badgeTitle = computed(() => {
 
 <template>
   <span
-    class="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-default/80 bg-elevated/60 text-xs text-default"
-    :class="size === 'sm' ? 'px-2 py-0.5 leading-5' : 'px-1.5 py-0.5 leading-4'"
+    class="inline-flex min-w-0 items-center gap-1.5 rounded-lg border border-default/80 bg-elevated/60 text-xs text-default"
+    :class="[maxWidthClass, size === 'sm' ? 'px-2 py-0.5 leading-5' : 'px-1.5 py-0.5 leading-4']"
     :title="badgeTitle"
   >
     <span

@@ -115,8 +115,11 @@ func ResolveCoAuthor(overrideFlag string, disableFlag bool, profileDefault strin
 	return "", ""
 }
 
-// Dir 返回遵循 XDG 规范的配置目录路径。
+// Dir 返回遵循 ATLAS_CONFIG_DIR / XDG 规范的配置目录路径。
 func Dir() (string, error) {
+	if custom := strings.TrimSpace(os.Getenv("ATLAS_CONFIG_DIR")); custom != "" {
+		return custom, nil
+	}
 	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" {
 		return filepath.Join(xdg, "atlas"), nil
 	}
@@ -135,6 +138,35 @@ func FilePath(dir string) string {
 // CredentialsPath 返回降级本地凭据文件 credentials.json 的完整路径。
 func CredentialsPath(dir string) string {
 	return filepath.Join(dir, "credentials.json")
+}
+
+// BindingsPath 返回本机目录绑定文件 bindings.json 的完整路径。
+func BindingsPath(dir string) string {
+	return filepath.Join(dir, "bindings.json")
+}
+
+// BindingsBackupPath 返回 bindings.json 自动备份文件的完整路径。
+func BindingsBackupPath(dir string) string {
+	return filepath.Join(dir, "bindings.json.bak")
+}
+
+// BindingsLockPath 返回 bindings.json 跨进程写入互斥锁文件路径。
+func BindingsLockPath(dir string) string {
+	return filepath.Join(dir, "bindings.lock")
+}
+
+// LocalInstructionsPath 返回本机私有指令文件 local-instructions.md 的完整路径。
+func LocalInstructionsPath(dir string) string {
+	return filepath.Join(dir, "local-instructions.md")
+}
+
+// ContextCachePath 返回按 profile 隔离的本地上下文缓存文件路径。
+func ContextCachePath(dir, profile string) string {
+	safe := unsafeFilenameChars.ReplaceAllString(strings.TrimSpace(profile), "_")
+	if safe == "" {
+		safe = DefaultProfileName
+	}
+	return filepath.Join(dir, fmt.Sprintf("context-cache-%s.json", safe))
 }
 
 // LockFilePath 返回指定 profile 的 Refresh Token 轮转互斥锁文件路径。

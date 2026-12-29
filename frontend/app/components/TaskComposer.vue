@@ -24,6 +24,7 @@ const emit = defineEmits<{
 const api = useAtlasApi()
 const { draft, draftRestored, clearDraft, resetAfterCreate } = useTaskComposer()
 const titleInputRef = ref<HTMLInputElement | null>(null)
+const editorResetSeq = ref(0)
 const availableLabels = ref<TaskLabelItem[]>([])
 const loadingLabels = ref(false)
 let labelsLoadSeq = 0
@@ -114,11 +115,20 @@ function focusTitle() {
   })
 }
 
+function bumpEditorResetSeq() {
+  editorResetSeq.value += 1
+}
+
+function handleClearDraft() {
+  clearDraft({ projectId: draft.value.projectId })
+  bumpEditorResetSeq()
+}
+
 onMounted(() => {
   focusTitle()
 })
 
-defineExpose({ focusTitle })
+defineExpose({ focusTitle, bumpEditorResetSeq })
 
 function submit() {
   const trimmed = draft.value.title.trim()
@@ -140,6 +150,7 @@ function submit() {
     (ok: boolean) => {
       if (!ok) return
       resetAfterCreate()
+      bumpEditorResetSeq()
       if (continuous) {
         focusTitle()
       }
@@ -170,7 +181,7 @@ function onTitleKeydown(e: KeyboardEvent) {
         <button
           type="button"
           class="shrink-0 font-medium text-primary hover:underline"
-          @click="clearDraft({ projectId: draft.projectId })"
+          @click="handleClearDraft"
         >
           清空重写
         </button>
@@ -210,6 +221,7 @@ function onTitleKeydown(e: KeyboardEvent) {
       <LiveMarkdownEditor
         v-model="draft.descriptionMd"
         :project-id="draft.projectId || undefined"
+        :reset-seq="editorResetSeq"
         default-mode="live"
         start-editing
         :min-rows="variant === 'page' ? 12 : 8"

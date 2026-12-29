@@ -61,7 +61,7 @@ flag.global.profile: CLI 配置档名称（覆盖 ATLAS_PROFILE 与 current_prof
 flag.global.project: 按项目 Key 前缀或 ID 筛选
 flag.global.workspace: 工作空间 UUID（覆盖 ATLAS_WORKSPACE 与 default_workspace）
 flag.graph.cycle: 按周期名称或 ID 筛选
-flag.graph.output: "输出格式：table|json|yaml|dot"
+flag.graph.output: "输出格式：table|brief|json|yaml|dot"
 flag.graph.root: 从指定根任务 Key 或 ID 展开星图
 flag.label.create.color: "标签颜色（如 #ef4444）"
 flag.label.create.description: 可选标签说明

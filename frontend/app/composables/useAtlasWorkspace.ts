@@ -18,6 +18,7 @@ import type {
   PrincipalItem,
   ProjectItem,
   SavedViewItem,
+  TaskLabelItem,
   TaskLinkTypeItem,
   WorkflowItem,
   WorkspaceItem
@@ -91,6 +92,9 @@ export function useAtlasWorkspace() {
   const readyOnly = useState<boolean>('atlas-ready-only', () => false)
   const activeViewId = useState<string | undefined>('atlas-active-view-id', () => undefined)
   const appliedJql = useState<string>('atlas-applied-jql', () => '')
+  const selectedLabelIds = useState<string[]>('atlas-selected-label-ids', () => [])
+  const availableLabels = useState<TaskLabelItem[]>('atlas-workspace-labels', () => [])
+  const labelsLoading = useState<boolean>('atlas-workspace-labels-loading', () => false)
 
   // 第三层：展示（Display）——按当前视图模式就近呈现
   const displayMode = useState<DisplayMode>('atlas-display-mode', () => 'list')
@@ -122,6 +126,7 @@ export function useAtlasWorkspace() {
     readyOnly.value = saved.readyOnly
     activeViewId.value = saved.activeViewId
     appliedJql.value = saved.appliedJql
+    selectedLabelIds.value = Array.isArray(saved.selectedLabelIds) ? saved.selectedLabelIds : []
   }
 
   function persistCurrentViewState() {
@@ -139,7 +144,8 @@ export function useAtlasWorkspace() {
       quickFilter: quickFilter.value,
       readyOnly: readyOnly.value,
       activeViewId: activeViewId.value,
-      appliedJql: appliedJql.value
+      appliedJql: appliedJql.value,
+      selectedLabelIds: selectedLabelIds.value
     })
   }
 
@@ -162,7 +168,8 @@ export function useAtlasWorkspace() {
           quickFilter,
           readyOnly,
           activeViewId,
-          appliedJql
+          appliedJql,
+          selectedLabelIds
         ],
         () => {
           if (!meta.value.loaded) return
@@ -331,6 +338,68 @@ export function useAtlasWorkspace() {
     }
   }
 
+  async function refreshAvailableLabels() {
+    if (!api.activeWorkspaceId.value) {
+      availableLabels.value = []
+      return
+    }
+    labelsLoading.value = true
+    try {
+      const targetProjectId = scopeKind.value === 'project' ? scopeId.value : undefined
+      const list = await api.listLabels(targetProjectId || undefined)
+      availableLabels.value = list
+      if (selectedLabelIds.value.length > 0) {
+        const validSet = new Set(list.map(l => l.id))
+        const filtered = selectedLabelIds.value.filter(id => validSet.has(id))
+        if (filtered.length !== selectedLabelIds.value.length) {
+          selectedLabelIds.value = filtered
+        }
+      }
+    } catch {
+      // 网络暂态失败时保留既有标签缓存
+    } finally {
+      labelsLoading.value = false
+    }
+  }
+
+  async function toggleProjectStar(projectId: string) {
+    const toast = useToast()
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      toast.add({ title: '需联网操作', description: '离线状态下暂不支持修改项目星标', color: 'warning' })
+      return
+    }
+    const target = meta.value.projects.find(p => p.id === projectId)
+    if (!target) return
+    const prevStarred = Boolean(target.isStarred)
+    const nextStarred = !prevStarred
+
+    const applyStarLocal = (starred: boolean) => {
+      meta.value = {
+        ...meta.value,
+        projects: meta.value.projects.map(p =>
+          p.id === projectId ? { ...p, isStarred: starred } : p
+        )
+      }
+      void cache.writeCachedMeta(meta.value, activeWorkspaceId.value)
+    }
+
+    applyStarLocal(nextStarred)
+    try {
+      if (nextStarred) {
+        await api.starProject(projectId)
+      } else {
+        await api.unstarProject(projectId)
+      }
+    } catch (err) {
+      applyStarLocal(prevStarred)
+      toast.add({
+        title: nextStarred ? '星标项目失败' : '取消星标失败',
+        description: err instanceof Error ? err.message : '请稍后重试',
+        color: 'error'
+      })
+    }
+  }
+
   async function switchWorkspace(workspaceId: string) {
     if (!workspaceId) return
     activeWorkspaceId.value = workspaceId
@@ -338,6 +407,8 @@ export function useAtlasWorkspace() {
     scopeId.value = undefined
     activeViewId.value = undefined
     appliedJql.value = ''
+    selectedLabelIds.value = []
+    availableLabels.value = []
     quickFilter.value = 'all'
     readyOnly.value = false
     const hydrated = await hydrateCachedMetadata(workspaceId)
@@ -386,6 +457,7 @@ export function useAtlasWorkspace() {
   function clearFilter() {
     activeViewId.value = undefined
     appliedJql.value = ''
+    selectedLabelIds.value = []
     quickFilter.value = 'all'
     readyOnly.value = false
   }
@@ -401,6 +473,9 @@ export function useAtlasWorkspace() {
     readyOnly,
     activeViewId,
     appliedJql,
+    selectedLabelIds,
+    availableLabels,
+    labelsLoading,
     displayMode,
     groupBy,
     columnAxis,
@@ -415,6 +490,8 @@ export function useAtlasWorkspace() {
     ensureValidScope,
     hydrateCachedMetadata,
     refreshMetadata,
+    refreshAvailableLabels,
+    toggleProjectStar,
     switchWorkspace,
     selectScope,
     activateView,

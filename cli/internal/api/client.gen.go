@@ -265,8 +265,9 @@ func (e WorkspaceRole) Valid() bool {
 
 // AddCommentRequest defines model for AddCommentRequest.
 type AddCommentRequest struct {
-	ContentMd      string `json:"contentMd"`
-	IsAgentSummary *bool  `json:"isAgentSummary,omitempty"`
+	ContentMd      string          `json:"contentMd"`
+	IsAgentSummary *bool           `json:"isAgentSummary,omitempty"`
+	Metadata       *map[string]any `json:"metadata"`
 }
 
 // AddTaskToCycleRequest defines model for AddTaskToCycleRequest.
@@ -470,14 +471,15 @@ type CreateLinkRequest_LinkType struct {
 
 // CreateProjectRequest defines model for CreateProjectRequest.
 type CreateProjectRequest struct {
-	Description *string             `json:"description"`
-	IsImplicit  *bool               `json:"isImplicit,omitempty"`
-	KeyPrefix   *string             `json:"keyPrefix"`
-	LabelSetId  *openapi_types.UUID `json:"labelSetId"`
-	Name        string              `json:"name"`
-	ParentId    *openapi_types.UUID `json:"parentId"`
-	Visibility  *ProjectVisibility  `json:"visibility,omitempty"`
-	WorkflowId  *openapi_types.UUID `json:"workflowId"`
+	AgentInstructions *string             `json:"agentInstructions"`
+	Description       *string             `json:"description"`
+	IsImplicit        *bool               `json:"isImplicit,omitempty"`
+	KeyPrefix         *string             `json:"keyPrefix"`
+	LabelSetId        *openapi_types.UUID `json:"labelSetId"`
+	Name              string              `json:"name"`
+	ParentId          *openapi_types.UUID `json:"parentId"`
+	Visibility        *ProjectVisibility  `json:"visibility,omitempty"`
+	WorkflowId        *openapi_types.UUID `json:"workflowId"`
 }
 
 // CreateTaskRequest defines model for CreateTaskRequest.
@@ -488,6 +490,7 @@ type CreateTaskRequest struct {
 	Emoji               *string                           `json:"emoji"`
 	InitialCategory     CreateTaskRequest_InitialCategory `json:"initialCategory"`
 	LabelIds            *[]openapi_types.UUID             `json:"labelIds"`
+	Metadata            *map[string]any                   `json:"metadata"`
 	ParentTaskId        *openapi_types.UUID               `json:"parentTaskId"`
 	Priority            *TaskPriority                     `json:"priority,omitempty"`
 	ProjectId           *openapi_types.UUID               `json:"projectId"`
@@ -606,29 +609,6 @@ type LogoutRequest struct {
 	RefreshToken *string `json:"refreshToken"`
 }
 
-// McpToolInputSchema defines model for McpToolInputSchema.
-type McpToolInputSchema struct {
-	Properties *map[string]McpToolPropertySchema `json:"properties"`
-	Required   *[]string                         `json:"required"`
-	Type       string                            `json:"type"`
-}
-
-// McpToolPropertySchema defines model for McpToolPropertySchema.
-type McpToolPropertySchema struct {
-	Description *string                      `json:"description"`
-	Enum        *[]string                    `json:"enum"`
-	Items       *McpToolPropertySchema_Items `json:"items,omitempty"`
-	Type        string                       `json:"type"`
-}
-
-// McpToolPropertySchemaItems0 defines model for McpToolPropertySchema.Items.0.
-type McpToolPropertySchemaItems0 = any
-
-// McpToolPropertySchema_Items defines model for McpToolPropertySchema.Items.
-type McpToolPropertySchema_Items struct {
-	union json.RawMessage
-}
-
 // PrincipalContext defines model for PrincipalContext.
 type PrincipalContext struct {
 	AuthMethod              string             `json:"authMethod"`
@@ -682,26 +662,29 @@ type ProjectLabelSetMigrationPreviewResponse struct {
 
 // ProjectResponse defines model for ProjectResponse.
 type ProjectResponse struct {
-	CreatedAt           time.Time                      `json:"createdAt"`
-	Description         *string                        `json:"description"`
-	EffectiveLabelSetId *openapi_types.UUID            `json:"effectiveLabelSetId"`
-	EffectivePrefix     *string                        `json:"effectivePrefix"`
-	EffectiveWorkflow   ProjectWorkflowSummaryResponse `json:"effectiveWorkflow"`
-	EffectiveWorkflowId *openapi_types.UUID            `json:"effectiveWorkflowId"`
-	Id                  openapi_types.UUID             `json:"id"`
-	IsImplicit          bool                           `json:"isImplicit"`
-	KeyPrefix           *string                        `json:"keyPrefix"`
-	LabelSetId          *openapi_types.UUID            `json:"labelSetId"`
-	Name                string                         `json:"name"`
-	NamespaceProjectId  *openapi_types.UUID            `json:"namespaceProjectId"`
-	OwnerPrincipalId    openapi_types.UUID             `json:"ownerPrincipalId"`
-	ParentId            *openapi_types.UUID            `json:"parentId"`
-	Path                string                         `json:"path"`
-	SeqCounter          int32                          `json:"seqCounter"`
-	TaskCount           int32                          `json:"taskCount"`
-	Visibility          ProjectVisibility              `json:"visibility"`
-	WorkflowId          *openapi_types.UUID            `json:"workflowId"`
-	WorkspaceId         openapi_types.UUID             `json:"workspaceId"`
+	AgentInstructions          *string                        `json:"agentInstructions"`
+	CreatedAt                  time.Time                      `json:"createdAt"`
+	Description                *string                        `json:"description"`
+	EffectiveAgentInstructions *string                        `json:"effectiveAgentInstructions"`
+	EffectiveLabelSetId        *openapi_types.UUID            `json:"effectiveLabelSetId"`
+	EffectivePrefix            *string                        `json:"effectivePrefix"`
+	EffectiveWorkflow          ProjectWorkflowSummaryResponse `json:"effectiveWorkflow"`
+	EffectiveWorkflowId        *openapi_types.UUID            `json:"effectiveWorkflowId"`
+	Id                         openapi_types.UUID             `json:"id"`
+	IsImplicit                 bool                           `json:"isImplicit"`
+	IsStarred                  *bool                          `json:"isStarred,omitempty"`
+	KeyPrefix                  *string                        `json:"keyPrefix"`
+	LabelSetId                 *openapi_types.UUID            `json:"labelSetId"`
+	Name                       string                         `json:"name"`
+	NamespaceProjectId         *openapi_types.UUID            `json:"namespaceProjectId"`
+	OwnerPrincipalId           openapi_types.UUID             `json:"ownerPrincipalId"`
+	ParentId                   *openapi_types.UUID            `json:"parentId"`
+	Path                       string                         `json:"path"`
+	SeqCounter                 int32                          `json:"seqCounter"`
+	TaskCount                  int32                          `json:"taskCount"`
+	Visibility                 ProjectVisibility              `json:"visibility"`
+	WorkflowId                 *openapi_types.UUID            `json:"workflowId"`
+	WorkspaceId                openapi_types.UUID             `json:"workspaceId"`
 }
 
 // ProjectVisibility defines model for ProjectVisibility.
@@ -867,6 +850,7 @@ type TaskActivityResponse struct {
 	Field            *string                        `json:"field"`
 	Id               openapi_types.UUID             `json:"id"`
 	IsAgentSummary   bool                           `json:"isAgentSummary"`
+	Metadata         *map[string]any                `json:"metadata"`
 	NewValue         *string                        `json:"newValue"`
 	OldValue         *string                        `json:"oldValue"`
 }
@@ -903,6 +887,7 @@ type TaskCommentResponse struct {
 	DetailMd         *string            `json:"detailMd"`
 	Id               openapi_types.UUID `json:"id"`
 	IsAgentSummary   bool               `json:"isAgentSummary"`
+	Metadata         *map[string]any    `json:"metadata"`
 	TaskId           openapi_types.UUID `json:"taskId"`
 }
 
@@ -940,6 +925,7 @@ type TaskDetailResponse struct {
 	IsReady                bool                             `json:"isReady"`
 	Labels                 *[]TaskLabelBadgeDto             `json:"labels"`
 	Links                  []TaskLinkDetailResponse         `json:"links"`
+	Metadata               *map[string]any                  `json:"metadata"`
 	MountedProjectIds      []openapi_types.UUID             `json:"mountedProjectIds"`
 	NamespaceProjectId     openapi_types.UUID               `json:"namespaceProjectId"`
 	Number                 int64                            `json:"number"`
@@ -1089,11 +1075,14 @@ type TaskListItemResponse struct {
 	IsImplicitProject      bool                              `json:"isImplicitProject"`
 	IsReady                bool                              `json:"isReady"`
 	Labels                 *[]TaskLabelBadgeDto              `json:"labels"`
+	Metadata               *map[string]any                   `json:"metadata"`
 	MountedProjectIds      []openapi_types.UUID              `json:"mountedProjectIds"`
 	NamespaceProjectId     openapi_types.UUID                `json:"namespaceProjectId"`
 	Number                 int64                             `json:"number"`
+	ParentDisplayKey       *string                           `json:"parentDisplayKey"`
 	ParentKey              *string                           `json:"parentKey"`
 	ParentTaskId           *openapi_types.UUID               `json:"parentTaskId"`
+	ParentTitle            *string                           `json:"parentTitle"`
 	Priority               TaskPriority                      `json:"priority"`
 	ProjectId              openapi_types.UUID                `json:"projectId"`
 	ProjectName            string                            `json:"projectName"`
@@ -1157,14 +1146,16 @@ type UpdateLabelSetRequest struct {
 
 // UpdateProjectRequest defines model for UpdateProjectRequest.
 type UpdateProjectRequest struct {
-	ClearKeyPrefix  *bool                            `json:"clearKeyPrefix,omitempty"`
-	ClearWorkflowId *bool                            `json:"clearWorkflowId,omitempty"`
-	Description     *string                          `json:"description"`
-	IsImplicit      *bool                            `json:"isImplicit"`
-	KeyPrefix       *string                          `json:"keyPrefix"`
-	Name            *string                          `json:"name"`
-	Visibility      *UpdateProjectRequest_Visibility `json:"visibility,omitempty"`
-	WorkflowId      *openapi_types.UUID              `json:"workflowId"`
+	AgentInstructions      *string                          `json:"agentInstructions"`
+	ClearAgentInstructions *bool                            `json:"clearAgentInstructions,omitempty"`
+	ClearKeyPrefix         *bool                            `json:"clearKeyPrefix,omitempty"`
+	ClearWorkflowId        *bool                            `json:"clearWorkflowId,omitempty"`
+	Description            *string                          `json:"description"`
+	IsImplicit             *bool                            `json:"isImplicit"`
+	KeyPrefix              *string                          `json:"keyPrefix"`
+	Name                   *string                          `json:"name"`
+	Visibility             *UpdateProjectRequest_Visibility `json:"visibility,omitempty"`
+	WorkflowId             *openapi_types.UUID              `json:"workflowId"`
 }
 
 // UpdateProjectRequestVisibility0 defines model for UpdateProjectRequest.Visibility.0.
@@ -1186,6 +1177,7 @@ type UpdateTaskRequest struct {
 	ExpectedUpdatedAt   *time.Time                       `json:"expectedUpdatedAt"`
 	IsAgentSummary      *bool                            `json:"isAgentSummary,omitempty"`
 	LabelIds            *[]openapi_types.UUID            `json:"labelIds"`
+	Metadata            *map[string]any                  `json:"metadata"`
 	MoveToProjectId     *openapi_types.UUID              `json:"moveToProjectId"`
 	NewShortKey         *string                          `json:"newShortKey"`
 	ParentTaskId        *openapi_types.UUID              `json:"parentTaskId"`
@@ -1954,68 +1946,6 @@ func (t CreateTaskRequest_InitialCategory) MarshalJSON() ([]byte, error) {
 }
 
 func (t *CreateTaskRequest_InitialCategory) UnmarshalJSON(b []byte) error {
-	err := t.union.UnmarshalJSON(b)
-	return err
-}
-
-// AsMcpToolPropertySchemaItems0 returns the union data inside the McpToolPropertySchema_Items as a McpToolPropertySchemaItems0
-func (t McpToolPropertySchema_Items) AsMcpToolPropertySchemaItems0() (McpToolPropertySchemaItems0, error) {
-	var body McpToolPropertySchemaItems0
-	err := runtime.JSONUnmarshal(t.union, &body)
-	return body, err
-}
-
-// FromMcpToolPropertySchemaItems0 overwrites any union data inside the McpToolPropertySchema_Items as the provided McpToolPropertySchemaItems0
-func (t *McpToolPropertySchema_Items) FromMcpToolPropertySchemaItems0(v McpToolPropertySchemaItems0) error {
-	b, err := runtime.JSONMarshal(v)
-	t.union = b
-	return err
-}
-
-// MergeMcpToolPropertySchemaItems0 performs a merge with any union data inside the McpToolPropertySchema_Items, using the provided McpToolPropertySchemaItems0
-func (t *McpToolPropertySchema_Items) MergeMcpToolPropertySchemaItems0(v McpToolPropertySchemaItems0) error {
-	b, err := runtime.JSONMarshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsMcpToolInputSchema returns the union data inside the McpToolPropertySchema_Items as a McpToolInputSchema
-func (t McpToolPropertySchema_Items) AsMcpToolInputSchema() (McpToolInputSchema, error) {
-	var body McpToolInputSchema
-	err := runtime.JSONUnmarshal(t.union, &body)
-	return body, err
-}
-
-// FromMcpToolInputSchema overwrites any union data inside the McpToolPropertySchema_Items as the provided McpToolInputSchema
-func (t *McpToolPropertySchema_Items) FromMcpToolInputSchema(v McpToolInputSchema) error {
-	b, err := runtime.JSONMarshal(v)
-	t.union = b
-	return err
-}
-
-// MergeMcpToolInputSchema performs a merge with any union data inside the McpToolPropertySchema_Items, using the provided McpToolInputSchema
-func (t *McpToolPropertySchema_Items) MergeMcpToolInputSchema(v McpToolInputSchema) error {
-	b, err := runtime.JSONMarshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-func (t McpToolPropertySchema_Items) MarshalJSON() ([]byte, error) {
-	b, err := t.union.MarshalJSON()
-	return b, err
-}
-
-func (t *McpToolPropertySchema_Items) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }

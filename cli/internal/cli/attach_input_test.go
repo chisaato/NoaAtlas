@@ -234,8 +234,35 @@ func TestAttachmentsLsDlRm(t *testing.T) {
 	if !strings.Contains(out, testAttachmentID) || !strings.Contains(out, "a.txt") || !strings.Contains(e.listRaw, "taskId=") {
 		t.Fatalf("out=%s query=%s", out, e.listRaw)
 	}
-	if _, err := runCLI(t, []string{"attach", "ls"}, nil); err == nil {
-		t.Fatal("expected scope required error")
+	e.listRaw = ""
+	out, err = runCLI(t, []string{"attachments", "ls", "NOA-42"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, testAttachmentID) || !strings.Contains(out, "a.txt") || !strings.Contains(e.listRaw, "taskId=") {
+		t.Fatalf("positional out=%s query=%s", out, e.listRaw)
+	}
+	if out, err := runCLI(t, []string{"attach", "ls", "NOA-42", "-o", "json"}, nil); err != nil || !strings.HasPrefix(strings.TrimSpace(out), "[") {
+		t.Fatalf("positional json: %v %s", err, out)
+	}
+	e.listRaw = ""
+	if _, err := runCLI(t, []string{"attachments", "ls", "--project", "noa"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(e.listRaw, "projectId=") {
+		t.Fatalf("project query=%s", e.listRaw)
+	}
+	if _, err := runCLI(t, []string{"attachments", "ls", "NOA-42", "--task", "NOA-42"}, nil); err == nil || !strings.Contains(err.Error(), "不能同时使用") {
+		t.Fatalf("expected positional/--task exclusive error, got %v", err)
+	}
+	if _, err := runCLI(t, []string{"attachments", "ls", "NOA-42", "--project", "noa"}, nil); err == nil || !strings.Contains(err.Error(), "不能同时使用") {
+		t.Fatalf("expected positional/--project exclusive error, got %v", err)
+	}
+	if _, err := runCLI(t, []string{"attachments", "ls", ""}, nil); err == nil || !strings.Contains(err.Error(), "不能为空") {
+		t.Fatalf("expected empty key error, got %v", err)
+	}
+	if _, err := runCLI(t, []string{"attach", "ls"}, nil); err == nil || !strings.Contains(err.Error(), "--task") || !strings.Contains(err.Error(), "--project") {
+		t.Fatalf("expected scope required error with flags, got %v", err)
 	}
 	if _, err := runCLI(t, []string{"attach", "ls", "--task", "NOA-42", "--project", "noa"}, nil); err == nil {
 		t.Fatal("expected exclusive error")

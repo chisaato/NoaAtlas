@@ -12,7 +12,6 @@ import (
 
 	"noa-atlas/cli/internal/api"
 	"noa-atlas/cli/internal/compat"
-	"noa-atlas/cli/internal/config"
 	"noa-atlas/cli/internal/output"
 )
 
@@ -29,6 +28,8 @@ func newGraphCmd(profileFlag *string) *cobra.Command {
 		windowDays    int
 		forceRefresh  bool
 		outputFormat  string
+		whyKey        string
+		blastKey      string
 	)
 
 	cmd := &cobra.Command{
@@ -41,9 +42,15 @@ func newGraphCmd(profileFlag *string) *cobra.Command {
 				format = "table"
 			}
 			switch format {
-			case "table", "json", "yaml", "dot":
+			case "table", "brief", "json", "yaml", "dot":
 			default:
-				return fmt.Errorf("不支持的输出格式 %q，可选值: table|json|yaml|dot", outputFormat)
+				return fmt.Errorf("不支持的输出格式 %q，可选值: table|brief|json|yaml|dot", outputFormat)
+			}
+
+			whyTarget := strings.TrimSpace(whyKey)
+			blastTarget := strings.TrimSpace(blastKey)
+			if whyTarget != "" && blastTarget != "" {
+				return fmt.Errorf("--why 与 --blast 不能同时指定")
 			}
 
 			if maxNodes < 0 {
@@ -57,11 +64,11 @@ func newGraphCmd(profileFlag *string) *cobra.Command {
 				return fmt.Errorf("不支持的 --mode %q，可选值: focus|overview", mode)
 			}
 
-			eff, err := config.ResolveEffective(*profileFlag)
+			eff, projCtx, err := resolveEffectiveAndProjectContext(cmd, *profileFlag, project)
 			if err != nil {
 				return err
 			}
-			client, err := resolveClient(cmd, *profileFlag)
+			client, err := newClientFromEffectiveWithDefaultStore(eff)
 			if err != nil {
 				return err
 			}
@@ -79,7 +86,14 @@ func newGraphCmd(profileFlag *string) *cobra.Command {
 			rootScope := strings.TrimSpace(rootTask)
 
 			if projScope == "" && cycleScope == "" && rootScope == "" {
-				projScope = strings.TrimSpace(eff.Profile.DefaultProject)
+				projScope = strings.TrimSpace(projCtx.Project)
+			}
+			if projScope == "" && cycleScope == "" && rootScope == "" {
+				if whyTarget != "" {
+					rootScope = whyTarget
+				} else if blastTarget != "" {
+					rootScope = blastTarget
+				}
 			}
 			if projScope == "" && cycleScope == "" && rootScope == "" {
 				return fmt.Errorf("必须至少指定 --project、--cycle 或 --root 之一（或在 profile 中设置 default_project）")
@@ -138,10 +152,11 @@ func newGraphCmd(profileFlag *string) *cobra.Command {
 				return err
 			}
 
-			if err := renderStarMap(cmd.OutOrStdout(), format, graph); err != nil {
+			if err := renderStarMapWithOptions(cmd.OutOrStdout(), format, graph, whyTarget, blastTarget); err != nil {
 				return err
 			}
 			writeStarMapGuardNotice(cmd.ErrOrStderr(), graph)
+			maybePrintContextHint(cmd, *profileFlag, format, projScope)
 			return nil
 		},
 	}
@@ -149,6 +164,8 @@ func newGraphCmd(profileFlag *string) *cobra.Command {
 	cmd.Flags().StringVarP(&project, "project", "p", "", "Filter by project key prefix or ID")
 	cmd.Flags().StringVar(&cycle, "cycle", "", "Filter by cycle name or ID")
 	cmd.Flags().StringVar(&rootTask, "root", "", "Expand constellation from root task key or ID")
+	cmd.Flags().StringVar(&whyKey, "why", "", "Trace root blockers and shortest blocking chains for a task key")
+	cmd.Flags().StringVar(&blastKey, "blast", "", "Trace downstream blast radius and affected parent tasks for a task key")
 	cmd.Flags().BoolVar(&includeClosed, "include-closed", false, "Include closed tasks in the constellation graph")
 	cmd.Flags().IntVar(&maxNodes, "max-nodes", 0, "Maximum number of nodes to return (0 = server default)")
 	cmd.Flags().IntVar(&maxDepth, "max-depth", 0, "Maximum traversal depth for focus mode (0 = server default)")
@@ -156,7 +173,7 @@ func newGraphCmd(profileFlag *string) *cobra.Command {
 	cmd.Flags().IntVar(&maxFanout, "max-fanout", 0, "Maximum fan-out per node in focus mode (0 = server default)")
 	cmd.Flags().IntVar(&windowDays, "window-days", 0, "Overview time window in days (0 = active tasks only; omit for server default)")
 	cmd.Flags().BoolVar(&forceRefresh, "force-refresh", false, "Bypass the overview snapshot cache and recompute")
-	cmd.Flags().StringVarP(&outputFormat, "output", "o", "table", "Output format: table|json|yaml|dot")
+	cmd.Flags().StringVarP(&outputFormat, "output", "o", "table", "Output format: table|brief|json|yaml|dot")
 	return cmd
 }
 
@@ -240,7 +257,7 @@ func resolveProjectID(cmd *cobra.Command, client *api.AtlasClient, raw string) (
 	return openapi_types.UUID{}, fmt.Errorf("未找到匹配的项目 %q", raw)
 }
 
-func renderStarMap(out io.Writer, format string, graph *api.StarMapConstellationResponse) error {
+func renderStarMapWithOptions(out io.Writer, format string, graph *api.StarMapConstellationResponse, whyKey, blastKey string) error {
 	switch format {
 	case "json":
 		return output.WriteJSON(out, graph)
@@ -249,7 +266,21 @@ func renderStarMap(out io.Writer, format string, graph *api.StarMapConstellation
 	case "dot":
 		_, err := fmt.Fprint(out, renderStarMapDot(graph))
 		return err
+	case "brief":
+		if whyKey != "" {
+			return renderGraphWhy(out, graph, whyKey)
+		}
+		if blastKey != "" {
+			return renderGraphBlast(out, graph, blastKey)
+		}
+		return renderStarMapBrief(out, graph)
 	default:
+		if whyKey != "" {
+			return renderGraphWhy(out, graph, whyKey)
+		}
+		if blastKey != "" {
+			return renderGraphBlast(out, graph, blastKey)
+		}
 		return renderStarMapTable(out, graph)
 	}
 }

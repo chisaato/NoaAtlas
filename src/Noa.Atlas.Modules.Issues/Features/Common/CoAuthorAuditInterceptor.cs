@@ -33,6 +33,19 @@ public sealed class CoAuthorAuditInterceptor(CoAuthorContextAccessor coAuthorAcc
         }
 
         var coAuthor = coAuthorAccessor.GetCurrent();
+        if (coAuthor is not null)
+        {
+            foreach (var entry in context.ChangeTracker.Entries<TaskItem>())
+            {
+                if (entry.State != EntityState.Added)
+                {
+                    continue;
+                }
+
+                entry.Entity.MetadataJson = TaskMetadataHelper.EnsureCoAuthor(entry.Entity.MetadataJson, coAuthor);
+            }
+        }
+
         foreach (var entry in context.ChangeTracker.Entries<TaskActivity>())
         {
             if (entry.State != EntityState.Added)
@@ -41,15 +54,15 @@ public sealed class CoAuthorAuditInterceptor(CoAuthorContextAccessor coAuthorAcc
             }
 
             var activity = entry.Entity;
-            if (string.IsNullOrWhiteSpace(activity.CoAuthorName) && coAuthor is not null)
+            if (coAuthor is not null)
             {
-                activity.CoAuthorType = coAuthor.Type;
-                activity.CoAuthorName = coAuthor.Name;
+                activity.MetadataJson = TaskMetadataHelper.EnsureCoAuthor(activity.MetadataJson, coAuthor);
             }
-            else if (activity.IsAgentSummary && string.IsNullOrWhiteSpace(activity.CoAuthorName))
+            else if (activity.IsAgentSummary)
             {
-                activity.CoAuthorType = CoAuthorContextAccessor.DefaultAgentType;
-                activity.CoAuthorName = "AI";
+                activity.MetadataJson = TaskMetadataHelper.EnsureCoAuthor(
+                    activity.MetadataJson,
+                    new CoAuthorInfo(CoAuthorContextAccessor.DefaultAgentType, "AI"));
             }
         }
     }

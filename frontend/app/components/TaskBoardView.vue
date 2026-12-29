@@ -8,7 +8,7 @@ import {
   type TaskPriority
 } from '~/types/atlas'
 import { groupTasksByAxis, type TaskGroupAxis, type TaskGroupBucket } from '~/utils/taskGrouping'
-import { sliceVisibleLabels } from '~/utils/taskLabels'
+import { formatHiddenLabelsTitle, sliceVisibleLabels } from '~/utils/taskLabels'
 import {
   canTransitionState,
   formatStrictTransitionHint,
@@ -187,12 +187,44 @@ function onDrop(col: ColumnDef) {
     >
       <div
         v-if="swimlaneAxis !== 'none'"
-        class="flex items-center justify-between border-b border-default bg-elevated/70 px-3.5 py-2"
+        class="flex items-center justify-between gap-2 border-b border-default bg-elevated/70 px-3.5 py-2"
+        :class="swimlaneAxis === 'wbs' && lane.headerTask ? 'cursor-pointer hover:bg-elevated transition-colors' : ''"
+        @click="swimlaneAxis === 'wbs' && lane.headerTask ? emit('select', lane.headerTask) : undefined"
       >
-        <div class="flex items-center gap-2 text-xs font-semibold text-default">
-          <span>{{ lane.label }}</span>
-          <UBadge color="neutral" variant="soft" size="xs">{{ lane.tasks.length }}</UBadge>
+        <div class="flex items-center gap-2 min-w-0 text-xs font-semibold text-default">
+          <TaskStateIcon
+            v-if="swimlaneAxis === 'wbs' && lane.headerTask"
+            :category="lane.headerTask.stateCategory"
+            :color="lane.headerTask.stateColor"
+            size="xs"
+            class="shrink-0"
+          />
+          <span
+            v-if="swimlaneAxis === 'wbs' && lane.headerKey"
+            class="font-mono text-xs font-normal text-muted shrink-0 tabular-nums"
+          >
+            {{ lane.headerKey }}
+          </span>
+          <span class="truncate">{{ lane.label }}</span>
+          <UBadge
+            v-if="swimlaneAxis === 'wbs' && lane.progress"
+            color="neutral"
+            variant="outline"
+            size="xs"
+            class="font-mono tabular-nums shrink-0"
+          >
+            {{ lane.progress.done }}/{{ lane.progress.total }}
+          </UBadge>
+          <UBadge v-else color="neutral" variant="soft" size="xs" class="shrink-0">
+            {{ lane.tasks.length }}
+          </UBadge>
         </div>
+        <UIcon
+          v-if="swimlaneAxis === 'wbs' && lane.headerTask"
+          name="i-lucide-arrow-up-right"
+          class="size-3.5 shrink-0 text-muted"
+          aria-hidden="true"
+        />
       </div>
 
       <div
@@ -231,6 +263,14 @@ function onDrop(col: ColumnDef) {
               @dragend="onDragEnd"
               @click="emit('select', task)"
             >
+              <div
+                v-if="swimlaneAxis !== 'wbs' && (task.parentDisplayKey || task.parentKey)"
+                class="truncate text-xs text-muted/80"
+                :title="task.parentTitle ? `${task.parentDisplayKey || task.parentKey} · ${task.parentTitle}` : (task.parentDisplayKey || task.parentKey) ?? undefined"
+              >
+                ↗ {{ task.parentDisplayKey || task.parentKey }}<template v-if="task.parentTitle"> · {{ task.parentTitle }}</template>
+              </div>
+
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span class="font-mono text-xs text-muted tabular-nums">{{ task.displayKey }}</span>
@@ -273,11 +313,12 @@ function onDrop(col: ColumnDef) {
                   :key="label.id"
                   :label="label"
                   size="xs"
-                  class="max-w-24"
+                  max-width-class="max-w-24"
                 />
                 <span
                   v-if="sliceVisibleLabels(task.labels, 2).overflowCount > 0"
-                  class="text-xs text-muted tabular-nums"
+                  class="shrink-0 rounded-md bg-elevated px-1.5 py-0.5 text-xs/4 text-muted tabular-nums"
+                  :title="formatHiddenLabelsTitle(task.labels, 2)"
                 >
                   +{{ sliceVisibleLabels(task.labels, 2).overflowCount }}
                 </span>

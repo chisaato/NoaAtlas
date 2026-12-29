@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ColumnAxis, SwimlaneAxis } from '~/components/TaskBoardView.vue'
+import type { ColumnAxis } from '~/components/TaskBoardView.vue'
 import {
   getTaskRouteKey,
   normalizeTaskRouteParam,
@@ -12,7 +12,7 @@ import {
   sortTasks,
   type TaskSortField
 } from '~/utils/taskSorting'
-import { groupTasksByAxis } from '~/utils/taskGrouping'
+import { groupTasksByAxis, TASK_GROUP_BY_ITEMS } from '~/utils/taskGrouping'
 import { handleAuthPageError } from '~/utils/authError'
 import { isOfflineNow } from '~/composables/useOfflineSync'
 import { formatJqlValidationError } from '~/composables/useWorkspaceMutations'
@@ -60,13 +60,7 @@ useHead({
 const hasExplicitScope = computed(() => Boolean(ws.scopeId.value))
 
 const hasActiveFilter = computed(() =>
-  Boolean(
-    ws.activeView.value
-    || ws.appliedJql.value.trim()
-    || ws.quickFilter.value !== 'all'
-    || ws.readyOnly.value
-    || searchText.value.trim()
-  )
+  Boolean(ws.activeView.value || ws.appliedJql.value.trim() || ws.selectedLabelIds.value.length > 0 || ws.quickFilter.value !== 'all' || ws.readyOnly.value || searchText.value.trim())
 )
 
 const isCrossProjectWorkflowFallback = computed(() =>
@@ -149,9 +143,7 @@ const {
   onTaskCreatedOffline: (localTask) => {
     prependOfflineTask(localTask as unknown as TaskItem)
   },
-  onTaskCreatedOnline: async () => {
-    await refreshAll({ force: true })
-  },
+  onTaskCreatedOnline: async (_created, { continuousAdd, stillOnPage }) => { if (continuousAdd && stillOnPage) void loadWorkspaceData({ force: true }).catch(() => {}) },
   onWorkspaceSwitched: async () => {
     jqlInput.value = ''
     jqlError.value = null
@@ -272,6 +264,7 @@ async function refreshAll(opts?: { force?: boolean }) {
       void loadWorkspaceData(opts).then(() => restoreIndexScroll())
     }
     await ws.refreshMetadata(opts)
+    void ws.refreshAvailableLabels()
     hydrateIndexSessionState()
     if (!showJqlEditor.value) {
       jqlInput.value = ws.appliedJql.value
@@ -367,13 +360,19 @@ onMounted(() => {
   void refreshAll()
 })
 
+const isOnline = computed(() => !isOfflineNow())
+const bulk = useWorkspaceBulkActions({
+  api, toast, visibleTasks: sortedTasks, isOnline, refreshAll, refreshMetadata: ws.refreshMetadata
+})
+
 watch(
-  [ws.scopeKind, ws.scopeId, ws.quickFilter, ws.readyOnly, ws.appliedJql, ws.displayMode, ws.sortField, ws.sortDir],
+  [ws.scopeKind, ws.scopeId, ws.quickFilter, ws.readyOnly, ws.appliedJql, ws.selectedLabelIds, ws.displayMode, ws.sortField, ws.sortDir],
   () => {
     forceRenderLargeGraph.value = false
     resetListPage()
     void loadWorkspaceData()
-  }
+  },
+  { deep: true }
 )
 
 watch(starMapIncludeClosed, () => {
@@ -413,6 +412,7 @@ onUnmounted(() => {
 // --- 导航与过滤交互 ---
 function handleSelectScope(kind: ScopeKind, id: string) {
   ws.selectScope(kind, id, { resetDisplayToList: true })
+  void ws.refreshAvailableLabels()
 }
 
 function handleOpenIssues() {
@@ -472,13 +472,7 @@ async function handleSwitchPrincipal(id: string) {
   await refreshAll()
 }
 
-const groupByItems: Array<{ label: string; value: SwimlaneAxis }> = [
-  { label: '不分组', value: 'none' },
-  { label: '按阶段分类', value: 'category' },
-  { label: '按项目', value: 'project' },
-  { label: '按负责人', value: 'assignee' },
-  { label: '按优先级', value: 'priority' }
-]
+const groupByItems = TASK_GROUP_BY_ITEMS
 
 const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
   { label: '阶段三态 (Open/Active/Closed)', value: 'category' },
@@ -760,6 +754,7 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
           </div>
 
           <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <WorkspaceLabelFilter />
             <UButton
               size="xs"
               :color="showJqlEditor || ws.appliedJql.value || ws.readyOnly.value ? 'primary' : 'neutral'"
@@ -808,7 +803,7 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
               />
               <UButton type="submit" size="xs" color="neutral" variant="soft" label="应用" />
               <UButton
-                v-if="ws.appliedJql.value || ws.readyOnly.value"
+                v-if="ws.appliedJql.value || ws.readyOnly.value || ws.selectedLabelIds.value.length > 0"
                 size="xs"
                 color="neutral"
                 variant="ghost"
@@ -873,6 +868,8 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
               :loading="loading"
               :show-project-badge="ws.scopeKind.value === 'cycle'"
               :compact="ws.compactDensity.value"
+              :selectable="true"
+              :selected-ids="bulk.selectedIds.value"
               :page="listPage"
               :page-size="listPageSize"
               :total-count="listTotalCount"
@@ -880,6 +877,8 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
               :show-pagination="true"
               @select="openTaskPage"
               @toggle-complete="handleToggleComplete"
+              @toggle-select="bulk.toggleSelect"
+              @toggle-select-all="bulk.toggleSelectAll"
               @update:page="goToListPage"
               @update:page-size="setListPageSize"
             />
@@ -944,6 +943,9 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
                       :loading="loading"
                       :show-project-badge="ws.scopeKind.value === 'cycle'"
                       :compact="ws.compactDensity.value"
+                      :hierarchy-mode="ws.groupBy.value === 'none' ? undefined : 'flat'"
+                      :selectable="true"
+                      :selected-ids="bulk.selectedIds.value"
                       :page="listPage"
                       :page-size="listPageSize"
                       :total-count="listTotalCount"
@@ -951,6 +953,8 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
                       :show-pagination="groupIdx === groupedList.length - 1"
                       @select="openTaskPage"
                       @toggle-complete="handleToggleComplete"
+                      @toggle-select="bulk.toggleSelect"
+                      @toggle-select-all="bulk.toggleSelectAll"
                       @update:page="goToListPage"
                       @update:page-size="setListPageSize"
                     />
@@ -1072,48 +1076,26 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
 
     <!-- 居中弹窗：新建任务（按需懒加载，避免工作台列表首屏加载编辑器包体） / 新建 View / 新建 Cycle / 管理 Cycle 任务 / 项目设置 -->
     <LazyCreateTaskModal
-      v-if="createTaskOpen"
-      v-model:open="createTaskOpen"
-      :projects="ws.meta.value.projects"
-      :cycles="ws.meta.value.cycles"
-      :default-project-id="ws.activeProject.value?.id"
-      :default-cycle-id="ws.activeCycle.value?.id"
-      :submitting="createTaskSubmitting"
-      @create="handleCreateTask"
+      v-if="createTaskOpen" v-model:open="createTaskOpen"
+      :projects="ws.meta.value.projects" :cycles="ws.meta.value.cycles"
+      :default-project-id="ws.activeProject.value?.id" :default-cycle-id="ws.activeCycle.value?.id"
+      :submitting="createTaskSubmitting" @create="handleCreateTask"
     />
-
     <CreateViewModal
-      v-model:open="createViewOpen"
-      :initial-jql="ws.appliedJql.value || jqlInput"
-      :submitting="createViewSubmitting"
-      :error-message="createViewError"
-      @create="handleCreateView"
+      v-model:open="createViewOpen" :initial-jql="ws.appliedJql.value || jqlInput"
+      :submitting="createViewSubmitting" :error-message="createViewError" @create="handleCreateView"
     />
-
-    <CycleModal
-      v-model:open="cycleModalOpen"
-      :submitting="cycleSubmitting"
-      @create="handleCreateCycle"
-    />
-
-    <CycleTasksModal
-      v-model:open="cycleTasksModalOpen"
-      :cycle="ws.activeCycle.value ?? null"
-      :projects="ws.meta.value.projects"
-      @changed="refreshAll"
-    />
-
-    <ProjectModal
-      v-model:open="projectModalOpen"
-      :projects="ws.meta.value.projects"
-      :workflows="ws.meta.value.workflows"
-      :submitting="projectSubmitting"
-      @create="handleCreateProject"
-    />
-
-    <WorkspaceModal
-      v-model:open="workspaceModalOpen"
-      @created="handleWorkspaceCreated"
+    <CycleModal v-model:open="cycleModalOpen" :submitting="cycleSubmitting" @create="handleCreateCycle" />
+    <CycleTasksModal v-model:open="cycleTasksModalOpen" :cycle="ws.activeCycle.value ?? null" :projects="ws.meta.value.projects" @changed="refreshAll" />
+    <ProjectModal v-model:open="projectModalOpen" :projects="ws.meta.value.projects" :workflows="ws.meta.value.workflows" :submitting="projectSubmitting" @create="handleCreateProject" />
+    <WorkspaceModal v-model:open="workspaceModalOpen" @created="handleWorkspaceCreated" />
+    <TaskBulkActionBar
+      :selected-tasks="bulk.selectedTasks.value" :projects="ws.meta.value.projects"
+      :available-labels="ws.availableLabels.value" :busy="bulk.busy.value"
+      :progress="bulk.progress.value" :online="isOnline"
+      @move-to-project="bulk.moveToProject" @set-category="bulk.setCategory"
+      @set-priority="bulk.setPriority" @add-labels="bulk.addLabels"
+      @delete="bulk.deleteSelected" @clear="bulk.clear"
     />
   </UDashboardGroup>
 </template>

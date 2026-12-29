@@ -34,7 +34,8 @@ public sealed class ProjectsController(
         Guid? WorkflowId,
         bool IsImplicit = false,
         ProjectVisibility Visibility = ProjectVisibility.Private,
-        Guid? LabelSetId = null);
+        Guid? LabelSetId = null,
+        string? AgentInstructions = null);
 
     public sealed record UpdateProjectRequest(
         string? Name,
@@ -44,7 +45,9 @@ public sealed class ProjectsController(
         bool? IsImplicit = null,
         ProjectVisibility? Visibility = null,
         Guid? WorkflowId = null,
-        bool ClearWorkflowId = false);
+        bool ClearWorkflowId = false,
+        string? AgentInstructions = null,
+        bool ClearAgentInstructions = false);
 
     public sealed record UpsertAclRequest(Guid PrincipalId, AclRole Role);
 
@@ -97,7 +100,10 @@ public sealed class ProjectsController(
         DateTimeOffset CreatedAt,
         Guid? LabelSetId = null,
         Guid? EffectiveWorkflowId = null,
-        Guid? EffectiveLabelSetId = null);
+        Guid? EffectiveLabelSetId = null,
+        string? AgentInstructions = null,
+        string? EffectiveAgentInstructions = null,
+        bool IsStarred = false);
 
     [HttpGet]
     [EndpointName("listProjects")]
@@ -136,6 +142,7 @@ public sealed class ProjectsController(
                 Path = p.Path.ToString(),
                 p.Name,
                 p.Description,
+                p.AgentInstructions,
                 p.KeyPrefix,
                 p.SeqCounter,
                 p.WorkflowId,
@@ -154,6 +161,13 @@ public sealed class ProjectsController(
             wsResult.Workspace.Id, projectIds, ct);
         var labelSetsByProject = await labelSetService.ResolveProjectLabelSetIdsForWorkspaceAsync(
             wsResult.Workspace.Id, projectIds, ct);
+        var instructionsByProject = await projectsService.ResolveEffectiveAgentInstructionsForWorkspaceAsync(
+            wsResult.Workspace.Id, projectIds, ct);
+        var starredIds = await db.ProjectStars
+            .AsNoTracking()
+            .Where(s => s.PrincipalId == current.PrincipalId && projectIds.Contains(s.ProjectId))
+            .Select(s => s.ProjectId)
+            .ToHashSetAsync(ct);
 
         var result = new List<ProjectResponse>(projects.Count);
         foreach (var p in projects)
@@ -161,6 +175,7 @@ public sealed class ProjectsController(
             var effectiveNs = await projectsService.ResolveNamespaceAsync(p.Id, ct);
             var wf = workflowsByProject[p.Id];
             var effectiveLabelSetId = labelSetsByProject.GetValueOrDefault(p.Id);
+            var effectiveAgentInstructions = instructionsByProject.GetValueOrDefault(p.Id);
             result.Add(new ProjectResponse(
                 p.Id,
                 p.WorkspaceId,
@@ -194,7 +209,10 @@ public sealed class ProjectsController(
                 p.CreatedAt,
                 p.LabelSetId,
                 wf.Id,
-                effectiveLabelSetId));
+                effectiveLabelSetId,
+                p.AgentInstructions,
+                effectiveAgentInstructions,
+                starredIds.Contains(p.Id)));
         }
 
         return Ok(result);
@@ -288,10 +306,22 @@ public sealed class ProjectsController(
         }
 
         Guid? workflowId = req.WorkflowId;
+        if (workflowId.HasValue &&
+            !await db.Workflows.AnyAsync(w => w.Id == workflowId.Value && (w.WorkspaceId == null || w.WorkspaceId == targetWorkspaceId), ct))
+        {
+            return BadRequest(new ApiErrorResponse("workflow_not_found", "指定的工作流方案不存在。"));
+        }
+
         Guid? labelSetId = req.LabelSetId;
         if (labelSetId.HasValue && !await db.LabelSets.AnyAsync(ls => ls.Id == labelSetId.Value && ls.WorkspaceId == targetWorkspaceId, ct))
         {
             return BadRequest(new ApiErrorResponse("label_set_not_found", "指定的标签集模板不存在。"));
+        }
+
+        var (instrOk, normalizedInstructions, instrError) = ProjectsService.NormalizeAgentInstructions(req.AgentInstructions);
+        if (!instrOk)
+        {
+            return BadRequest(new ApiErrorResponse("invalid_agent_instructions", instrError!));
         }
 
         var projectId = Guid.CreateVersion7();
@@ -305,6 +335,7 @@ public sealed class ProjectsController(
             Path = new LTree(pathStr),
             Name = req.Name.Trim(),
             Description = req.Description?.Trim(),
+            AgentInstructions = normalizedInstructions,
             KeyPrefix = normalizedPrefix,
             WorkflowId = workflowId,
             LabelSetId = labelSetId,
@@ -316,7 +347,7 @@ public sealed class ProjectsController(
         db.Projects.Add(project);
         await db.SaveChangesAsync(ct);
 
-        return Created($"/api/projects/{project.Id}", await BuildProjectItemAsync(project.Id, ct));
+        return Created($"/api/projects/{project.Id}", await BuildProjectItemAsync(project.Id, current.PrincipalId, ct));
     }
 
     [HttpPatch("{id:guid}")]
@@ -349,6 +380,20 @@ public sealed class ProjectsController(
         if (req.Description is not null)
         {
             project.Description = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim();
+        }
+
+        if (req.ClearAgentInstructions)
+        {
+            project.AgentInstructions = null;
+        }
+        else if (req.AgentInstructions is not null)
+        {
+            var (instrOk, normalizedInstructions, instrError) = ProjectsService.NormalizeAgentInstructions(req.AgentInstructions);
+            if (!instrOk)
+            {
+                return BadRequest(new ApiErrorResponse("invalid_agent_instructions", instrError!));
+            }
+            project.AgentInstructions = normalizedInstructions;
         }
 
         if (req.IsImplicit.HasValue)
@@ -435,7 +480,7 @@ public sealed class ProjectsController(
 
         await db.SaveChangesAsync(ct);
 
-        return Ok(await BuildProjectItemAsync(project.Id, ct));
+        return Ok(await BuildProjectItemAsync(project.Id, current.PrincipalId, ct));
     }
 
     [HttpGet("{id:guid}/acl")]
@@ -602,7 +647,7 @@ public sealed class ProjectsController(
             return StatusCode(result.StatusCode, new ApiErrorResponse(result.ErrorCode!, result.ErrorMessage!));
         }
 
-        return Ok(await BuildProjectItemAsync(id, ct));
+        return Ok(await BuildProjectItemAsync(id, current.PrincipalId, ct));
     }
 
     [HttpGet("{id:guid}/label-set-migration-preview")]
@@ -652,11 +697,11 @@ public sealed class ProjectsController(
             return StatusCode(result.StatusCode, new ApiErrorResponse(result.ErrorCode!, result.ErrorMessage!));
         }
 
-        return Ok(await BuildProjectItemAsync(id, ct));
+        return Ok(await BuildProjectItemAsync(id, current.PrincipalId, ct));
     }
 
     // 构造与 List 返回结构一致的完整项目对象，供 Create / Update 复用
-    private async Task<ProjectResponse> BuildProjectItemAsync(Guid projectId, CancellationToken ct)
+    private async Task<ProjectResponse> BuildProjectItemAsync(Guid projectId, Guid actorPrincipalId, CancellationToken ct)
     {
         var p = await db.Projects
             .AsNoTracking()
@@ -669,6 +714,7 @@ public sealed class ProjectsController(
                 Path = x.Path.ToString(),
                 x.Name,
                 x.Description,
+                x.AgentInstructions,
                 x.KeyPrefix,
                 x.SeqCounter,
                 x.WorkflowId,
@@ -685,6 +731,10 @@ public sealed class ProjectsController(
         var effectiveNs = await projectsService.ResolveNamespaceAsync(p.Id, ct);
         var wf = await workflowService.ResolveProjectWorkflowAsync(p.Id, ct);
         var effectiveLabelSet = await labelSetService.ResolveProjectLabelSetAsync(p.Id, ct);
+        var effectiveAgentInstructions = await projectsService.ResolveEffectiveAgentInstructionsAsync(p.WorkspaceId, p.Path, ct);
+        var isStarred = await db.ProjectStars
+            .AsNoTracking()
+            .AnyAsync(s => s.PrincipalId == actorPrincipalId && s.ProjectId == p.Id, ct);
 
         return new ProjectResponse(
             p.Id,
@@ -719,6 +769,9 @@ public sealed class ProjectsController(
             p.CreatedAt,
             p.LabelSetId,
             wf.Id,
-            effectiveLabelSet?.Id);
+            effectiveLabelSet?.Id,
+            p.AgentInstructions,
+            effectiveAgentInstructions,
+            isStarred);
     }
 }

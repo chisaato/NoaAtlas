@@ -26,6 +26,7 @@ const props = defineProps<{
   scopeId?: string
   activeViewId?: string
   inDetailPage?: boolean
+  activeSection?: 'issues' | 'projects' | 'detail'
 }>()
 
 const emit = defineEmits<{
@@ -45,8 +46,25 @@ const emit = defineEmits<{
 const open = defineModel<boolean>('open', { default: false })
 const colorMode = useColorMode()
 const api = useAtlasApi()
+const wsStore = useAtlasWorkspace()
 const router = useRouter()
 const loggingOut = ref(false)
+
+const resolvedSection = computed<'issues' | 'projects' | 'detail'>(() =>
+  props.activeSection ?? (props.inDetailPage ? 'detail' : 'issues')
+)
+
+const starredFormalProjects = computed(() =>
+  props.formalProjects.filter(p => Boolean(p.isStarred))
+)
+
+// 当前选中的未星标正式项目在侧栏保留临时激活项，避免丢失上下文
+const activeUnstarredProject = computed(() => {
+  if (props.scopeKind !== 'project' || !props.scopeId) return null
+  const found = props.formalProjects.find(p => p.id === props.scopeId)
+  if (!found || Boolean(found.isStarred)) return null
+  return found
+})
 
 function closeMobileDrawer() {
   open.value = false
@@ -367,48 +385,67 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
 
     <template #default="{ collapsed }">
       <div class="space-y-4">
-        <!-- 当前范围的任务列表入口：点进去默认列表模式 -->
+        <!-- 当前范围的任务列表与全部项目目录入口 -->
         <div class="space-y-0.5">
           <UButton
             block
             size="sm"
-            :color="!inDetailPage ? 'primary' : 'neutral'"
-            :variant="!inDetailPage ? 'soft' : 'ghost'"
+            :color="resolvedSection === 'issues' ? 'primary' : 'neutral'"
+            :variant="resolvedSection === 'issues' ? 'soft' : 'ghost'"
             icon="i-lucide-circle-dot"
             :label="collapsed ? undefined : 'Issues'"
             class="justify-start text-[13px]"
             @click="handleOpenIssues"
           />
+          <UButton
+            block
+            size="sm"
+            to="/projects"
+            :color="resolvedSection === 'projects' ? 'primary' : 'neutral'"
+            :variant="resolvedSection === 'projects' ? 'soft' : 'ghost'"
+            icon="i-lucide-folder-kanban"
+            :label="collapsed ? undefined : '项目目录'"
+            class="justify-start text-[13px]"
+            @click="closeMobileDrawer()"
+          />
         </div>
 
-        <!-- 项目树（范围层：保持项目与项目之间的自然隔离） -->
+        <!-- 项目树（仅展示已星标正式项目 + 当前未星标兜底 + 速记本） -->
         <div v-if="!collapsed" class="space-y-0.5">
           <div class="flex items-center justify-between px-2 py-0.5">
             <span class="text-xs font-medium text-muted">Projects</span>
-            <UButton
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              icon="i-lucide-plus"
-              aria-label="新建项目"
-              @click="handleOpenCreateProject"
-            />
+            <div class="flex items-center gap-0.5">
+              <UButton
+                to="/projects"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                icon="i-lucide-list"
+                aria-label="浏览全部项目"
+                title="浏览全部项目"
+                @click="closeMobileDrawer()"
+              />
+              <UButton
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                icon="i-lucide-plus"
+                aria-label="新建项目"
+                @click="handleOpenCreateProject"
+              />
+            </div>
           </div>
 
-          <div v-for="proj in formalProjects" :key="proj.id" class="group relative flex items-center min-w-0">
+          <div v-for="proj in starredFormalProjects" :key="proj.id" class="group relative flex items-center min-w-0">
             <UButton
               block
               size="sm"
               :color="scopeKind === 'project' && scopeId === proj.id ? 'primary' : 'neutral'"
               :variant="scopeKind === 'project' && scopeId === proj.id ? 'soft' : 'ghost'"
               class="min-w-0 flex-1 justify-start text-[13px] pr-10 lg:pr-2.5"
-              :style="{ paddingLeft: `${10 + proj.depth * 10}px` }"
               @click="handleSelectScope('project', proj.id)"
             >
-              <UIcon
-                :name="proj.depth > 0 ? 'i-lucide-corner-down-right' : 'i-lucide-box'"
-                class="size-4 shrink-0 text-muted"
-              />
+              <UIcon name="i-lucide-box" class="size-4 shrink-0 text-muted" />
               <span class="truncate" :title="proj.keyPrefix ? `${proj.keyPrefix} · ${proj.name}` : proj.name">{{ proj.name }}</span>
               <span class="ml-auto font-mono text-xs text-muted tabular-nums lg:group-hover:opacity-0 transition-opacity">{{ proj.taskCount }}</span>
             </UButton>
@@ -423,6 +460,40 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
               @click.stop="closeMobileDrawer()"
             />
           </div>
+
+          <div v-if="activeUnstarredProject" class="group relative flex items-center min-w-0">
+            <UButton
+              block
+              size="sm"
+              color="primary"
+              variant="soft"
+              class="min-w-0 flex-1 justify-start text-[13px] pr-10"
+              @click="handleSelectScope('project', activeUnstarredProject.id)"
+            >
+              <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
+              <span class="truncate">{{ activeUnstarredProject.name }}</span>
+            </UButton>
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-star"
+              class="absolute right-0.5 justify-center text-muted hover:text-warning"
+              aria-label="星标当前项目"
+              title="星标固定到侧栏"
+              @click.stop="wsStore.toggleProjectStar(activeUnstarredProject.id)"
+            />
+          </div>
+
+          <NuxtLink
+            v-if="starredFormalProjects.length === 0"
+            to="/projects"
+            class="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-muted transition-colors hover:bg-elevated/70 hover:text-default"
+            @click="closeMobileDrawer()"
+          >
+            <UIcon name="i-lucide-star" class="size-3.5 shrink-0" />
+            <span class="truncate">去项目目录星标常用项目 →</span>
+          </NuxtLink>
 
           <div v-if="implicitProjects.length > 0" class="pt-2.5 space-y-0.5">
             <div class="px-2 py-0.5 text-xs font-medium text-muted">

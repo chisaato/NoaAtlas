@@ -27,6 +27,11 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 		cleanup()
 		return fmt.Errorf("写入临时文件失败: %w", err)
 	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return fmt.Errorf("同步临时文件到磁盘失败: %w", err)
+	}
 	if err := tmp.Chmod(perm); err != nil {
 		_ = tmp.Close()
 		cleanup()

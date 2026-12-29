@@ -7,7 +7,8 @@ import type {
   TaskPriority,
   TaskResolution,
   TaskServerSortBy,
-  TaskServerSortDir
+  TaskServerSortDir,
+  TaskSuggestItem
 } from '../types/atlas'
 import type { AtlasTransport } from './transport'
 
@@ -92,6 +93,15 @@ export function createTasksApi(transport: AtlasTransport) {
     },
 
     getTask: (idOrKey: string) => request<TaskDetail>(`/api/tasks/${encodeURIComponent(idOrKey)}`),
+
+    suggestTasks: (params?: { q?: string; projectId?: string; limit?: number }) => {
+      const qs = new URLSearchParams()
+      if (params?.q !== undefined && params.q !== '') qs.set('q', params.q)
+      if (params?.projectId) qs.set('projectId', params.projectId)
+      if (params?.limit !== undefined) qs.set('limit', String(params.limit))
+      const query = qs.toString()
+      return request<TaskSuggestItem[]>(`/api/tasks/suggest${query ? `?${query}` : ''}`)
+    },
 
     listTaskActivities: (idOrKey: string, params?: { cursor?: string; limit?: number }) => {
       const query = buildTaskActivitiesQuery(params)

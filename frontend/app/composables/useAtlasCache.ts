@@ -485,6 +485,19 @@ export function useAtlasCache() {
     }
   }
 
+  function listCachedTaskEntitiesSync(): TaskItem[] {
+    const ns = resolveNamespace()
+    if (!ns) return []
+    const prefix = `${ns.userId}:${ns.workspaceId}:taskEntities:`
+    const items: TaskItem[] = []
+    for (const [k, entry] of memoryCache.entries()) {
+      if (!k.startsWith(prefix)) continue
+      const item = entry.value as TaskItem | undefined
+      if (item && item.id) items.push(item)
+    }
+    return items
+  }
+
   async function prependTaskToCachedLists(projectId: string, created: TaskItem): Promise<void> {
     const ns = resolveNamespace()
     if (!ns) return
@@ -520,6 +533,7 @@ export function useAtlasCache() {
     readCachedStarMap,
     writeCachedStarMap,
     getCachedTaskEntitySync,
+    listCachedTaskEntitiesSync,
     readCachedTaskEntity,
     getCachedTaskDetailSync,
     readCachedTaskDetail,

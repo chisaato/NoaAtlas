@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Features.Labels;
 
@@ -15,7 +16,8 @@ public sealed record CreateTaskRequest(
     Guid? ParentTaskId = null,
     Guid? AssigneePrincipalId = null,
     Guid? CycleId = null,
-    IReadOnlyList<Guid>? LabelIds = null);
+    IReadOnlyList<Guid>? LabelIds = null,
+    Dictionary<string, JsonElement>? Metadata = null);
 
 public sealed record UpdateTaskRequest(
     string? Title,
@@ -37,7 +39,8 @@ public sealed record UpdateTaskRequest(
     DateTimeOffset? ExpectedUpdatedAt = null,
     IReadOnlyList<Guid>? LabelIds = null,
     IReadOnlyList<Guid>? AddLabelIds = null,
-    IReadOnlyList<Guid>? RemoveLabelIds = null);
+    IReadOnlyList<Guid>? RemoveLabelIds = null,
+    Dictionary<string, JsonElement>? Metadata = null);
 
 public sealed record TaskContentConflictResponse(
     string Code,
@@ -47,7 +50,10 @@ public sealed record TaskContentConflictResponse(
     string? ServerDescriptionMd,
     TaskDetailResponse Task);
 
-public sealed record AddCommentRequest(string ContentMd, bool IsAgentSummary = false);
+public sealed record AddCommentRequest(
+    string ContentMd,
+    bool IsAgentSummary = false,
+    Dictionary<string, JsonElement>? Metadata = null);
 
 public sealed record JqlErrorResponse(
     string Code,
@@ -92,7 +98,10 @@ public sealed record TaskListItemResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     DateTimeOffset? ClosedAt,
-    IReadOnlyList<TaskLabelBadgeDto>? Labels = null);
+    IReadOnlyList<TaskLabelBadgeDto>? Labels = null,
+    Dictionary<string, JsonElement>? Metadata = null,
+    string? ParentDisplayKey = null,
+    string? ParentTitle = null);
 
 public sealed record TaskChildSummaryResponse(
     Guid Id,
@@ -142,7 +151,8 @@ public sealed record TaskActivityResponse(
     bool IsAgentSummary,
     DateTimeOffset CreatedAt,
     string? CoAuthorType = null,
-    string? CoAuthorName = null);
+    string? CoAuthorName = null,
+    Dictionary<string, JsonElement>? Metadata = null);
 
 public sealed record TaskDetailResponse(
     Guid Id,
@@ -187,7 +197,8 @@ public sealed record TaskDetailResponse(
     DateTimeOffset? ClosedAt,
     bool ActivitiesHasMore = false,
     string? ActivitiesNextCursor = null,
-    IReadOnlyList<TaskLabelBadgeDto>? Labels = null);
+    IReadOnlyList<TaskLabelBadgeDto>? Labels = null,
+    Dictionary<string, JsonElement>? Metadata = null);
 
 public sealed record TaskListPageResponse(
     IReadOnlyList<TaskListItemResponse> Items,
@@ -197,6 +208,19 @@ public sealed record TaskListPageResponse(
     int? Page = null,
     int? PageSize = null,
     int? TotalPages = null);
+
+public sealed record TaskSuggestItemResponse(
+    Guid Id,
+    long Number,
+    string? ShortKey,
+    string DisplayKey,
+    string Title,
+    Guid ProjectId,
+    string? ProjectPrefix,
+    string ProjectName,
+    StateCategory StateCategory,
+    string StateName,
+    string StateColor);
 
 public sealed record TaskActivityPageResponse(
     IReadOnlyList<TaskActivityResponse> Items,
@@ -214,7 +238,8 @@ public sealed record TaskCommentResponse(
     bool IsAgentSummary,
     DateTimeOffset CreatedAt,
     string? CoAuthorType = null,
-    string? CoAuthorName = null);
+    string? CoAuthorName = null,
+    Dictionary<string, JsonElement>? Metadata = null);
 
 internal sealed record TaskListRowProjection(
     Guid Id,
@@ -250,4 +275,5 @@ internal sealed record TaskListRowProjection(
     List<Guid> MountedProjectIds,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    DateTimeOffset? ClosedAt);
+    DateTimeOffset? ClosedAt,
+    string MetadataJson);

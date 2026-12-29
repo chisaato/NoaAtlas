@@ -116,3 +116,13 @@ export function sliceVisibleLabels<T>(
     overflowCount: labels.length - maxVisible
   }
 }
+
+export function formatHiddenLabelsTitle<T extends { name: string }>(
+  labels: readonly T[] | null | undefined,
+  maxVisible = 2
+): string {
+  if (!labels || labels.length <= maxVisible) {
+    return ''
+  }
+  return labels.slice(maxVisible).map(l => l.name).join('、')
+}

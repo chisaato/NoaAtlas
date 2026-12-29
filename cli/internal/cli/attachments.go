@@ -43,18 +43,32 @@ func newAttachmentsLsCmd(profileFlag *string) *cobra.Command {
 		outputFormat string
 	)
 	cmd := &cobra.Command{
-		Use:     "ls",
+		Use:     "ls [KEY]",
 		Aliases: []string{"list"},
 		Short:   "List attachments of a task or project",
-		Args:    cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Example: "  atlas attachments ls HIMARI-10\n  atlas attachments ls --task HIMARI-10\n  atlas attachments ls --project HIMARI",
+		Args:    cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
 			format, err := output.ParseFormatAllowed(outputFormat, output.FormatTable, output.FormatJSON, output.FormatYAML)
 			if err != nil {
 				return err
 			}
 			taskRaw, projRaw := strings.TrimSpace(taskFlag), strings.TrimSpace(projectFlag)
+			if len(args) == 1 {
+				posTask := strings.TrimSpace(args[0])
+				if posTask == "" {
+					return fmt.Errorf("任务 KEY 不能为空（示例：atlas attachments ls ATLAS-42 或 atlas attachments ls --project ATLAS）")
+				}
+				if taskRaw != "" {
+					return fmt.Errorf("位置参数 <KEY> 与 --task 不能同时使用，请二选一")
+				}
+				if projRaw != "" {
+					return fmt.Errorf("位置参数 <KEY> 与 --project 不能同时使用，请二选一")
+				}
+				taskRaw = posTask
+			}
 			if taskRaw == "" && projRaw == "" {
-				return fmt.Errorf("必须通过 --task 或 --project 指定要列出附件的范围")
+				return fmt.Errorf("必须通过位置参数 <KEY>、--task <KEY> 或 --project <PREFIX> 指定要列出附件的范围（示例：atlas attachments ls ATLAS-42 或 atlas attachments ls --project ATLAS）")
 			}
 			if taskRaw != "" && projRaw != "" {
 				return fmt.Errorf("--task 与 --project 不能同时使用，请二选一")

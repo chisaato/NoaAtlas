@@ -24,6 +24,32 @@ const linkError = ref<string | null>(null)
 
 const blocks = computed(() => parseMarkdownBlocks(props.content))
 
+const allImages = computed(() => {
+  const list: Array<{ url: string; fileName: string; isImage: boolean }> = []
+  for (const block of blocks.value) {
+    for (const seg of block.segments) {
+      if (seg.kind === 'image' && seg.url) {
+        list.push({
+          url: seg.url,
+          fileName: seg.text || '图片',
+          isImage: true
+        })
+      }
+    }
+  }
+  return list
+})
+
+function handlePreviewImage(payload: { url: string; alt: string }) {
+  const images = allImages.value
+  const idx = images.findIndex(item => item.url === payload.url)
+  if (idx >= 0) {
+    preview.openImageLightbox(images, idx)
+    return
+  }
+  preview.openImageLightbox([{ url: payload.url, fileName: payload.alt || '图片', isImage: true }], 0)
+}
+
 function resolveImageSrc(rawUrl: string): string {
   if (isProtectedAttachmentUrl(rawUrl, config.public.apiBaseUrl)) {
     return blobUrlMap[rawUrl] ?? ''
@@ -80,7 +106,12 @@ async function openProtectedLink(url: string) {
     if (preview.hostMounted.value) {
       const content = await api.fetchAttachmentContent(url)
       const name = content.fileName ?? ''
-      if (isPreviewableKind(classifyAttachment(name, content.contentType)) && classifyAttachment(name, content.contentType) !== 'image') {
+      if (isPreviewableKind(classifyAttachment(name, content.contentType))) {
+        const kind = classifyAttachment(name, content.contentType)
+        if (kind === 'image') {
+          preview.openImageLightbox([{ url, fileName: name || '图片', contentType: content.contentType, sizeBytes: content.blob.size, isImage: true }], 0)
+          return
+        }
         preview.open({ url, fileName: name || '附件', contentType: content.contentType, sizeBytes: content.blob.size })
         return
       }
@@ -123,6 +154,7 @@ defineExpose({
             :resolve-image-src="resolveImageSrc"
             @navigate-task="emit('navigateTask', $event)"
             @open-link="openProtectedLink"
+            @preview-image="handlePreviewImage"
           />
         </h1>
 
@@ -132,6 +164,7 @@ defineExpose({
             :resolve-image-src="resolveImageSrc"
             @navigate-task="emit('navigateTask', $event)"
             @open-link="openProtectedLink"
+            @preview-image="handlePreviewImage"
           />
         </h2>
 
@@ -143,6 +176,7 @@ defineExpose({
             bold-class="text-default"
             @navigate-task="emit('navigateTask', $event)"
             @open-link="openProtectedLink"
+            @preview-image="handlePreviewImage"
           />
         </h3>
 
@@ -202,6 +236,7 @@ defineExpose({
             :resolve-image-src="resolveImageSrc"
             @navigate-task="emit('navigateTask', $event)"
             @open-link="openProtectedLink"
+            @preview-image="handlePreviewImage"
           />
         </p>
 

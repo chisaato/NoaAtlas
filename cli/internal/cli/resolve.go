@@ -185,25 +185,40 @@ func taskDetailToDoc(ctx context.Context, client *api.AtlasClient, task *api.Tas
 	return doc
 }
 
-func buildPatchFromDiff(ctx context.Context, client *api.AtlasClient, task *api.TaskDetailResponse, diff taskdoc.FieldDiff) (map[string]any, *string, error) {
+func buildPatchFromDiff(ctx context.Context, client *api.AtlasClient, task *api.TaskDetailResponse, diff taskdoc.FieldDiff) (map[string]any, *string, openapi_types.UUID, error) {
 	patch := make(map[string]any)
+	effectiveProjectID := task.ProjectId
+	if diff.Project != nil {
+		targetRaw := strings.TrimSpace(*diff.Project)
+		if targetRaw == "" || isClearValue(targetRaw) {
+			return nil, nil, effectiveProjectID, fmt.Errorf("任务不能清除所属项目，请指定目标项目 Key、名称或 ID")
+		}
+		targetProject, err := resolveProjectByKeyOrID(ctx, client, targetRaw)
+		if err != nil {
+			return nil, nil, effectiveProjectID, err
+		}
+		if targetProject.Id != task.ProjectId {
+			patch["moveToProjectId"] = targetProject.Id.String()
+			effectiveProjectID = targetProject.Id
+		}
+	}
 	if diff.Title != nil {
 		if strings.TrimSpace(*diff.Title) == "" {
-			return nil, nil, fmt.Errorf("任务标题不能为空")
+			return nil, nil, effectiveProjectID, fmt.Errorf("任务标题不能为空")
 		}
 		patch["title"] = *diff.Title
 	}
 	if diff.Priority != nil {
 		prio, err := normalizePriority(*diff.Priority)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, effectiveProjectID, err
 		}
 		patch["priority"] = prio
 	}
 	if diff.State != nil {
-		stateID, targetCat, _, err := resolveStateTarget(ctx, client, task.ProjectId, *diff.State)
+		stateID, targetCat, _, err := resolveStateTarget(ctx, client, effectiveProjectID, *diff.State)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, effectiveProjectID, err
 		}
 		if stateID != nil {
 			patch["stateId"] = stateID.String()
@@ -213,7 +228,7 @@ func buildPatchFromDiff(ctx context.Context, client *api.AtlasClient, task *api.
 	} else if diff.Category != nil {
 		cat, err := normalizeCategory(*diff.Category)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, effectiveProjectID, err
 		}
 		patch["targetCategory"] = cat
 	}
@@ -223,7 +238,7 @@ func buildPatchFromDiff(ctx context.Context, client *api.AtlasClient, task *api.
 		} else {
 			pid, _, err := resolvePrincipalID(ctx, client, *diff.Assignee)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, effectiveProjectID, err
 			}
 			patch["assigneePrincipalId"] = pid.String()
 		}
@@ -234,7 +249,7 @@ func buildPatchFromDiff(ctx context.Context, client *api.AtlasClient, task *api.
 		} else {
 			parentTask, err := client.GetTask(ctx, *diff.Parent)
 			if err != nil {
-				return nil, nil, fmt.Errorf("解析父任务 %q 失败: %w", *diff.Parent, err)
+				return nil, nil, effectiveProjectID, fmt.Errorf("解析父任务 %q 失败: %w", *diff.Parent, err)
 			}
 			patch["parentTaskId"] = parentTask.Id.String()
 		}
@@ -245,7 +260,7 @@ func buildPatchFromDiff(ctx context.Context, client *api.AtlasClient, task *api.
 	if diff.Body != nil {
 		patch["descriptionMd"] = *diff.Body
 	}
-	return patch, diff.Cycle, nil
+	return patch, diff.Cycle, effectiveProjectID, nil
 }
 
 func applyTaskDiff(ctx context.Context, client *api.AtlasClient, profile string, task *api.TaskDetailResponse, diff taskdoc.FieldDiff) (*api.TaskDetailResponse, bool, error) {
@@ -253,7 +268,7 @@ func applyTaskDiff(ctx context.Context, client *api.AtlasClient, profile string,
 		return task, false, nil
 	}
 
-	patch, cycleChange, err := buildPatchFromDiff(ctx, client, task, diff)
+	patch, cycleChange, _, err := buildPatchFromDiff(ctx, client, task, diff)
 	if err != nil {
 		return nil, false, err
 	}
@@ -267,10 +282,10 @@ func applyTaskDiff(ctx context.Context, client *api.AtlasClient, profile string,
 	}
 
 	if cycleChange != nil {
-		if err := applyCycleChange(ctx, client, task, *cycleChange); err != nil {
+		if err := applyCycleChange(ctx, client, updated, *cycleChange); err != nil {
 			return nil, false, err
 		}
-		if refreshed, err := client.GetTask(ctx, task.DisplayKey); err == nil {
+		if refreshed, err := client.GetTask(ctx, updated.DisplayKey); err == nil {
 			updated = refreshed
 		}
 	}

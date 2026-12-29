@@ -18,7 +18,9 @@ import (
 type taskQueryOptions struct {
 	outputFormat string
 	project      string
+	allProjects  bool
 	jql          string
+	labels       []string
 	category     string
 	readyOnly    bool
 	cycle        string
@@ -53,11 +55,19 @@ func (r TaskQueryRunner) Run(ctx context.Context, opts taskQueryOptions) error {
 	if err != nil {
 		return err
 	}
+	labelJql, err := BuildLabelFilterJQL(opts.labels)
+	if err != nil {
+		return err
+	}
+	opts.jql = CombineJQL(opts.jql, labelJql)
 
 	params := &api.ListTasksParams{}
 	if p := strings.TrimSpace(opts.project); p != "" {
 		if id, err := uuid.Parse(p); err == nil {
 			params.ProjectId = (*openapi_types.UUID)(&id)
+		} else if proj, err := resolveProjectByKeyOrID(ctx, r.Client, p); err == nil && proj != nil && (proj.KeyPrefix == nil || strings.TrimSpace(*proj.KeyPrefix) == "") {
+			id := proj.Id
+			params.ProjectId = &id
 		} else {
 			upper := strings.ToUpper(p)
 			params.ProjectKey = &upper
@@ -150,8 +160,22 @@ func executeTaskListQuery(cmd *cobra.Command, profileFlag string, opts taskQuery
 	if _, err := render.ParseTaskFields(opts.fields); err != nil {
 		return err
 	}
+	labelJql, err := BuildLabelFilterJQL(opts.labels)
+	if err != nil {
+		return err
+	}
+	opts.jql = CombineJQL(opts.jql, labelJql)
+	opts.labels = nil
 
-	client, err := resolveClient(cmd, profileFlag)
+	eff, projCtx, err := resolveEffectiveAndProjectContext(cmd, profileFlag, opts.project)
+	if err != nil {
+		return err
+	}
+	if !opts.allProjects && strings.TrimSpace(opts.project) == "" && !jqlHasExplicitProjectFilter(opts.jql) && projCtx.Project != "" {
+		opts.project = projCtx.Project
+	}
+
+	client, err := newClientFromEffectiveWithDefaultStore(eff)
 	if err != nil {
 		return err
 	}
@@ -160,5 +184,9 @@ func executeTaskListQuery(cmd *cobra.Command, profileFlag string, opts taskQuery
 		Out:    cmd.OutOrStdout(),
 		ErrOut: cmd.ErrOrStderr(),
 	}
-	return runner.Run(cmd.Context(), opts)
+	if err := runner.Run(cmd.Context(), opts); err != nil {
+		return err
+	}
+	maybePrintContextHint(cmd, profileFlag, opts.outputFormat, opts.project)
+	return nil
 }

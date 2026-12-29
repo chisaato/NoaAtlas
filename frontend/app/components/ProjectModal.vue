@@ -25,6 +25,7 @@ const emit = defineEmits<{
     workflowId?: string | null
     isImplicit: boolean
     visibility: ProjectVisibility
+    agentInstructions?: string | null
   }]
 }>()
 
@@ -33,6 +34,8 @@ const isOpen = computed({
   set: (v: boolean) => emit('update:open', v)
 })
 
+const showAgentInstructions = ref(false)
+
 const form = reactive({
   name: '',
   keyPrefix: '',
@@ -40,13 +43,15 @@ const form = reactive({
   parentId: PROJECT_PARENT_ROOT_VALUE as string,
   workflowId: PROJECT_WORKFLOW_INHERIT_VALUE as string,
   isImplicit: false,
-  visibility: 'Private' as ProjectVisibility
+  visibility: 'Private' as ProjectVisibility,
+  agentInstructions: ''
 })
 
 watch(
   () => props.open,
   (opened) => {
     if (!opened) return
+    showAgentInstructions.value = false
     form.name = ''
     form.keyPrefix = ''
     form.description = ''
@@ -54,6 +59,7 @@ watch(
     form.workflowId = PROJECT_WORKFLOW_INHERIT_VALUE
     form.isImplicit = false
     form.visibility = 'Private'
+    form.agentInstructions = ''
   }
 )
 
@@ -85,7 +91,8 @@ function submit() {
     parentId: form.parentId === PROJECT_PARENT_ROOT_VALUE ? null : form.parentId,
     workflowId: form.workflowId === PROJECT_WORKFLOW_INHERIT_VALUE ? null : form.workflowId,
     isImplicit: form.isImplicit,
-    visibility: form.visibility
+    visibility: form.visibility,
+    agentInstructions: form.agentInstructions.trim() || null
   })
 }
 </script>
@@ -142,6 +149,32 @@ function submit() {
         </UFormField>
 
         <UCheckbox v-model="form.isImplicit" label="标记为个人隐性速记本（不参与正式工程视图，除非显式筛选）" />
+
+        <div class="space-y-2">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 text-xs text-muted hover:text-default transition-colors"
+            @click="showAgentInstructions = !showAgentInstructions"
+          >
+            <UIcon :name="showAgentInstructions ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-3.5" />
+            <span>Agent 指令（可选，供 atlas context 注入）</span>
+          </button>
+
+          <UFormField
+            v-if="showAgentInstructions"
+            label="Agent 指令（Markdown）"
+            help="沿项目树向下继承，会在运行 atlas context 时自动注入给 AI"
+          >
+            <UTextarea
+              v-model="form.agentInstructions"
+              :rows="4"
+              :maxlength="16000"
+              placeholder="例如：提交前必须运行 just check；新建票据需关联对应模块标签..."
+              :ui="{ base: 'text-base sm:text-sm font-mono' }"
+              class="w-full"
+            />
+          </UFormField>
+        </div>
 
         <div class="flex justify-end gap-2 pt-2">
           <UButton color="neutral" variant="ghost" label="取消" @click="isOpen = false" />

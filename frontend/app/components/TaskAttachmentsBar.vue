@@ -6,6 +6,7 @@ import {
   formatFileSize,
   isPreviewableKind
 } from '~/utils/attachmentPreview'
+import { prepareImageForUpload } from '~/utils/imageCompression'
 import { ATTACHMENT_ACCEPT, formatAttachmentMarkdown } from '~/utils/attachments'
 
 const props = defineProps<{
@@ -22,6 +23,8 @@ const items = ref<AttachmentItem[]>([])
 const uploading = ref(false)
 const confirmDeleteId = ref<string | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
+const imageInput = ref<HTMLInputElement | null>(null)
+const cameraInput = ref<HTMLInputElement | null>(null)
 let confirmTimer: ReturnType<typeof setTimeout> | null = null
 let loadSeq = 0
 
@@ -51,6 +54,21 @@ watch(() => [props.taskId, props.disabled], () => { void load() }, { immediate: 
 watch(preview.attachmentsVersion, () => { void load() })
 
 function openPreview(item: AttachmentItem) {
+  const kind = classifyAttachment(item.fileName, item.contentType)
+  if (item.isImage || kind === 'image') {
+    const imageTargets = items.value
+      .filter(x => x.isImage || classifyAttachment(x.fileName, x.contentType) === 'image')
+      .map(x => ({
+        url: x.url,
+        fileName: x.fileName,
+        contentType: x.contentType,
+        sizeBytes: x.sizeBytes,
+        isImage: true
+      }))
+    const idx = imageTargets.findIndex(x => x.url === item.url)
+    preview.openImageLightbox(imageTargets, idx >= 0 ? idx : 0)
+    return
+  }
   preview.open({
     url: item.url,
     fileName: item.fileName,
@@ -103,7 +121,8 @@ async function handleFiles(event: Event) {
   if (files.length === 0) return
   uploading.value = true
   try {
-    for (const file of files) {
+    for (const rawFile of files) {
+      const file = await prepareImageForUpload(rawFile)
       await api.uploadAttachment(file, { projectId: props.projectId ?? undefined, taskId: props.taskId })
     }
     await load()
@@ -157,14 +176,36 @@ onBeforeUnmount(() => {
         size="xs"
         color="neutral"
         variant="ghost"
+        icon="i-lucide-image"
+        label="图片"
+        :loading="uploading"
+        :disabled="disabled"
+        @click="imageInput?.click()"
+      />
+      <UButton
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        icon="i-lucide-camera"
+        label="拍照"
+        class="sm:hidden"
+        :loading="uploading"
+        :disabled="disabled"
+        @click="cameraInput?.click()"
+      />
+      <UButton
+        size="xs"
+        color="neutral"
+        variant="ghost"
         icon="i-lucide-paperclip"
-        label="添加"
+        label="文件"
         :loading="uploading"
         :disabled="disabled"
         @click="fileInput?.click()"
       />
+      <input ref="imageInput" type="file" multiple accept="image/*" class="hidden" @change="handleFiles">
+      <input ref="cameraInput" type="file" accept="image/*" capture="environment" class="hidden" @change="handleFiles">
       <input ref="fileInput" type="file" multiple class="hidden" :accept="ATTACHMENT_ACCEPT" @change="handleFiles">
     </section>
-    <AttachmentPreviewHost />
   </div>
 </template>

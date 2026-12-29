@@ -28,6 +28,7 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
     public DbSet<WorkflowState> WorkflowStates => Set<WorkflowState>();
     public DbSet<WorkflowTransition> WorkflowTransitions => Set<WorkflowTransition>();
     public DbSet<Project> Projects => Set<Project>();
+    public DbSet<ProjectStar> ProjectStars => Set<ProjectStar>();
 
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
     public DbSet<ProjectTask> ProjectTasks => Set<ProjectTask>();

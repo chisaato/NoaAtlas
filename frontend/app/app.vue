@@ -2,6 +2,7 @@
   <UApp>
     <NuxtPage />
     <SyncQueueDrawer />
+    <AttachmentPreviewHost />
 
     <!-- 全局状态与更新悬浮提示栈（底部居中，避免与 UDashboardGroup 顶栏重叠） -->
     <div

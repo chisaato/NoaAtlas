@@ -200,6 +200,18 @@ func registerCompletions(rootCmd *cobra.Command, profileFlag *string) {
 		_ = c.RegisterFlagCompletionFunc("cycle", completeCycles)
 		_ = c.RegisterFlagCompletionFunc("fields", completeTaskFields)
 	}
+	if c, _, err := rootCmd.Find([]string{"search"}); err == nil && c != nil {
+		_ = c.RegisterFlagCompletionFunc("project", completeProjects)
+		_ = c.RegisterFlagCompletionFunc("cycle", completeCycles)
+		_ = c.RegisterFlagCompletionFunc("fields", completeTaskFields)
+	}
+	if c, _, err := rootCmd.Find([]string{"graph"}); err == nil && c != nil {
+		_ = c.RegisterFlagCompletionFunc("project", completeProjects)
+		_ = c.RegisterFlagCompletionFunc("cycle", completeCycles)
+		_ = c.RegisterFlagCompletionFunc("root", completeTasks)
+		_ = c.RegisterFlagCompletionFunc("why", completeTasks)
+		_ = c.RegisterFlagCompletionFunc("blast", completeTasks)
+	}
 	if c, _, err := rootCmd.Find([]string{"get", "views"}); err == nil && c != nil {
 		c.ValidArgsFunction = completeViews
 	}
@@ -253,6 +265,11 @@ func registerCompletions(rootCmd *cobra.Command, profileFlag *string) {
 		_ = c.RegisterFlagCompletionFunc("assignee", completeAssignees)
 	}
 	if c, _, err := rootCmd.Find([]string{"upload"}); err == nil && c != nil {
+		_ = c.RegisterFlagCompletionFunc("task", completeTasks)
+		_ = c.RegisterFlagCompletionFunc("project", completeProjects)
+	}
+	if c, _, err := rootCmd.Find([]string{"attachments", "ls"}); err == nil && c != nil {
+		c.ValidArgsFunction = completeTasks
 		_ = c.RegisterFlagCompletionFunc("task", completeTasks)
 		_ = c.RegisterFlagCompletionFunc("project", completeProjects)
 	}

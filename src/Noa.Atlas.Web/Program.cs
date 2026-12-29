@@ -97,9 +97,14 @@ builder.Services.AddCors(options =>
     });
 });
 
+builder.Services.AddNoaHostEnvDataProtection();
+
 builder.Services
     .AddOrchardCore()
     .AddMvc()
+    .ConfigureServices(
+        (tenantServices, hostServices) => tenantServices.ConfigureNoaTenantEnvDataProtection(hostServices),
+        order: int.MaxValue)
     .Configure((app, routes, services) =>
     {
         routes.MapGet("/", async (HttpContext ctx) =>
@@ -172,8 +177,7 @@ builder.Services
                     "GET/POST /api/views",
                     "DELETE /api/views/{id}",
                     "GET    /api/starmap",
-                    "POST   /api/jql/validate",
-                    "POST   /api/mcp"
+                    "POST   /api/jql/validate"
                 }
             });
         });

@@ -1,8 +1,10 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Abstractions.Extensibility;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
+using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Labels;
 using Noa.Atlas.Modules.Issues.Features.Projects;
 using Noa.Atlas.Modules.Issues.Features.Workflows;
@@ -22,7 +24,8 @@ public sealed record CreateTaskInput(
     Guid? AssigneePrincipalId = null,
     Guid? CycleId = null,
     Guid? WorkspaceId = null,
-    IReadOnlyList<Guid>? LabelIds = null);
+    IReadOnlyList<Guid>? LabelIds = null,
+    Dictionary<string, JsonElement>? Metadata = null);
 
 public sealed record UpdateTaskInput(
     string? Title = null,
@@ -43,7 +46,8 @@ public sealed record UpdateTaskInput(
     bool IsAgentSummary = false,
     IReadOnlyList<Guid>? LabelIds = null,
     IReadOnlyList<Guid>? AddLabelIds = null,
-    IReadOnlyList<Guid>? RemoveLabelIds = null);
+    IReadOnlyList<Guid>? RemoveLabelIds = null,
+    Dictionary<string, JsonElement>? Metadata = null);
 
 public sealed class TaskService(
     IssuesDbContext db,
@@ -117,6 +121,15 @@ public sealed class TaskService(
         var seqNum = await projectsService.NextSequenceNumberAsync(ns.NamespaceProjectId, ct);
         var shortKey = string.IsNullOrWhiteSpace(ns.KeyPrefix) ? null : $"{ns.KeyPrefix}-{seqNum}";
 
+        var metadataJson = TaskMetadataHelper.EmptyJson;
+        if (input.Metadata is { Count: > 0 })
+        {
+            if (!TaskMetadataHelper.TryMergeMetadata(null, input.Metadata, out metadataJson, out var metadataError))
+            {
+                throw new InvalidOperationException(metadataError ?? "无效的 metadata。");
+            }
+        }
+
         var task = new TaskItem
         {
             WorkspaceId = targetProject.WorkspaceId,
@@ -134,6 +147,7 @@ public sealed class TaskService(
             SortOrder = seqNum * 1000d,
             AssigneePrincipalId = input.AssigneePrincipalId,
             CreatorPrincipalId = actorPrincipalId,
+            MetadataJson = metadataJson,
             ClosedAt = state.Category == StateCategory.Closed ? DateTimeOffset.UtcNow : null
         };
 
@@ -583,6 +597,16 @@ public sealed class TaskService(
             {
                 return (false, labelsError ?? "更新任务标签失败。", null);
             }
+        }
+
+        if (input.Metadata is { Count: > 0 })
+        {
+            if (!TaskMetadataHelper.TryMergeMetadata(task.MetadataJson, input.Metadata, out var mergedMetadata, out var metadataError))
+            {
+                return (false, metadataError ?? "无效的 metadata。", null);
+            }
+
+            task.MetadataJson = mergedMetadata;
         }
 
         task.UpdatedAt = DateTimeOffset.UtcNow;

@@ -21,6 +21,7 @@ public sealed class TasksController(
     TaskIdentifierResolver resolver,
     TaskService taskService,
     TaskQueryService taskQueryService,
+    TaskSuggestService taskSuggestService,
     IdempotencyService idempotencyService) : ControllerBase
 {
     [HttpGet]
@@ -100,6 +101,38 @@ public sealed class TasksController(
         var current = await principalAccessor.GetCurrentAsync(ct);
         var result = await taskQueryService.ListActivitiesAsync(idOrKey, current.PrincipalId, limit, cursor, ct);
         return ToQueryActionResult(result);
+    }
+
+    [HttpGet("suggest")]
+    [EndpointName("suggestTasks")]
+    [ProducesResponseType(typeof(IReadOnlyList<TaskSuggestItemResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<TaskSuggestItemResponse>>> Suggest(
+        [FromQuery] string? q = null,
+        [FromQuery] Guid? projectId = null,
+        [FromQuery] int limit = 10,
+        CancellationToken ct = default)
+    {
+        var current = await principalAccessor.GetCurrentAsync(ct);
+        var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        if (wsResult.ToErrorActionResult(this) is { } wsError)
+        {
+            return wsError;
+        }
+        if (wsResult.Workspace is null)
+        {
+            return Ok(Array.Empty<TaskSuggestItemResponse>());
+        }
+
+        var items = await taskSuggestService.SuggestAsync(
+            current.PrincipalId,
+            wsResult.Workspace.Id,
+            q,
+            projectId,
+            limit,
+            ct);
+        return Ok(items);
     }
 
     [HttpGet("{idOrKey}")]
@@ -222,7 +255,8 @@ public sealed class TasksController(
                         req.AssigneePrincipalId,
                         req.CycleId,
                         resolvedWorkspaceId,
-                        req.LabelIds), current.PrincipalId, innerCt);
+                        req.LabelIds,
+                        req.Metadata), current.PrincipalId, innerCt);
 
                     var detail = await taskQueryService.BuildDetailResponseAsync(created, current.PrincipalId, innerCt);
                     return Ok(detail);
@@ -313,7 +347,8 @@ public sealed class TasksController(
             req.IsAgentSummary,
             req.LabelIds,
             req.AddLabelIds,
-            req.RemoveLabelIds), current.PrincipalId, ct);
+            req.RemoveLabelIds,
+            req.Metadata), current.PrincipalId, ct);
 
         if (!ok || updated is null)
         {
@@ -372,19 +407,28 @@ public sealed class TasksController(
             req,
             async innerCt =>
             {
+                var metadataJson = TaskMetadataHelper.EmptyJson;
+                if (req.Metadata is { Count: > 0 } &&
+                    !TaskMetadataHelper.TryMergeMetadata(null, req.Metadata, out metadataJson, out var metadataError))
+                {
+                    return BadRequest(new ApiErrorResponse("invalid_metadata", metadataError ?? "无效的 metadata。"));
+                }
+
                 var activity = new TaskActivity
                 {
                     TaskId = task.Id,
                     ActorPrincipalId = current.PrincipalId,
                     Action = "COMMENTED",
                     DetailMd = req.ContentMd.Trim(),
-                    IsAgentSummary = req.IsAgentSummary || current.Kind == PrincipalKind.Agent
+                    IsAgentSummary = req.IsAgentSummary || current.Kind == PrincipalKind.Agent,
+                    MetadataJson = metadataJson
                 };
 
                 db.TaskActivities.Add(activity);
                 task.UpdatedAt = DateTimeOffset.UtcNow;
                 await db.SaveChangesAsync(innerCt);
 
+                var coAuthor = TaskMetadataHelper.ExtractCoAuthor(activity.MetadataJson);
                 var response = new TaskCommentResponse(
                     activity.Id,
                     activity.TaskId,
@@ -394,8 +438,9 @@ public sealed class TasksController(
                     activity.DetailMd,
                     activity.IsAgentSummary,
                     activity.CreatedAt,
-                    activity.CoAuthorType,
-                    activity.CoAuthorName);
+                    coAuthor?.Type,
+                    coAuthor?.Name,
+                    TaskMetadataHelper.ToDictionary(activity.MetadataJson));
 
                 return Ok(response);
             },

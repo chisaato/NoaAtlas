@@ -40,6 +40,7 @@ type FieldDiff struct {
 	Assignee *string
 	Cycle    *string
 	Parent   *string
+	Project  *string
 	Emoji    *string
 	Body     *string
 }
@@ -53,6 +54,7 @@ func (d FieldDiff) Empty() bool {
 		d.Assignee == nil &&
 		d.Cycle == nil &&
 		d.Parent == nil &&
+		d.Project == nil &&
 		d.Emoji == nil &&
 		d.Body == nil
 }
@@ -175,6 +177,9 @@ func Diff(before, after Document) FieldDiff {
 	}
 	if b, a := strings.TrimSpace(before.Parent), strings.TrimSpace(after.Parent); b != a {
 		diff.Parent = ptr(a)
+	}
+	if b, a := strings.TrimSpace(before.Project), strings.TrimSpace(after.Project); a != "" && !strings.EqualFold(b, a) {
+		diff.Project = ptr(a)
 	}
 	if b, a := strings.TrimSpace(before.Emoji), strings.TrimSpace(after.Emoji); b != a {
 		diff.Emoji = ptr(a)

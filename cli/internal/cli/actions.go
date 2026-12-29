@@ -43,19 +43,17 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 			if err := attach.validate(); err != nil {
 				return err
 			}
-			eff, err := config.ResolveEffective(*profileFlag)
+			eff, projCtx, err := resolveEffectiveAndProjectContext(cmd, *profileFlag, project)
 			if err != nil {
 				return err
 			}
-			client, err := resolveClient(cmd, *profileFlag)
+			client, err := newClientFromEffectiveWithDefaultStore(eff)
 			if err != nil {
 				return err
 			}
 
-			proj := strings.TrimSpace(project)
-			if proj == "" {
-				proj = strings.TrimSpace(eff.Profile.DefaultProject)
-			}
+			proj := projCtx.Project
+			mergedLabels := mergeDefaultLabels(labels, projCtx.DefaultLabels)
 
 			doc := taskdoc.Document{
 				Project:  proj,
@@ -109,9 +107,9 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 			payload := api.CreateTaskPayload{
 				Title: doc.Title,
 			}
-			if doc.Project != "" {
-				pk := strings.ToUpper(doc.Project)
-				payload.ProjectKey = &pk
+			resolvedProj, err := applyCreateProjectTarget(cmd, client, doc.Project, &payload)
+			if err != nil {
+				return err
 			}
 			if doc.Body != "" {
 				b := doc.Body
@@ -152,16 +150,21 @@ func newCreateCmd(profileFlag *string) *cobra.Command {
 				}
 				payload.InitialCategory = &cat
 			}
-			if len(labels) > 0 {
+			if len(mergedLabels) > 0 {
 				var targetProjectID *openapi_types.UUID
-				if doc.Project != "" {
+				if payload.ProjectID != nil {
+					targetProjectID = payload.ProjectID
+				} else if resolvedProj != nil {
+					id := resolvedProj.Id
+					targetProjectID = &id
+				} else if doc.Project != "" {
 					pid, err := resolveProjectID(cmd, client, doc.Project)
 					if err != nil {
 						return err
 					}
 					targetProjectID = &pid
 				}
-				labelIDs, err := resolveLabelIDs(cmd.Context(), client, targetProjectID, labels)
+				labelIDs, err := resolveLabelIDs(cmd.Context(), client, targetProjectID, mergedLabels)
 				if err != nil {
 					return err
 				}
@@ -553,11 +556,12 @@ func newPatchCmd(profileFlag *string) *cobra.Command {
 			}
 
 			var (
-				patch       map[string]any
-				cycleChange *string
+				patch              map[string]any
+				cycleChange        *string
+				effectiveProjectID = task.ProjectId
 			)
 			if !diff.Empty() {
-				patch, cycleChange, err = buildPatchFromDiff(cmd.Context(), client, task, diff)
+				patch, cycleChange, effectiveProjectID, err = buildPatchFromDiff(cmd.Context(), client, task, diff)
 				if err != nil {
 					return err
 				}
@@ -566,7 +570,7 @@ func newPatchCmd(profileFlag *string) *cobra.Command {
 			}
 
 			if len(addLabels) > 0 {
-				ids, err := resolveLabelIDs(cmd.Context(), client, &task.ProjectId, addLabels)
+				ids, err := resolveLabelIDs(cmd.Context(), client, &effectiveProjectID, addLabels)
 				if err != nil {
 					return err
 				}
@@ -596,15 +600,19 @@ func newPatchCmd(profileFlag *string) *cobra.Command {
 				}
 			}
 			if cycleChange != nil {
-				if err := applyCycleChange(cmd.Context(), client, task, *cycleChange); err != nil {
+				if err := applyCycleChange(cmd.Context(), client, updated, *cycleChange); err != nil {
 					return err
 				}
-				if refreshed, err := client.GetTask(cmd.Context(), task.DisplayKey); err == nil {
+				if refreshed, err := client.GetTask(cmd.Context(), updated.DisplayKey); err == nil {
 					updated = refreshed
 				}
 			}
 			notifyWrite(eff.ProfileName, "tasks")
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Patched %s: %s\n", updated.DisplayKey, updated.Title); err != nil {
+			if task.DisplayKey != updated.DisplayKey {
+				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Patched %s -> %s: %s\n", task.DisplayKey, updated.DisplayKey, updated.Title); err != nil {
+					return err
+				}
+			} else if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Patched %s: %s\n", updated.DisplayKey, updated.Title); err != nil {
 				return err
 			}
 			return finishPatchExtras(cmd, client, updated, attach, summaryText, summaryProvided)
@@ -755,12 +763,14 @@ func applyKVToDiff(diff *taskdoc.FieldDiff, field, val string) error {
 		diff.Cycle = &val
 	case "parent":
 		diff.Parent = &val
+	case "project":
+		diff.Project = &val
 	case "emoji":
 		diff.Emoji = &val
 	case "body", "description", "descriptionmd":
 		diff.Body = &val
 	default:
-		return fmt.Errorf("不支持的字段 %q，可选字段: title, state, category, priority, assignee, cycle, parent, emoji, body", field)
+		return fmt.Errorf("不支持的字段 %q，可选字段: title, state, category, priority, assignee, cycle, parent, project, emoji, body", field)
 	}
 	return nil
 }

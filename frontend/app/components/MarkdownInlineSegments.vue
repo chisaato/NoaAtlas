@@ -14,6 +14,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   navigateTask: [idOrKey: string]
   openLink: [url: string]
+  previewImage: [payload: { url: string; alt: string }]
 }>()
 
 const resetClass = computed(() =>
@@ -49,8 +50,8 @@ const resetClass = computed(() =>
       v-else-if="seg.kind === 'image' && resolveImageSrc(seg.url!)"
       :src="resolveImageSrc(seg.url!)"
       :alt="seg.text"
-      class="my-2 max-h-80 rounded-lg border border-default/60 object-contain"
-      @click.stop
+      class="my-2 max-h-80 cursor-zoom-in rounded-lg border border-default/60 object-contain"
+      @click.stop="emit('previewImage', { url: seg.url!, alt: seg.text })"
     >
     <span
       v-else-if="seg.kind === 'image'"

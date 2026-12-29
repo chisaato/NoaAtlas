@@ -36,6 +36,7 @@ const form = reactive({
   name: '',
   keyPrefix: '',
   description: '',
+  agentInstructions: '',
   isImplicit: false,
   visibility: 'Private' as ProjectVisibility
 })
@@ -58,6 +59,7 @@ function syncFormFromProject(restoreDraft = false) {
       form.name = typeof saved.fields.name === 'string' ? saved.fields.name : current.name
       form.keyPrefix = typeof saved.fields.keyPrefix === 'string' ? saved.fields.keyPrefix : (current.keyPrefix ?? '')
       form.description = typeof saved.fields.description === 'string' ? saved.fields.description : (current.description ?? '')
+      form.agentInstructions = typeof saved.fields.agentInstructions === 'string' ? saved.fields.agentInstructions : (current.agentInstructions ?? '')
       form.isImplicit = typeof saved.fields.isImplicit === 'boolean' ? saved.fields.isImplicit : current.isImplicit
       form.visibility = (saved.fields.visibility as ProjectVisibility) ?? current.visibility
       return
@@ -66,6 +68,7 @@ function syncFormFromProject(restoreDraft = false) {
   form.name = current.name
   form.keyPrefix = current.keyPrefix ?? ''
   form.description = current.description ?? ''
+  form.agentInstructions = current.agentInstructions ?? ''
   form.isImplicit = current.isImplicit
   form.visibility = current.visibility
 }
@@ -89,12 +92,13 @@ const isDirty = computed(() => {
   return form.name.trim() !== current.name
     || form.keyPrefix.trim().toUpperCase() !== (current.keyPrefix ?? '').toUpperCase()
     || form.description.trim() !== (current.description ?? '')
+    || form.agentInstructions.trim() !== (current.agentInstructions ?? '')
     || form.isImplicit !== current.isImplicit
     || form.visibility !== current.visibility
 })
 
 watch(
-  [() => form.name, () => form.keyPrefix, () => form.description, () => form.isImplicit, () => form.visibility],
+  [() => form.name, () => form.keyPrefix, () => form.description, () => form.agentInstructions, () => form.isImplicit, () => form.visibility],
   () => {
     const current = project.value
     const ns = cache.resolveNamespace()
@@ -105,6 +109,7 @@ watch(
         name: form.name,
         keyPrefix: form.keyPrefix,
         description: form.description,
+        agentInstructions: form.agentInstructions,
         isImplicit: form.isImplicit,
         visibility: form.visibility
       })
@@ -148,11 +153,14 @@ async function handleSave() {
   saving.value = true
   try {
     const trimmedPrefix = form.keyPrefix.trim().toUpperCase()
+    const trimmedInstructions = form.agentInstructions.trim()
     await api.updateProject(current.id, {
       name: form.name.trim(),
       description: form.description.trim(),
       keyPrefix: trimmedPrefix || undefined,
       clearKeyPrefix: !trimmedPrefix,
+      agentInstructions: trimmedInstructions || undefined,
+      clearAgentInstructions: !trimmedInstructions,
       isImplicit: form.isImplicit,
       visibility: form.visibility
     })
@@ -241,6 +249,46 @@ async function handleSave() {
           v-model="form.isImplicit"
           label="标记为个人隐性速记本（不参与正式工程视图，除非显式筛选）"
         />
+      </section>
+
+      <!-- Agent 上下文指令 -->
+      <section class="space-y-3 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
+        <UFormField help="Markdown 格式，运行 atlas context 时自动注入给 AI；留空则清空本项目自身指令（仍继承父项目指令）">
+          <template #label>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span>Agent 指令（atlas context）</span>
+              <UBadge
+                :color="form.agentInstructions.trim() ? 'primary' : 'neutral'"
+                variant="subtle"
+                size="xs"
+              >
+                {{ form.agentInstructions.trim() ? '项目自定义' : '未设置' }}
+              </UBadge>
+              <span class="text-xs font-normal text-muted tabular-nums">
+                {{ form.agentInstructions.trim().length }} / 16000
+              </span>
+            </div>
+          </template>
+          <UTextarea
+            v-model="form.agentInstructions"
+            :rows="5"
+            :maxlength="16000"
+            placeholder="例如：提交前必须运行 just check；新建票据需关联对应模块标签..."
+            :ui="{ base: 'text-base sm:text-sm font-mono' }"
+            class="w-full"
+          />
+        </UFormField>
+
+        <div
+          v-if="project.effectiveAgentInstructions && project.effectiveAgentInstructions.trim() !== form.agentInstructions.trim()"
+          class="space-y-1.5 rounded-lg border border-default bg-elevated/30 px-3.5 py-2.5"
+        >
+          <div class="flex items-center gap-1.5 text-xs font-medium text-muted">
+            <UIcon name="i-lucide-bot" class="size-3.5 shrink-0" />
+            <span>继承后的有效指令预览（已保存，含父项目拼接）</span>
+          </div>
+          <pre class="max-h-40 overflow-y-auto whitespace-pre-wrap break-words font-mono text-xs text-default">{{ project.effectiveAgentInstructions }}</pre>
+        </div>
       </section>
 
       <!-- 可见范围与当前工作流指引 -->

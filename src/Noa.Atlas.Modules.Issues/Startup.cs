@@ -95,6 +95,7 @@ public sealed class Startup : StartupBase
         services.AddScoped<TaskIdentifierResolver>();
         services.AddScoped<TaskService>();
         services.AddScoped<TaskQueryService>();
+        services.AddScoped<TaskSuggestService>();
         services.AddScoped<LabelSetService>();
         services.AddScoped<TaskLabelsService>();
         services.AddScoped<TaskLinkTypesService>();

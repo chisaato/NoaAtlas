@@ -35,6 +35,12 @@ func notifyWrite(profile, resource string) {
 	if cache := defaultCompletionCache(); cache != nil {
 		_ = cache.InvalidateProfile(profile)
 	}
+	switch resource {
+	case "projects", "workspace", "workflows", "labels":
+		if dir, err := config.Dir(); err == nil && dir != "" {
+			_ = config.NewContextCache(dir, 0).Invalidate(profile)
+		}
+	}
 	if writeHook != nil {
 		writeHook(profile, resource)
 	}
@@ -97,6 +103,9 @@ func NewRootCmdWithArgs(rawArgs []string) *cobra.Command {
 	rootCmd.AddCommand(newAuthCmd(&profileFlag))
 	rootCmd.AddCommand(newProfileCmd(&profileFlag))
 	rootCmd.AddCommand(newWorkspaceCmd(&profileFlag))
+	rootCmd.AddCommand(newProjectCmd(&profileFlag))
+	rootCmd.AddCommand(newBindCmd())
+	rootCmd.AddCommand(newContextCmd(&profileFlag))
 	rootCmd.AddCommand(newGetCmd(&profileFlag))
 	rootCmd.AddCommand(newDescribeCmd(&profileFlag))
 	rootCmd.AddCommand(newViewCmd(&profileFlag))
@@ -113,6 +122,7 @@ func NewRootCmdWithArgs(rawArgs []string) *cobra.Command {
 	rootCmd.AddCommand(newAttachmentsCmd(&profileFlag))
 	rootCmd.AddCommand(newJqlCmd(&profileFlag))
 	rootCmd.AddCommand(newQueryCmd(&profileFlag))
+	rootCmd.AddCommand(newSearchCmd(&profileFlag))
 	rootCmd.AddCommand(newGraphCmd(&profileFlag))
 	rootCmd.AddCommand(newWorkflowCmd(&profileFlag))
 	rootCmd.AddCommand(newLabelSetCmd(&profileFlag))
@@ -171,13 +181,13 @@ func coAuthorFlagsFromCmd(cmd *cobra.Command) (string, bool) {
 }
 
 func resolveEffectiveForCmd(cmd *cobra.Command, profileFlag string) (config.Effective, error) {
-	overrideCoAuthor, disableCoAuthor := coAuthorFlagsFromCmd(cmd)
-	return config.ResolveEffectiveWithOptions(config.ResolveOptions{
-		Profile:       profileFlag,
-		Workspace:     workspaceFlagFromCmd(cmd),
-		CoAuthor:      overrideCoAuthor,
-		DisableAuthor: disableCoAuthor,
-	})
+	eff, _, err := resolveEffectiveAndProjectContext(cmd, profileFlag, "")
+	return eff, err
+}
+
+func newClientFromEffectiveWithDefaultStore(eff config.Effective) (*api.AtlasClient, error) {
+	store := auth.NewDefaultStore(config.CredentialsPath(eff.ConfigDir))
+	return newClientFromEffective(eff, store)
 }
 
 func resolveClient(cmd *cobra.Command, profileFlag string) (*api.AtlasClient, error) {
@@ -185,6 +195,5 @@ func resolveClient(cmd *cobra.Command, profileFlag string) (*api.AtlasClient, er
 	if err != nil {
 		return nil, err
 	}
-	store := auth.NewDefaultStore(config.CredentialsPath(eff.ConfigDir))
-	return newClientFromEffective(eff, store)
+	return newClientFromEffectiveWithDefaultStore(eff)
 }

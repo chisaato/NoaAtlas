@@ -8,12 +8,13 @@ import {
   prettyJson,
   type AttachmentKind
 } from '~/utils/attachmentPreview'
-import { formatAttachmentMarkdown } from '~/utils/attachments'
+import { formatAttachmentMarkdown, isProtectedAttachmentUrl } from '~/utils/attachments'
 
+const config = useRuntimeConfig()
 const api = useAtlasApi()
 const toast = useToast()
 const preview = useAttachmentPreview()
-const { target, mode, wide } = preview
+const { target, mode, wide, gallery, galleryIndex, isLightbox } = preview
 
 const loading = ref(false)
 const errorText = ref<string | null>(null)
@@ -29,10 +30,10 @@ const panelClass = computed(() => previewPanelClass(mode.value, wide.value))
 const displayText = computed(() => (resolvedKind.value === 'json' ? prettyJson(textContent.value) : textContent.value))
 
 function releaseImage() {
-  if (imageUrl.value) {
+  if (imageUrl.value && imageUrl.value.startsWith('blob:')) {
     URL.revokeObjectURL(imageUrl.value)
-    imageUrl.value = null
   }
+  imageUrl.value = null
 }
 
 async function load() {
@@ -41,11 +42,15 @@ async function load() {
   releaseImage()
   textContent.value = ''
   errorText.value = null
-  if (!current) return
+  if (!current || isLightbox.value) return
 
   resolvedName.value = current.fileName
   resolvedType.value = current.contentType ?? null
   resolvedKind.value = classifyAttachment(current.fileName, current.contentType)
+  if (resolvedKind.value === 'image' && !isProtectedAttachmentUrl(current.url, config.public.apiBaseUrl)) {
+    imageUrl.value = current.url
+    return
+  }
   if (resolvedKind.value === 'other' || resolvedKind.value === 'pdf' || resolvedKind.value === 'zip') {
     // 不可预览：仅展示元信息卡片，无需拉取内容
     if (!current.contentType) {
@@ -75,9 +80,10 @@ async function load() {
   }
 }
 
-watch(() => target.value?.url, () => { void load() }, { immediate: true })
+watch([() => target.value?.url, isLightbox], () => { void load() }, { immediate: true })
 
 function onKeydown(event: KeyboardEvent) {
+  if (isLightbox.value) return
   if (event.key === 'Escape' && target.value) {
     event.preventDefault()
     preview.close()
@@ -125,7 +131,15 @@ function handleNavigateTask(idOrKey: string) {
 
 <template>
   <Teleport to="body">
-    <div v-if="target" class="fixed inset-0 z-50" role="dialog" aria-modal="true" :aria-label="`附件预览 ${resolvedName}`">
+    <ImageLightboxModal
+      v-if="target && isLightbox"
+      :images="gallery"
+      :index="galleryIndex"
+      :current="target"
+      @close="preview.close()"
+      @step="preview.stepGallery"
+    />
+    <div v-else-if="target" class="fixed inset-0 z-50" role="dialog" aria-modal="true" :aria-label="`附件预览 ${resolvedName}`">
       <div class="absolute inset-0 bg-black/40 hidden md:block" @click="preview.close()" />
       <section class="fixed flex flex-col bg-default shadow-xl overflow-hidden" :class="panelClass">
         <header class="flex shrink-0 items-center gap-2 border-b border-default px-3 py-2 pt-safe">

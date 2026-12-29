@@ -43,6 +43,12 @@ export default defineAppConfig({
           }
         }
       }
+    },
+    // 移除 @nuxt/ui 默认在 editor.slots.base 上注入的 sm:px-8，避免正文与标题/源码视图之间产生 32px 水平错位
+    editor: {
+      slots: {
+        base: 'px-0 sm:px-0'
+      }
     }
   }
 })

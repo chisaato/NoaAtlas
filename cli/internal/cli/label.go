@@ -44,14 +44,23 @@ func newLabelListCmd(profileFlag *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			client, err := resolveClient(cmd, *profileFlag)
+			eff, projCtx, err := resolveEffectiveAndProjectContext(cmd, *profileFlag, project)
+			if err != nil {
+				return err
+			}
+			client, err := newClientFromEffectiveWithDefaultStore(eff)
 			if err != nil {
 				return err
 			}
 
+			effectiveProject := strings.TrimSpace(project)
+			if effectiveProject == "" && strings.TrimSpace(labelSet) == "" {
+				effectiveProject = strings.TrimSpace(projCtx.Project)
+			}
+
 			var projectID *openapi_types.UUID
-			if p := strings.TrimSpace(project); p != "" {
-				pid, err := resolveProjectID(cmd, client, p)
+			if effectiveProject != "" {
+				pid, err := resolveProjectID(cmd, client, effectiveProject)
 				if err != nil {
 					return err
 				}

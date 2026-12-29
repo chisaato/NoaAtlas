@@ -9,11 +9,13 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   placeholder?: string
   compactTrigger?: boolean
+  allowMultipleInExclusiveGroup?: boolean
 }>(), {
   loading: false,
   disabled: false,
   placeholder: '选择标签',
-  compactTrigger: false
+  compactTrigger: false,
+  allowMultipleInExclusiveGroup: false
 })
 
 const emit = defineEmits<{
@@ -36,6 +38,14 @@ const groupedLabels = computed(() => groupLabelsForPicker(props.labels, debounce
 
 function handleToggle(label: TaskLabelItem) {
   if (props.disabled) return
+  if (props.allowMultipleInExclusiveGroup) {
+    const exists = props.modelValue.includes(label.id)
+    const next = exists
+      ? props.modelValue.filter(id => id !== label.id)
+      : [...props.modelValue, label.id]
+    emit('update:modelValue', next)
+    return
+  }
   const next = toggleLabelSelection(props.modelValue, label, props.labels)
   emit('update:modelValue', next)
 }
@@ -128,7 +138,7 @@ watch(open, (opened) => {
             >
               <div class="flex items-center justify-between px-1.5 py-0.5 text-xs text-muted">
                 <span class="font-medium truncate">{{ group.title }}</span>
-                <span v-if="group.exclusive" class="shrink-0 text-xs text-muted/80">互斥单选</span>
+                <span v-if="group.exclusive && !allowMultipleInExclusiveGroup" class="shrink-0 text-xs text-muted/80">互斥单选</span>
               </div>
 
               <button
@@ -162,7 +172,7 @@ watch(open, (opened) => {
                   <span
                     v-else
                     class="size-3.5 rounded border border-default/80"
-                    :class="group.exclusive ? 'rounded-full' : 'rounded'"
+                    :class="group.exclusive && !allowMultipleInExclusiveGroup ? 'rounded-full' : 'rounded'"
                   />
                 </span>
               </button>

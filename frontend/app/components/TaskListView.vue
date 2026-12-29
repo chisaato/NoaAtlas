@@ -7,19 +7,28 @@ import {
   normalizeListPageSize,
   type ListPageSize
 } from '~/api/tasks'
-import { sliceVisibleLabels } from '~/utils/taskLabels'
+import { formatHiddenLabelsTitle, sliceVisibleLabels } from '~/utils/taskLabels'
+import { buildWbsTreeRows, type WbsTreeRow } from '~/utils/taskWbsTree'
+
+export type TaskListHierarchyMode = 'wbs' | 'flat'
 
 const props = withDefaults(defineProps<{
   tasks: TaskItem[]
   loading?: boolean
   showProjectBadge?: boolean
   compact?: boolean
+  hierarchyMode?: TaskListHierarchyMode
+  selectable?: boolean
+  selectedIds?: ReadonlySet<string>
   page?: number
   pageSize?: ListPageSize
   totalCount?: number | null
   totalPages?: number
   showPagination?: boolean
 }>(), {
+  hierarchyMode: undefined,
+  selectable: false,
+  selectedIds: undefined,
   page: 1,
   pageSize: DEFAULT_LIST_PAGE_SIZE,
   totalCount: null,
@@ -30,11 +39,100 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   select: [task: TaskItem]
   toggleComplete: [task: TaskItem]
+  toggleSelect: [task: TaskItem, shiftKey: boolean]
+  toggleSelectAll: [tasks: TaskItem[]]
+  'update:hierarchyMode': [mode: TaskListHierarchyMode]
   'update:page': [page: number]
   'update:pageSize': [size: ListPageSize]
 }>()
 
 const jumpPageInput = ref('')
+const localHierarchyMode = ref<TaskListHierarchyMode>(props.hierarchyMode ?? 'wbs')
+const collapsedIds = ref<Set<string>>(new Set())
+
+watch(() => props.hierarchyMode, (next) => {
+  if (next) {
+    localHierarchyMode.value = next
+  }
+})
+
+const effectiveHierarchyMode = computed<TaskListHierarchyMode>(() =>
+  props.hierarchyMode ?? localHierarchyMode.value
+)
+
+const fullWbsRows = computed<WbsTreeRow[]>(() =>
+  buildWbsTreeRows(props.tasks, new Set())
+)
+
+const collapsibleParentIds = computed<string[]>(() =>
+  fullWbsRows.value.filter(row => row.hasLoadedChildren).map(row => row.task.id)
+)
+
+const hasCollapsibleParents = computed(() => collapsibleParentIds.value.length > 0)
+
+const selectableTasks = computed(() =>
+  props.tasks.filter(t => !t.id.startsWith('local-'))
+)
+const selectedInListCount = computed(() =>
+  selectableTasks.value.filter(t => props.selectedIds?.has(t.id)).length
+)
+const hasAnySelected = computed(() => (props.selectedIds?.size ?? 0) > 0)
+const allVisibleSelected = computed(() =>
+  selectableTasks.value.length > 0 && selectedInListCount.value === selectableTasks.value.length
+)
+const someVisibleSelected = computed(() =>
+  selectedInListCount.value > 0 && !allVisibleSelected.value
+)
+
+function isRowSelected(taskId: string): boolean {
+  return props.selectedIds?.has(taskId) ?? false
+}
+
+const allCollapsed = computed(() =>
+  hasCollapsibleParents.value && collapsibleParentIds.value.every(id => collapsedIds.value.has(id))
+)
+
+const displayRows = computed<WbsTreeRow[]>(() => {
+  if (effectiveHierarchyMode.value === 'wbs') {
+    return buildWbsTreeRows(props.tasks, collapsedIds.value)
+  }
+  return props.tasks.map(task => ({
+    task,
+    depth: 0,
+    hasLoadedChildren: false,
+    isCollapsed: false,
+    isOrphanChild: false
+  }))
+})
+
+function toggleCollapse(taskId: string) {
+  const next = new Set(collapsedIds.value)
+  if (next.has(taskId)) {
+    next.delete(taskId)
+  } else {
+    next.add(taskId)
+  }
+  collapsedIds.value = next
+}
+
+function toggleCollapseAll() {
+  collapsedIds.value = allCollapsed.value
+    ? new Set()
+    : new Set(collapsibleParentIds.value)
+}
+
+function setHierarchyMode(mode: TaskListHierarchyMode) {
+  localHierarchyMode.value = mode
+  emit('update:hierarchyMode', mode)
+}
+
+function getRowIndentStyle(depth: number): Record<string, string> | undefined {
+  if (depth <= 0) return undefined
+  return {
+    '--wbs-indent-xs': `${Math.min(depth, 2) * 12}px`,
+    '--wbs-indent-sm': `${Math.min(depth, 4) * 20}px`
+  }
+}
 
 const pageSizeItems = LIST_PAGE_SIZE_OPTIONS.map(size => ({
   label: `${size} 条/页`,
@@ -100,145 +198,282 @@ function handleJumpSubmit() {
     </div>
 
     <div v-else class="divide-y divide-default">
+      <!-- 存在可折叠 WBS 父节点或已开启多选时的极简工具条 -->
       <div
-        v-for="task in tasks"
-        :key="task.id"
-        class="group flex items-start sm:items-center gap-2 sm:gap-3 px-3 sm:px-4 hover:bg-elevated/50 transition-colors cursor-pointer"
-        :class="compact ? 'py-2' : 'py-2.5'"
-        @click="emit('select', task)"
+        v-if="hasCollapsibleParents || (selectable && hasAnySelected)"
+        class="flex flex-wrap items-center justify-between gap-2 bg-elevated/30 px-3 sm:px-4 py-1.5 text-xs text-muted"
+      >
+        <div class="flex items-center gap-2">
+          <button
+            v-if="selectable && selectableTasks.length > 0"
+            type="button"
+            class="inline-flex items-center gap-1.5 rounded px-1 py-0.5 text-xs hover:bg-elevated text-default transition-colors"
+            :aria-label="allVisibleSelected ? '取消全选当前列表' : '全选当前列表'"
+            @click="emit('toggleSelectAll', props.tasks)"
+          >
+            <span
+              class="flex size-4 items-center justify-center rounded border transition-colors"
+              :class="allVisibleSelected || someVisibleSelected
+                ? 'border-primary bg-primary text-inverted'
+                : 'border-muted bg-default'"
+            >
+              <UIcon
+                v-if="allVisibleSelected"
+                name="i-lucide-check"
+                class="size-3"
+              />
+              <UIcon
+                v-else-if="someVisibleSelected"
+                name="i-lucide-minus"
+                class="size-3"
+              />
+            </span>
+            <span class="tabular-nums">已选 {{ selectedInListCount }}/{{ selectableTasks.length }}</span>
+          </button>
+          <div v-if="hasCollapsibleParents" class="flex items-center gap-1.5">
+            <UIcon name="i-lucide-git-fork" class="size-3.5 shrink-0" />
+            <span class="tabular-nums">{{ collapsibleParentIds.length }} 个 WBS 工作包</span>
+          </div>
+        </div>
+        <div v-if="hasCollapsibleParents" class="flex items-center gap-1.5">
+          <UButton
+            v-if="effectiveHierarchyMode === 'wbs'"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            :icon="allCollapsed ? 'i-lucide-chevrons-up-down' : 'i-lucide-chevrons-down-up'"
+            :label="allCollapsed ? '全部展开' : '全部折叠'"
+            @click="toggleCollapseAll"
+          />
+          <div class="inline-flex items-center rounded-md border border-default bg-default p-0.5">
+            <UButton
+              size="xs"
+              :color="effectiveHierarchyMode === 'wbs' ? 'primary' : 'neutral'"
+              :variant="effectiveHierarchyMode === 'wbs' ? 'soft' : 'ghost'"
+              label="WBS 层级"
+              @click="setHierarchyMode('wbs')"
+            />
+            <UButton
+              size="xs"
+              :color="effectiveHierarchyMode === 'flat' ? 'primary' : 'neutral'"
+              :variant="effectiveHierarchyMode === 'flat' ? 'soft' : 'ghost'"
+              label="平铺"
+              @click="setHierarchyMode('flat')"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div
+        v-for="row in displayRows"
+        :key="row.task.id"
+        class="group flex items-start sm:items-center gap-2 sm:gap-3 px-3 sm:px-4 transition-colors cursor-pointer"
+        :class="[
+          compact ? 'py-2' : 'py-2.5',
+          isRowSelected(row.task.id)
+            ? 'bg-primary/6 hover:bg-primary/10'
+            : (row.depth > 0 ? 'bg-elevated/20 hover:bg-elevated/55' : 'hover:bg-elevated/50')
+        ]"
+        @click="emit('select', row.task)"
       >
         <button
+          v-if="selectable"
           type="button"
-          class="flex size-11 -ml-2.5 -my-1.5 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:size-7 sm:-ml-1 sm:my-0"
-          :aria-label="task.stateCategory === 'Closed' ? '重新打开任务' : '标记为已完成'"
-          @click.stop="emit('toggleComplete', task)"
+          class="flex size-5 mt-1 sm:mt-0 shrink-0 items-center justify-center rounded transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          :class="[
+            row.task.id.startsWith('local-') ? 'opacity-25 cursor-not-allowed' : (
+              isRowSelected(row.task.id) || hasAnySelected
+                ? 'opacity-100'
+                : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100'
+            )
+          ]"
+          :disabled="row.task.id.startsWith('local-')"
+          :aria-label="isRowSelected(row.task.id) ? `取消选择 ${row.task.displayKey}` : `选择 ${row.task.displayKey}`"
+          @click.stop="emit('toggleSelect', row.task, $event.shiftKey)"
         >
           <span
-            class="flex size-5 items-center justify-center rounded-full border transition-colors"
-            :class="task.stateCategory === 'Closed'
-              ? 'border-success bg-success/15 text-success'
-              : task.stateCategory === 'Active'
-                ? 'border-warning bg-warning/10 text-warning hover:border-success'
-                : 'border-muted text-transparent hover:border-primary'"
+            class="flex size-4 items-center justify-center rounded border transition-colors"
+            :class="isRowSelected(row.task.id)
+              ? 'border-primary bg-primary text-inverted'
+              : 'border-muted/70 bg-default hover:border-primary'"
           >
-            <UIcon
-              :name="task.stateCategory === 'Closed' ? 'i-lucide-check' : task.stateCategory === 'Active' ? 'i-lucide-play' : 'i-lucide-check'"
-              class="size-3"
-            />
+            <UIcon v-if="isRowSelected(row.task.id)" name="i-lucide-check" class="size-3" />
           </span>
         </button>
+        <!-- 左侧层级缩进与主体（缩进仅作用于左侧区域，保证右侧元数据列 100% 垂直对齐） -->
+        <div
+          class="min-w-0 flex-1 flex items-start sm:items-center gap-2 sm:gap-3"
+          :class="row.depth > 0 ? 'pl-[var(--wbs-indent-xs,0px)] sm:pl-[var(--wbs-indent-sm,0px)]' : ''"
+          :style="getRowIndentStyle(row.depth)"
+        >
+          <div
+            class="min-w-0 flex-1 flex items-start sm:items-center gap-2 sm:gap-3"
+            :class="row.depth > 0 ? 'border-l border-default/60 pl-2' : ''"
+          >
+            <!-- WBS 折叠/展开按钮或叶子占位 -->
+            <template v-if="effectiveHierarchyMode === 'wbs' && hasCollapsibleParents">
+              <button
+                v-if="row.hasLoadedChildren"
+                type="button"
+                class="flex size-5 mt-1 sm:mt-0 shrink-0 items-center justify-center rounded text-muted hover:bg-elevated hover:text-default transition-colors"
+                :aria-label="row.isCollapsed ? '展开子任务' : '折叠子任务'"
+                @click.stop="toggleCollapse(row.task.id)"
+              >
+                <UIcon
+                  :name="row.isCollapsed ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'"
+                  class="size-3.5"
+                />
+              </button>
+              <span v-else class="inline-block size-5 shrink-0" aria-hidden="true" />
+            </template>
 
-        <div class="min-w-0 flex-1 flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
-          <!-- 桌面端左侧定宽任务编号 -->
-          <span class="hidden sm:inline-block shrink-0 font-mono text-xs text-muted w-20 truncate tabular-nums">
-            {{ task.displayKey }}
-          </span>
-
-          <!-- 第一行（移动端）/ 标题主体（桌面端） -->
-          <div class="min-w-0 flex-1 flex items-center gap-1.5 sm:gap-2">
-            <span v-if="task.emoji" class="shrink-0 text-sm leading-none">{{ task.emoji }}</span>
-            <span
-              class="min-w-0 flex-1 text-sm text-default line-clamp-2 sm:line-clamp-none sm:truncate"
-              :class="{ 'line-through text-muted': task.stateCategory === 'Closed' }"
+            <button
+              type="button"
+              class="flex size-11 -ml-2.5 -my-1.5 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:size-7 sm:-ml-1 sm:my-0"
+              :aria-label="row.task.stateCategory === 'Closed' ? '重新打开任务' : '标记为已完成'"
+              @click.stop="emit('toggleComplete', row.task)"
             >
-              {{ task.title }}
-            </span>
-            <UBadge
-              v-if="task.id.startsWith('local-') || task.displayKey === '待同步'"
-              color="warning"
-              variant="subtle"
-              size="xs"
-              class="shrink-0"
-            >
-              待同步
-            </UBadge>
-          </div>
+              <span
+                class="flex size-5 items-center justify-center rounded-full border transition-colors"
+                :class="row.task.stateCategory === 'Closed'
+                  ? 'border-success bg-success/15 text-success'
+                  : row.task.stateCategory === 'Active'
+                    ? 'border-warning bg-warning/10 text-warning hover:border-success'
+                    : 'border-muted text-transparent hover:border-primary'"
+              >
+                <UIcon
+                  :name="row.task.stateCategory === 'Closed' ? 'i-lucide-check' : row.task.stateCategory === 'Active' ? 'i-lucide-play' : 'i-lucide-check'"
+                  class="size-3"
+                />
+              </span>
+            </button>
 
-          <!-- 移动端第二行紧凑元数据：编号 + 状态圆点与文字 + 可选项目徽章 + 阻塞标记 -->
-          <div class="flex flex-wrap items-center gap-1.5 sm:hidden">
-            <span class="font-mono text-xs text-muted tabular-nums">
-              {{ task.shortKey || task.displayKey }}
-            </span>
+            <div class="min-w-0 flex-1 flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+              <!-- 桌面端左侧定宽任务编号 -->
+              <span class="hidden sm:inline-block shrink-0 font-mono text-xs text-muted w-20 truncate tabular-nums">
+                {{ row.task.displayKey }}
+              </span>
 
-            <span class="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs/4 bg-elevated text-default">
-              <TaskStateIcon :category="task.stateCategory" :color="task.stateColor" size="xs" />
-              <span class="truncate">{{ task.stateName }}</span>
-            </span>
+              <!-- 第一行（移动端）/ 标题主体（桌面端） -->
+              <div class="min-w-0 flex-1 flex items-center gap-1.5 sm:gap-2">
+                <span
+                  v-if="(row.isOrphanChild || row.depth > 2) && (row.task.parentDisplayKey || row.task.parentKey)"
+                  class="shrink-0 font-mono text-xs text-muted/80"
+                  :class="{ 'sm:hidden': !row.isOrphanChild && row.depth <= 4 }"
+                  :title="row.task.parentTitle || undefined"
+                >
+                  {{ row.task.parentDisplayKey || row.task.parentKey }} ›
+                </span>
+                <span v-if="row.task.emoji" class="shrink-0 text-sm leading-none">{{ row.task.emoji }}</span>
+                <span
+                  class="min-w-0 flex-1 text-sm text-default line-clamp-2 sm:line-clamp-none sm:truncate"
+                  :class="{
+                    'font-medium': row.hasLoadedChildren || row.task.childTotal > 0,
+                    'line-through text-muted': row.task.stateCategory === 'Closed'
+                  }"
+                >
+                  {{ row.task.title }}
+                </span>
+                <UBadge
+                  v-if="row.task.id.startsWith('local-') || row.task.displayKey === '待同步'"
+                  color="warning"
+                  variant="subtle"
+                  size="xs"
+                  class="shrink-0"
+                >
+                  待同步
+                </UBadge>
+              </div>
 
-            <UBadge
-              v-if="showProjectBadge"
-              color="neutral"
-              variant="soft"
-              size="xs"
-              class="max-w-28"
-            >
-              {{ task.projectName }}
-            </UBadge>
+              <!-- 移动端第二行紧凑元数据：编号 + 状态圆点与文字 + 可选项目徽章 + 阻塞标记 -->
+              <div class="flex flex-wrap items-center gap-1.5 sm:hidden">
+                <span class="font-mono text-xs text-muted tabular-nums">
+                  {{ row.task.shortKey || row.task.displayKey }}
+                </span>
 
-            <UBadge
-              v-if="task.unresolvedBlockerCount > 0"
-              color="error"
-              variant="subtle"
-              size="xs"
-              class="tabular-nums"
-            >
-              阻塞 {{ task.unresolvedBlockerCount }}
-            </UBadge>
+                <span class="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs/4 bg-elevated text-default">
+                  <TaskStateIcon :category="row.task.stateCategory" :color="row.task.stateColor" size="xs" />
+                  <span class="truncate">{{ row.task.stateName }}</span>
+                </span>
 
-            <TaskLabelBadge
-              v-for="label in sliceVisibleLabels(task.labels, 2).visible"
-              :key="label.id"
-              :label="label"
-              size="xs"
-              class="max-w-24"
-            />
-            <span
-              v-if="sliceVisibleLabels(task.labels, 2).overflowCount > 0"
-              class="text-xs text-muted tabular-nums"
-            >
-              +{{ sliceVisibleLabels(task.labels, 2).overflowCount }}
-            </span>
+                <UBadge
+                  v-if="showProjectBadge"
+                  color="neutral"
+                  variant="soft"
+                  size="xs"
+                  class="max-w-28"
+                >
+                  {{ row.task.projectName }}
+                </UBadge>
+
+                <UBadge
+                  v-if="row.task.unresolvedBlockerCount > 0"
+                  color="error"
+                  variant="subtle"
+                  size="xs"
+                  class="tabular-nums"
+                >
+                  阻塞 {{ row.task.unresolvedBlockerCount }}
+                </UBadge>
+
+                <TaskLabelBadge
+                  v-for="label in sliceVisibleLabels(row.task.labels, 2).visible"
+                  :key="label.id"
+                  :label="label"
+                  size="xs"
+                  max-width-class="max-w-24"
+                />
+                <span
+                  v-if="sliceVisibleLabels(row.task.labels, 2).overflowCount > 0"
+                  class="shrink-0 rounded-md bg-elevated px-1.5 py-0.5 text-xs/4 text-muted tabular-nums"
+                  :title="formatHiddenLabelsTitle(row.task.labels, 2)"
+                >
+                  +{{ sliceVisibleLabels(row.task.labels, 2).overflowCount }}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
 
         <!-- 桌面端右侧元数据区：统一 12px 字号、22px 高度，并通过定宽列对齐消除行间左右晃动 -->
         <div class="hidden sm:flex items-center gap-2 shrink-0">
           <div
-            v-if="task.labels && task.labels.length > 0"
-            class="hidden xl:flex items-center gap-1 max-w-48"
+            v-if="row.task.labels && row.task.labels.length > 0"
+            class="hidden xl:flex min-w-0 shrink-0 items-center justify-end gap-1 max-w-60 overflow-hidden"
           >
             <TaskLabelBadge
-              v-for="label in sliceVisibleLabels(task.labels, 2).visible"
+              v-for="label in sliceVisibleLabels(row.task.labels, 2).visible"
               :key="label.id"
               :label="label"
               size="xs"
-              class="max-w-22"
+              max-width-class="max-w-24"
             />
             <span
-              v-if="sliceVisibleLabels(task.labels, 2).overflowCount > 0"
-              class="shrink-0 text-xs text-muted tabular-nums"
+              v-if="sliceVisibleLabels(row.task.labels, 2).overflowCount > 0"
+              class="shrink-0 rounded-md bg-elevated px-1.5 py-0.5 text-xs/4 text-muted tabular-nums"
+              :title="formatHiddenLabelsTitle(row.task.labels, 2)"
             >
-              +{{ sliceVisibleLabels(task.labels, 2).overflowCount }}
+              +{{ sliceVisibleLabels(row.task.labels, 2).overflowCount }}
             </span>
           </div>
           <UBadge
-            v-if="task.unresolvedBlockerCount > 0"
+            v-if="row.task.unresolvedBlockerCount > 0"
             color="error"
             variant="subtle"
             size="sm"
             class="tabular-nums"
           >
-            阻塞 {{ task.unresolvedBlockerCount }}
+            阻塞 {{ row.task.unresolvedBlockerCount }}
           </UBadge>
 
           <UBadge
-            v-if="task.childTotal > 0"
+            v-if="row.task.childTotal > 0"
             color="neutral"
             variant="outline"
             size="sm"
             class="inline-flex font-mono tabular-nums"
           >
-            {{ task.childDone }}/{{ task.childTotal }}
+            {{ row.task.childDone }}/{{ row.task.childTotal }}
           </UBadge>
 
           <UBadge
@@ -248,29 +483,29 @@ function handleJumpSubmit() {
             size="sm"
             class="hidden md:inline-flex max-w-28"
           >
-            {{ task.projectName }}
+            {{ row.task.projectName }}
           </UBadge>
 
           <span
             class="inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-0.5 text-xs/4 bg-elevated text-default min-w-[4.75rem]"
           >
-            <TaskStateIcon :category="task.stateCategory" :color="task.stateColor" size="xs" />
-            <span class="truncate">{{ task.stateName }}</span>
+            <TaskStateIcon :category="row.task.stateCategory" :color="row.task.stateColor" size="xs" />
+            <span class="truncate">{{ row.task.stateName }}</span>
           </span>
 
-          <span class="flex w-5 items-center justify-center shrink-0" :title="`优先级：${PRIORITY_META[task.priority].label}`">
-            <TaskPriorityIcon :priority="task.priority" size-class="size-4" />
+          <span class="flex w-5 items-center justify-center shrink-0" :title="`优先级：${PRIORITY_META[row.task.priority].label}`">
+            <TaskPriorityIcon :priority="row.task.priority" size-class="size-4" />
           </span>
 
           <div class="hidden lg:flex w-24 justify-end shrink-0">
             <UBadge
-              v-if="task.assigneeName"
-              :color="task.assigneeKind === 'Agent' ? 'primary' : 'neutral'"
+              v-if="row.task.assigneeName"
+              :color="row.task.assigneeKind === 'Agent' ? 'primary' : 'neutral'"
               variant="subtle"
               size="sm"
               class="max-w-full"
             >
-              {{ task.assigneeName }}
+              {{ row.task.assigneeName }}
             </UBadge>
             <span v-else class="text-xs text-muted/60 px-1">—</span>
           </div>

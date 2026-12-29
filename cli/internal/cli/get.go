@@ -50,7 +50,11 @@ func newGetTasksCmd(profileFlag *string) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return renderTaskDetail(cmd, client, format, task)
+				if err := renderTaskDetail(cmd, client, format, task); err != nil {
+					return err
+				}
+				maybePrintContextHint(cmd, *profileFlag, opts.outputFormat, task.ProjectId.String())
+				return nil
 			}
 
 			return executeTaskListQuery(cmd, *profileFlag, opts)
@@ -59,7 +63,9 @@ func newGetTasksCmd(profileFlag *string) *cobra.Command {
 
 	cmd.Flags().StringVarP(&opts.outputFormat, "output", "o", string(output.FormatTable), "Output format: table|wide|json|yaml|md")
 	cmd.Flags().StringVarP(&opts.project, "project", "p", "", "Filter by project key prefix or ID")
+	cmd.Flags().BoolVar(&opts.allProjects, "all-projects", false, "Ignore default/bound project filter and query across all projects")
 	cmd.Flags().StringVar(&opts.jql, "jql", "", "Filter using JQL query")
+	cmd.Flags().StringArrayVar(&opts.labels, "label", nil, "Filter by label (',' = OR, '+' = AND, e.g. inbox,idea or bug+urgent)")
 	cmd.Flags().StringVar(&opts.category, "category", "", "Filter by state category: Open|Active|Closed")
 	cmd.Flags().BoolVar(&opts.readyOnly, "ready", false, "Show only tasks with no unresolved blockers")
 	cmd.Flags().StringVar(&opts.cycle, "cycle", "", "Filter by cycle name or ID")
@@ -72,7 +78,10 @@ func newGetTasksCmd(profileFlag *string) *cobra.Command {
 }
 
 func newGetProjectsCmd(profileFlag *string) *cobra.Command {
-	var outputFormat string
+	var (
+		outputFormat string
+		starredOnly  bool
+	)
 	cmd := &cobra.Command{
 		Use:     "projects",
 		Aliases: []string{"p", "project"},
@@ -90,10 +99,20 @@ func newGetProjectsCmd(profileFlag *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if starredOnly {
+				filtered := make([]api.ProjectResponse, 0, len(projects))
+				for _, p := range projects {
+					if p.IsStarred != nil && *p.IsStarred {
+						filtered = append(filtered, p)
+					}
+				}
+				projects = filtered
+			}
 			return render.RenderProjects(cmd.OutOrStdout(), format, projects)
 		},
 	}
 	cmd.Flags().StringVarP(&outputFormat, "output", "o", string(output.FormatTable), "Output format: table|wide|json|yaml")
+	cmd.Flags().BoolVar(&starredOnly, "starred", false, "Only show starred projects")
 	return cmd
 }
 
@@ -265,7 +284,11 @@ func newViewCmd(profileFlag *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return renderTaskDetail(cmd, client, format, task)
+			if err := renderTaskDetail(cmd, client, format, task); err != nil {
+				return err
+			}
+			maybePrintContextHint(cmd, *profileFlag, outputFormat, task.ProjectId.String())
+			return nil
 		},
 	}
 	cmd.Flags().StringVarP(&outputFormat, "output", "o", string(output.FormatTable), "Output format: table|wide|json|yaml|md")

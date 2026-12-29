@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Noa.Atlas.Modules.Issues.Domain;
-using Noa.Atlas.Modules.Issues.Features.Common;
 
 namespace Noa.Atlas.Modules.Issues.Data.Configurations;
 
@@ -17,6 +16,11 @@ public sealed class TaskItemConfiguration : IEntityTypeConfiguration<TaskItem>
         e.Property(x => x.Emoji).HasMaxLength(16);
         e.Property(x => x.Resolution).HasConversion<string>().HasMaxLength(24).IsRequired();
         e.Property(x => x.Priority).HasConversion<string>().HasMaxLength(16).IsRequired();
+        e.Property(x => x.MetadataJson)
+            .HasColumnName("metadata")
+            .HasColumnType("jsonb")
+            .HasDefaultValueSql("'{}'::jsonb")
+            .IsRequired();
 
         e.HasIndex(x => x.Number).IsUnique();
         e.HasIndex(x => new { x.NamespaceProjectId, x.SeqNum }).IsUnique();
@@ -27,6 +31,7 @@ public sealed class TaskItemConfiguration : IEntityTypeConfiguration<TaskItem>
         e.HasIndex(x => new { x.UpdatedAt, x.Id });
         e.HasIndex(x => x.ParentTaskId);
         e.HasIndex(x => x.AssigneePrincipalId);
+        e.HasIndex(x => x.MetadataJson).HasMethod("gin").HasDatabaseName("ix_tasks_metadata_gin");
 
         e.HasOne(x => x.Project)
             .WithMany(x => x.OwnedTasks)
@@ -143,9 +148,13 @@ public sealed class TaskActivityConfiguration : IEntityTypeConfiguration<TaskAct
         e.Property(x => x.Field).HasMaxLength(64);
         e.Property(x => x.OldValue).HasMaxLength(512);
         e.Property(x => x.NewValue).HasMaxLength(512);
-        e.Property(x => x.CoAuthorType).HasMaxLength(CoAuthorContextAccessor.MaxTypeLength);
-        e.Property(x => x.CoAuthorName).HasMaxLength(CoAuthorContextAccessor.MaxNameLength);
+        e.Property(x => x.MetadataJson)
+            .HasColumnName("metadata")
+            .HasColumnType("jsonb")
+            .HasDefaultValueSql("'{}'::jsonb")
+            .IsRequired();
         e.HasIndex(x => new { x.TaskId, x.CreatedAt, x.Id });
+        e.HasIndex(x => x.MetadataJson).HasMethod("gin").HasDatabaseName("ix_task_activities_metadata_gin");
         e.HasOne(x => x.Task)
             .WithMany()
             .HasForeignKey(x => x.TaskId)

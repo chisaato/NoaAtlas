@@ -370,27 +370,7 @@ public sealed class WorkspacePermissionsTests
         var betaPrincipalsAfter = await ownerBetaClient.GetFromJsonAsync<JsonElement>("/api/principals");
         Assert.Contains(betaPrincipalsAfter.EnumerateArray(), p => p.GetProperty("id").GetGuid() == agentId);
 
-        // 4. MCP quick_capture 对无权项目拒绝写入
-        var mcpRes = await peerClient.PostAsJsonAsync("/api/mcp", new
-        {
-            jsonrpc = "2.0",
-            id = 1,
-            method = "tools/call",
-            @params = new
-            {
-                name = "quick_capture",
-                arguments = new
-                {
-                    title = "Unauthorized capture",
-                    projectKey = "BETA"
-                }
-            }
-        });
-        Assert.Equal(HttpStatusCode.OK, mcpRes.StatusCode);
-        var mcpBody = await mcpRes.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.True(mcpBody.GetProperty("result").GetProperty("isError").GetBoolean());
-
-        // 5. 可以删除非默认且非唯一的 Workspace
+        // 4. 可以删除非默认且非唯一的 Workspace
         Assert.Equal(HttpStatusCode.NoContent, (await ownerClient.DeleteAsync($"/api/workspaces/{betaWsId}")).StatusCode);
     }
 
