@@ -27,8 +27,7 @@ export default defineNuxtConfig({
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
         { name: 'color-scheme', content: 'light dark' },
         { name: 'description', content: '个人与小团队项目任务管理与速记工作台' },
-        { name: 'theme-color', content: '#f8fafc', media: '(prefers-color-scheme: light)' },
-        { name: 'theme-color', content: '#111520', media: '(prefers-color-scheme: dark)' },
+        { name: 'theme-color', content: '#111520' },
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
         { name: 'apple-mobile-web-app-title', content: 'Noa.Atlas' },
@@ -40,6 +39,12 @@ export default defineNuxtConfig({
         { rel: 'icon', type: 'image/svg+xml', href: '/icon.svg' },
         { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico', sizes: 'any' },
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' }
+      ],
+      script: [
+        {
+          // 首屏挂载前同步 theme-color，避免系统配色与 nuxt-color-mode 偏好不一致时闪现白条
+          innerHTML: "(()=>{try{const s=localStorage.getItem('nuxt-color-mode')||'system';const d=s==='dark'||(s!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);const c=d?'#111520':'#f8fafc';const ms=document.head.querySelectorAll('meta[name=\"theme-color\"]');let m=ms[0];if(!m){m=document.createElement('meta');m.setAttribute('name','theme-color');document.head.appendChild(m);}m.removeAttribute('media');m.setAttribute('content',c);for(let i=1;i<ms.length;i++)ms[i].remove();}catch{}})();"
+        }
       ]
     }
   },

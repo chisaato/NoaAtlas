@@ -44,6 +44,7 @@
 
 /* 移动端与 PWA 全局适配基线 */
 html {
+  background-color: var(--ui-bg);
   -webkit-tap-highlight-color: transparent;
   text-size-adjust: 100%;
   overscroll-behavior-y: none;
