@@ -143,9 +143,12 @@ export function useWorkspaceBulkActions(options: UseWorkspaceBulkActionsOptions)
 
   return {
     selectedIds: selection.selectedIds,
+    selectionMode: selection.selectionMode,
     selectedTasks,
     busy,
     progress,
+    enterSelectionMode: selection.enterSelectionMode,
+    exitSelectionMode: selection.exitSelectionMode,
     toggleSelect,
     toggleSelectAll,
     clear: selection.clear,

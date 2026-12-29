@@ -19,6 +19,7 @@ const props = withDefaults(defineProps<{
   compact?: boolean
   hierarchyMode?: TaskListHierarchyMode
   selectable?: boolean
+  selectionMode?: boolean
   selectedIds?: ReadonlySet<string>
   page?: number
   pageSize?: ListPageSize
@@ -28,6 +29,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   hierarchyMode: undefined,
   selectable: false,
+  selectionMode: false,
   selectedIds: undefined,
   page: 1,
   pageSize: DEFAULT_LIST_PAGE_SIZE,
@@ -41,6 +43,7 @@ const emit = defineEmits<{
   toggleComplete: [task: TaskItem]
   toggleSelect: [task: TaskItem, shiftKey: boolean]
   toggleSelectAll: [tasks: TaskItem[]]
+  enterSelection: [task: TaskItem]
   'update:hierarchyMode': [mode: TaskListHierarchyMode]
   'update:page': [page: number]
   'update:pageSize': [size: ListPageSize]
@@ -77,12 +80,92 @@ const selectedInListCount = computed(() =>
   selectableTasks.value.filter(t => props.selectedIds?.has(t.id)).length
 )
 const hasAnySelected = computed(() => (props.selectedIds?.size ?? 0) > 0)
+const isSelectionActive = computed(() => props.selectionMode || hasAnySelected.value)
 const allVisibleSelected = computed(() =>
   selectableTasks.value.length > 0 && selectedInListCount.value === selectableTasks.value.length
 )
 const someVisibleSelected = computed(() =>
   selectedInListCount.value > 0 && !allVisibleSelected.value
 )
+
+const LONG_PRESS_MS = 400
+const LONG_PRESS_MOVE_THRESHOLD_PX = 10
+let longPressTimer: ReturnType<typeof setTimeout> | null = null
+let suppressClickResetTimer: ReturnType<typeof setTimeout> | null = null
+let longPressStartX = 0
+let longPressStartY = 0
+let suppressNextClick = false
+
+function cancelLongPress() {
+  if (longPressTimer !== null) {
+    clearTimeout(longPressTimer)
+    longPressTimer = null
+  }
+}
+
+function handleRowPointerDown(row: WbsTreeRow, event: PointerEvent) {
+  cancelLongPress()
+  if (event.pointerType !== 'touch' || !props.selectable || isSelectionActive.value) return
+  if (row.task.id.startsWith('local-')) return
+
+  longPressStartX = event.clientX
+  longPressStartY = event.clientY
+  longPressTimer = setTimeout(() => {
+    longPressTimer = null
+    suppressNextClick = true
+    if (suppressClickResetTimer !== null) clearTimeout(suppressClickResetTimer)
+    suppressClickResetTimer = setTimeout(() => {
+      suppressNextClick = false
+      suppressClickResetTimer = null
+    }, 600)
+    try {
+      navigator.vibrate?.(10)
+    } catch {
+      // 忽略不支持震动 API 的环境
+    }
+    emit('enterSelection', row.task)
+  }, LONG_PRESS_MS)
+}
+
+function handleRowPointerMove(event: PointerEvent) {
+  if (longPressTimer === null) return
+  const dx = event.clientX - longPressStartX
+  const dy = event.clientY - longPressStartY
+  if (Math.hypot(dx, dy) > LONG_PRESS_MOVE_THRESHOLD_PX) {
+    cancelLongPress()
+  }
+}
+
+function handleRowContextMenu(event: MouseEvent) {
+  if (suppressNextClick || longPressTimer !== null) {
+    event.preventDefault()
+  }
+}
+
+function handleRowClick(row: WbsTreeRow, event: MouseEvent) {
+  if (suppressNextClick) {
+    suppressNextClick = false
+    if (suppressClickResetTimer !== null) {
+      clearTimeout(suppressClickResetTimer)
+      suppressClickResetTimer = null
+    }
+    return
+  }
+  if (props.selectable && isSelectionActive.value) {
+    if (row.task.id.startsWith('local-')) return
+    emit('toggleSelect', row.task, event.shiftKey)
+    return
+  }
+  emit('select', row.task)
+}
+
+onUnmounted(() => {
+  cancelLongPress()
+  if (suppressClickResetTimer !== null) {
+    clearTimeout(suppressClickResetTimer)
+    suppressClickResetTimer = null
+  }
+})
 
 function isRowSelected(taskId: string): boolean {
   return props.selectedIds?.has(taskId) ?? false
@@ -200,7 +283,7 @@ function handleJumpSubmit() {
     <div v-else class="divide-y divide-default">
       <!-- 存在可折叠 WBS 父节点或已开启多选时的极简工具条 -->
       <div
-        v-if="hasCollapsibleParents || (selectable && hasAnySelected)"
+        v-if="hasCollapsibleParents || (selectable && isSelectionActive)"
         class="flex flex-wrap items-center justify-between gap-2 bg-elevated/30 px-3 sm:px-4 py-1.5 text-xs text-muted"
       >
         <div class="flex items-center gap-2">
@@ -215,7 +298,7 @@ function handleJumpSubmit() {
               class="flex size-4 items-center justify-center rounded border transition-colors"
               :class="allVisibleSelected || someVisibleSelected
                 ? 'border-primary bg-primary text-inverted'
-                : 'border-muted bg-default'"
+                : 'border-accented bg-elevated/40'"
             >
               <UIcon
                 v-if="allVisibleSelected"
@@ -270,21 +353,28 @@ function handleJumpSubmit() {
         class="group flex items-start sm:items-center gap-2 sm:gap-3 px-3 sm:px-4 transition-colors cursor-pointer"
         :class="[
           compact ? 'py-2' : 'py-2.5',
+          isSelectionActive ? 'select-none sm:select-auto' : '',
           isRowSelected(row.task.id)
             ? 'bg-primary/6 hover:bg-primary/10'
             : (row.depth > 0 ? 'bg-elevated/20 hover:bg-elevated/55' : 'hover:bg-elevated/50')
         ]"
-        @click="emit('select', row.task)"
+        @pointerdown="handleRowPointerDown(row, $event)"
+        @pointermove="handleRowPointerMove($event)"
+        @pointerup="cancelLongPress()"
+        @pointercancel="cancelLongPress()"
+        @contextmenu="handleRowContextMenu($event)"
+        @click="handleRowClick(row, $event)"
       >
         <button
           v-if="selectable"
           type="button"
-          class="flex size-5 mt-1 sm:mt-0 shrink-0 items-center justify-center rounded transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          class="size-10 -ml-2 -my-1.5 sm:size-6 sm:ml-0 sm:my-0 shrink-0 items-center justify-center rounded transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           :class="[
+            isSelectionActive ? 'flex' : 'hidden sm:flex',
             row.task.id.startsWith('local-') ? 'opacity-25 cursor-not-allowed' : (
-              isRowSelected(row.task.id) || hasAnySelected
+              isRowSelected(row.task.id) || isSelectionActive
                 ? 'opacity-100'
-                : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100'
+                : 'sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100'
             )
           ]"
           :disabled="row.task.id.startsWith('local-')"
@@ -295,7 +385,7 @@ function handleJumpSubmit() {
             class="flex size-4 items-center justify-center rounded border transition-colors"
             :class="isRowSelected(row.task.id)
               ? 'border-primary bg-primary text-inverted'
-              : 'border-muted/70 bg-default hover:border-primary'"
+              : 'border-accented bg-elevated/40 hover:border-primary'"
           >
             <UIcon v-if="isRowSelected(row.task.id)" name="i-lucide-check" class="size-3" />
           </span>
@@ -329,7 +419,8 @@ function handleJumpSubmit() {
 
             <button
               type="button"
-              class="flex size-11 -ml-2.5 -my-1.5 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:size-7 sm:-ml-1 sm:my-0"
+              class="size-11 -ml-2.5 -my-1.5 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:size-7 sm:-ml-1 sm:my-0"
+              :class="selectable && isSelectionActive ? 'hidden sm:flex' : 'flex'"
               :aria-label="row.task.stateCategory === 'Closed' ? '重新打开任务' : '标记为已完成'"
               @click.stop="emit('toggleComplete', row.task)"
             >

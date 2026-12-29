@@ -62,6 +62,19 @@ export async function runWithConcurrency<T, R>(
 export function useTaskBulkSelection() {
   const selectedIds = ref<Set<string>>(new Set())
   const lastClickedId = ref<string | null>(null)
+  const selectionMode = ref(false)
+
+  function enterSelectionMode(initialTask?: TaskItem) {
+    selectionMode.value = true
+    if (initialTask && isSelectableTask(initialTask)) {
+      if (!selectedIds.value.has(initialTask.id)) {
+        const next = new Set(selectedIds.value)
+        next.add(initialTask.id)
+        selectedIds.value = next
+      }
+      lastClickedId.value = initialTask.id
+    }
+  }
 
   function toggleSelect(task: TaskItem, orderedTasks: readonly TaskItem[], shiftKey = false) {
     if (!isSelectableTask(task)) return
@@ -126,11 +139,19 @@ export function useTaskBulkSelection() {
       selectedIds.value = new Set()
     }
     lastClickedId.value = null
+    selectionMode.value = false
+  }
+
+  function exitSelectionMode() {
+    clear()
   }
 
   return {
     selectedIds,
     lastClickedId,
+    selectionMode,
+    enterSelectionMode,
+    exitSelectionMode,
     toggleSelect,
     toggleSelectAll,
     pruneToTasks,

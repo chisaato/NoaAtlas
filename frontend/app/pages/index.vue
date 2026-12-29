@@ -834,7 +834,7 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
           <UButton size="sm" color="primary" icon="i-lucide-plus" label="新建项目" @click="openCreateProject" />
         </div>
 
-        <div v-else class="space-y-3 pb-safe-4">
+        <div v-else class="space-y-3" :class="bulk.selectedTasks.value.length > 0 ? 'pb-[calc(9.5rem+env(safe-area-inset-bottom,0px))] sm:pb-24' : 'pb-safe-4'">
           <UAlert
             v-if="jqlError"
             color="error"
@@ -853,14 +853,22 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
                 @update:model-value="handleSortFieldChange"
                 @toggle-dir="ws.toggleTaskSortDir()"
               />
-              <UButton
-                v-if="!isDefaultSort"
-                size="xs"
-                color="neutral"
-                variant="ghost"
-                label="重置"
-                @click="ws.setTaskSort(DEFAULT_TASK_SORT.field, DEFAULT_TASK_SORT.dir)"
-              />
+              <div class="flex items-center gap-1.5">
+                <UButton
+                  v-if="!isDefaultSort"
+                  size="xs" color="neutral" variant="ghost" label="重置"
+                  @click="ws.setTaskSort(DEFAULT_TASK_SORT.field, DEFAULT_TASK_SORT.dir)"
+                />
+                <UButton
+                  v-if="sortedTasks.length > 0"
+                  size="xs"
+                  :color="bulk.selectionMode.value || bulk.selectedTasks.value.length > 0 ? 'primary' : 'neutral'"
+                  :variant="bulk.selectionMode.value || bulk.selectedTasks.value.length > 0 ? 'soft' : 'outline'"
+                  :icon="bulk.selectionMode.value || bulk.selectedTasks.value.length > 0 ? 'i-lucide-check' : 'i-lucide-list-checks'"
+                  :label="bulk.selectionMode.value || bulk.selectedTasks.value.length > 0 ? '完成' : '多选'"
+                  @click="bulk.selectionMode.value || bulk.selectedTasks.value.length > 0 ? bulk.exitSelectionMode() : bulk.enterSelectionMode()"
+                />
+              </div>
             </div>
 
             <TaskListView
@@ -869,6 +877,7 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
               :show-project-badge="ws.scopeKind.value === 'cycle'"
               :compact="ws.compactDensity.value"
               :selectable="true"
+              :selection-mode="bulk.selectionMode.value"
               :selected-ids="bulk.selectedIds.value"
               :page="listPage"
               :page-size="listPageSize"
@@ -879,6 +888,7 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
               @toggle-complete="handleToggleComplete"
               @toggle-select="bulk.toggleSelect"
               @toggle-select-all="bulk.toggleSelectAll"
+              @enter-selection="bulk.enterSelectionMode"
               @update:page="goToListPage"
               @update:page-size="setListPageSize"
             />
@@ -945,6 +955,7 @@ const columnAxisItems: Array<{ label: string; value: ColumnAxis }> = [
                       :compact="ws.compactDensity.value"
                       :hierarchy-mode="ws.groupBy.value === 'none' ? undefined : 'flat'"
                       :selectable="true"
+                      :selection-mode="bulk.selectionMode.value"
                       :selected-ids="bulk.selectedIds.value"
                       :page="listPage"
                       :page-size="listPageSize"

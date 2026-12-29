@@ -71,6 +71,40 @@ describe('useTaskBulkSelection', () => {
 
     sel.clear()
     expect(sel.selectedIds.value.size).toBe(0)
+    expect(sel.selectionMode.value).toBe(false)
+  })
+
+  it('manages selectionMode lifecycle with enterSelectionMode, exitSelectionMode, and clear', () => {
+    const tasks = [makeTask('t1'), makeTask('local-1'), makeTask('t2')]
+    const sel = useTaskBulkSelection()
+
+    expect(sel.selectionMode.value).toBe(false)
+
+    sel.enterSelectionMode()
+    expect(sel.selectionMode.value).toBe(true)
+    expect(sel.selectedIds.value.size).toBe(0)
+
+    sel.enterSelectionMode(tasks[1])
+    expect(sel.selectionMode.value).toBe(true)
+    expect(sel.selectedIds.value.size).toBe(0)
+
+    sel.enterSelectionMode(tasks[0])
+    expect([...sel.selectedIds.value]).toEqual(['t1'])
+    expect(sel.lastClickedId.value).toBe('t1')
+
+    sel.enterSelectionMode(tasks[0])
+    expect([...sel.selectedIds.value]).toEqual(['t1'])
+
+    sel.exitSelectionMode()
+    expect(sel.selectionMode.value).toBe(false)
+    expect(sel.selectedIds.value.size).toBe(0)
+    expect(sel.lastClickedId.value).toBeNull()
+
+    sel.enterSelectionMode(tasks[2])
+    expect(sel.selectionMode.value).toBe(true)
+    sel.clear()
+    expect(sel.selectionMode.value).toBe(false)
+    expect(sel.selectedIds.value.size).toBe(0)
   })
 })
 

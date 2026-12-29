@@ -137,40 +137,54 @@ function confirmDelete() {
   >
     <div
       v-if="selectedCount > 0"
-      class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-3xl rounded-lg border border-default bg-default/95 backdrop-blur shadow-xl px-3 py-2.5 flex flex-wrap items-center justify-between gap-2"
+      class="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-3xl rounded-lg border border-default bg-default/95 backdrop-blur shadow-xl px-3 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
       role="region"
       aria-label="批量操作栏"
     >
-      <div class="flex items-center gap-2 text-xs">
-        <UBadge color="primary" variant="subtle" size="sm" class="tabular-nums">
-          已选 {{ selectedCount }} 项
-        </UBadge>
-        <span v-if="busy && progress" class="text-muted tabular-nums">
-          处理中 {{ progress.done }}/{{ progress.total }}
-        </span>
-        <span v-else-if="!online" class="text-warning">
-          离线暂不可操作
-        </span>
+      <div class="flex items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2">
+          <UBadge color="primary" variant="subtle" size="sm" class="tabular-nums">
+            已选 {{ selectedCount }} 项
+          </UBadge>
+          <span v-if="busy && progress" class="text-muted tabular-nums">
+            处理中 {{ progress.done }}/{{ progress.total }}
+          </span>
+          <span v-else-if="!online" class="text-warning">
+            离线暂不可操作
+          </span>
+        </div>
+        <UButton
+          class="sm:hidden"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-x"
+          label="取消"
+          :disabled="busy"
+          @click="emit('clear')"
+        />
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5">
         <UButton
+          class="min-h-9 px-2.5 sm:min-h-0 sm:px-2"
           size="xs"
           color="primary"
           variant="soft"
           icon="i-lucide-folder-input"
-          label="移动到项目"
+          label="移动"
           :disabled="actionsDisabled || projects.length === 0"
           @click="moveModalOpen = true"
         />
 
         <UDropdownMenu :items="stateMenuItems" :disabled="actionsDisabled">
           <UButton
+            class="min-h-9 px-2.5 sm:min-h-0 sm:px-2"
             size="xs"
             color="neutral"
             variant="outline"
             icon="i-lucide-circle-check"
-            label="改状态"
+            label="状态"
             trailing-icon="i-lucide-chevron-down"
             :disabled="actionsDisabled"
           />
@@ -178,6 +192,7 @@ function confirmDelete() {
 
         <UDropdownMenu :items="priorityMenuItems" :disabled="actionsDisabled">
           <UButton
+            class="min-h-9 px-2.5 sm:min-h-0 sm:px-2"
             size="xs"
             color="neutral"
             variant="outline"
@@ -190,11 +205,12 @@ function confirmDelete() {
 
         <UPopover v-if="availableLabels.length > 0" v-model:open="labelPopoverOpen">
           <UButton
+            class="min-h-9 px-2.5 sm:min-h-0 sm:px-2"
             size="xs"
             color="neutral"
             variant="outline"
             icon="i-lucide-tags"
-            label="加标签"
+            label="标签"
             :disabled="actionsDisabled"
           />
           <template #content>
@@ -234,6 +250,7 @@ function confirmDelete() {
         </UPopover>
 
         <UButton
+          class="min-h-9 px-2.5 sm:min-h-0 sm:px-2"
           size="xs"
           color="error"
           variant="ghost"
@@ -244,6 +261,7 @@ function confirmDelete() {
         />
 
         <UButton
+          class="hidden sm:inline-flex"
           size="xs"
           color="neutral"
           variant="ghost"
