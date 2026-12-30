@@ -121,16 +121,11 @@ const taskEditPath = computed(() => {
           <UBadge v-else color="neutral" variant="soft" size="sm">一致</UBadge>
         </div>
 
-        <div class="grid gap-2.5 sm:grid-cols-2">
-          <div class="rounded-md bg-warning/8 p-2.5 space-y-1 min-w-0">
-            <div class="text-xs font-medium text-warning">本地修改</div>
-            <pre class="max-h-36 overflow-y-auto whitespace-pre-wrap break-words font-sans text-xs text-default">{{ f.localValue }}</pre>
-          </div>
-          <div class="rounded-md bg-info/8 p-2.5 space-y-1 min-w-0">
-            <div class="text-xs font-medium text-info">云端最新</div>
-            <pre class="max-h-36 overflow-y-auto whitespace-pre-wrap break-words font-sans text-xs text-default">{{ f.remoteValue }}</pre>
-          </div>
-        </div>
+        <TextDiffViewer
+          :remote-text="f.remoteValue"
+          :local-text="f.localValue"
+          default-mode="unified"
+        />
       </div>
     </div>
 

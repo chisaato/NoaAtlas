@@ -12,7 +12,9 @@ import {
   BUBBLE_TOOLBAR_ITEMS,
   createProtectedImageExtension,
   createTaskReferenceExtension,
+  evaluateEditorMarkdownUpdate,
   extractImageFilesFromDataTransfer,
+  resolveFlushedEditorMarkdown,
   shouldSyncExternalMarkdown
 } from '~/utils/editorExtensions'
 import { prepareImageForUpload } from '~/utils/imageCompression'
@@ -70,7 +72,16 @@ const hasRightSlot = computed(() => Boolean(slots['actions-right']))
 
 const sourceMode = ref(props.defaultMode === 'source' && !effectiveReadonly.value)
 const isEditorFocused = ref(false)
+const hasUserEdited = ref(false)
+const baselineSerializedMarkdown = ref<string | null>(null)
+const baselineRawMarkdown = ref(props.modelValue || '')
 const localMarkdown = ref(props.modelValue || '')
+
+function resetEditBaseline(nextRaw: string) {
+  hasUserEdited.value = false
+  baselineSerializedMarkdown.value = null
+  baselineRawMarkdown.value = nextRaw
+}
 const uEditorRef = ref<{ editor?: Editor | null } | null>(null)
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const uploadActionsRef = ref<{ triggerFilePicker: () => void; triggerImagePicker: () => void } | null>(null)
@@ -157,6 +168,7 @@ function handleAutocompleteSelect(item: TaskSuggestItem) {
   insertTaskReference(editor, range, item.displayKey)
   const nextMd = editor.getMarkdown()
   if (nextMd !== localMarkdown.value) {
+    hasUserEdited.value = true
     localMarkdown.value = nextMd
     emit('update:modelValue', nextMd)
   }
@@ -180,7 +192,9 @@ watch(
     closeAutocomplete()
     sourceMode.value = false
     isEditorFocused.value = false
-    localMarkdown.value = props.modelValue || ''
+    const initialRaw = props.modelValue || ''
+    resetEditBaseline(initialRaw)
+    localMarkdown.value = initialRaw
   }
 )
 
@@ -194,6 +208,7 @@ watch(
       localValue: localMarkdown.value,
       isFocused: isEditorFocused.value
     })) {
+      resetEditBaseline(normalized)
       localMarkdown.value = normalized
     }
     if (sourceMode.value) {
@@ -218,13 +233,24 @@ watch(sourceMode, (isSource) => {
 
 function handleEditorUpdate(val: unknown) {
   const next = typeof val === 'string' ? val : ''
-  if (next === localMarkdown.value) return
-  localMarkdown.value = next
-  emit('update:modelValue', next)
+  const result = evaluateEditorMarkdownUpdate({
+    nextMarkdown: next,
+    rawModelValue: baselineRawMarkdown.value,
+    localMarkdown: localMarkdown.value,
+    baselineSerialized: baselineSerializedMarkdown.value,
+    isFocused: isEditorFocused.value,
+    hasUserEdited: hasUserEdited.value
+  })
+  baselineSerializedMarkdown.value = result.nextBaselineSerialized
+  hasUserEdited.value = result.nextHasUserEdited
+  if (result.ignore || result.emittedValue === null) return
+  localMarkdown.value = result.emittedValue
+  emit('update:modelValue', result.emittedValue)
 }
 
 function handleSourceInput(event: Event) {
   const next = (event.target as HTMLTextAreaElement).value
+  hasUserEdited.value = next !== baselineRawMarkdown.value
   localMarkdown.value = next
   emit('update:modelValue', next)
   autoResizeTextarea()
@@ -232,12 +258,22 @@ function handleSourceInput(event: Event) {
 
 function handleFocus() {
   isEditorFocused.value = true
+  if (!hasUserEdited.value && baselineSerializedMarkdown.value === null && uEditorRef.value?.editor) {
+    baselineSerializedMarkdown.value = uEditorRef.value.editor.getMarkdown()
+  }
 }
 
 function handleBlur() {
   isEditorFocused.value = false
   closeAutocomplete()
   if (isCompact.value || pickingFile.value || effectiveReadonly.value) return
+  if (
+    !hasUserEdited.value
+    || localMarkdown.value === baselineRawMarkdown.value
+    || (baselineSerializedMarkdown.value !== null && localMarkdown.value === baselineSerializedMarkdown.value)
+  ) {
+    return
+  }
   emit('save', localMarkdown.value)
 }
 
@@ -318,6 +354,7 @@ async function uploadSingleFile(rawFile: File): Promise<boolean> {
         .run()
     }
     const nextMd = editor.getMarkdown()
+    hasUserEdited.value = true
     localMarkdown.value = nextMd
     emit('update:modelValue', nextMd)
     if (!isCompact.value) {
@@ -334,6 +371,7 @@ async function uploadSingleFile(rawFile: File): Promise<boolean> {
     el?.selectionStart ?? null,
     el?.selectionEnd ?? null
   )
+  hasUserEdited.value = true
   localMarkdown.value = value
   emit('update:modelValue', value)
   if (!isCompact.value) {
@@ -422,19 +460,26 @@ const uEditorProps = computed(() => ({
 }))
 
 function flushPendingContent(): string {
-  const editor = uEditorRef.value?.editor
-  const next = sourceMode.value
-    ? (textareaRef.value?.value ?? localMarkdown.value)
-    : (editor ? editor.getMarkdown() : localMarkdown.value)
-  if (next !== localMarkdown.value) {
-    localMarkdown.value = next
-    emit('update:modelValue', next)
+  const { value, shouldEmit } = resolveFlushedEditorMarkdown({
+    sourceMode: sourceMode.value,
+    isFocused: isEditorFocused.value,
+    hasUserEdited: hasUserEdited.value,
+    rawModelValue: baselineRawMarkdown.value,
+    localMarkdown: localMarkdown.value,
+    baselineSerialized: baselineSerializedMarkdown.value,
+    readSourceValue: () => textareaRef.value?.value ?? localMarkdown.value,
+    readEditorMarkdown: () => uEditorRef.value?.editor?.getMarkdown() ?? localMarkdown.value
+  })
+  if (shouldEmit) {
+    localMarkdown.value = value
+    emit('update:modelValue', value)
   }
-  return next
+  return value
 }
 
 function resetAfterSubmit() {
   sourceMode.value = false
+  resetEditBaseline('')
   uploadError.value = null
   closeAutocomplete()
   localMarkdown.value = ''

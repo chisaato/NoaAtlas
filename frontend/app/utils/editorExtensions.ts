@@ -43,6 +43,118 @@ export function shouldSyncExternalMarkdown(params: {
   return true
 }
 
+export interface EditorMarkdownUpdateEvaluation {
+  ignore: boolean
+  nextBaselineSerialized: string | null
+  nextHasUserEdited: boolean
+  emittedValue: string | null
+}
+
+// 区分 TipTap 初始化/聚焦规范化回调与真实用户编辑，避免列表补空行等规范化差异触发幽灵 dirty
+export function evaluateEditorMarkdownUpdate(params: {
+  nextMarkdown: string
+  rawModelValue: string
+  localMarkdown: string
+  baselineSerialized: string | null
+  isFocused: boolean
+  hasUserEdited: boolean
+}): EditorMarkdownUpdateEvaluation {
+  const { nextMarkdown, rawModelValue, localMarkdown, baselineSerialized, isFocused, hasUserEdited } = params
+
+  if (!isFocused && !hasUserEdited) {
+    return {
+      ignore: true,
+      nextBaselineSerialized: nextMarkdown,
+      nextHasUserEdited: false,
+      emittedValue: null
+    }
+  }
+
+  if (baselineSerialized !== null && nextMarkdown === baselineSerialized) {
+    if (localMarkdown !== rawModelValue || hasUserEdited) {
+      return {
+        ignore: false,
+        nextBaselineSerialized: baselineSerialized,
+        nextHasUserEdited: false,
+        emittedValue: rawModelValue
+      }
+    }
+    return {
+      ignore: true,
+      nextBaselineSerialized: baselineSerialized,
+      nextHasUserEdited: false,
+      emittedValue: null
+    }
+  }
+
+  if (nextMarkdown === localMarkdown) {
+    return {
+      ignore: true,
+      nextBaselineSerialized: baselineSerialized,
+      nextHasUserEdited: hasUserEdited,
+      emittedValue: null
+    }
+  }
+
+  return {
+    ignore: false,
+    nextBaselineSerialized: baselineSerialized,
+    nextHasUserEdited: true,
+    emittedValue: nextMarkdown
+  }
+}
+
+export function resolveFlushedEditorMarkdown(params: {
+  sourceMode: boolean
+  isFocused: boolean
+  hasUserEdited: boolean
+  rawModelValue: string
+  localMarkdown: string
+  baselineSerialized: string | null
+  readSourceValue: () => string
+  readEditorMarkdown: () => string
+}): { value: string; shouldEmit: boolean } {
+  const {
+    sourceMode,
+    isFocused,
+    hasUserEdited,
+    rawModelValue,
+    localMarkdown,
+    baselineSerialized,
+    readSourceValue,
+    readEditorMarkdown
+  } = params
+
+  if (sourceMode) {
+    const next = readSourceValue()
+    return {
+      value: next,
+      shouldEmit: next !== localMarkdown
+    }
+  }
+
+  // 仅浏览未聚焦且未编辑时，绝不触发 editor.getMarkdown() 以免规范化补空行污染草稿
+  if (!hasUserEdited && !isFocused) {
+    return {
+      value: localMarkdown,
+      shouldEmit: false
+    }
+  }
+
+  const next = readEditorMarkdown()
+  if (baselineSerialized !== null && next === baselineSerialized) {
+    return {
+      value: rawModelValue,
+      shouldEmit: localMarkdown !== rawModelValue
+    }
+  }
+
+  return {
+    value: next,
+    shouldEmit: next !== localMarkdown
+  }
+}
+
 export function extractImageFilesFromDataTransfer(dt: DataTransfer | null | undefined): File[] {
   if (!dt) return []
   const files: File[] = []
