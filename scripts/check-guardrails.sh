@@ -5,13 +5,14 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 DEFAULT_MAX_LINES=800
+WARN_MAX_LINES=760
 declare -A RATCHET_LIMITS=(
   ["frontend/app/pages/index.vue"]=1120
 )
 
 failed=0
 
-echo "[guardrails] Checking non-generated source file line counts (default <= ${DEFAULT_MAX_LINES})..."
+echo "[guardrails] Checking non-generated source file line counts (warn >= ${WARN_MAX_LINES}, default <= ${DEFAULT_MAX_LINES})..."
 for path in "${!RATCHET_LIMITS[@]}"; do
   echo "  note: legacy ratchet ${path} <= ${RATCHET_LIMITS[$path]} (ratchet-only: must only decrease)"
 done
@@ -26,6 +27,8 @@ check_file_lines() {
   if (( lines > limit )); then
     echo "  FAIL: ${rel} has ${lines} lines (limit: ${limit})" >&2
     failed=1
+  elif [[ -z "${RATCHET_LIMITS[$rel]:-}" ]] && (( lines >= WARN_MAX_LINES )); then
+    echo "  WARN: ${rel} has ${lines} lines (warn >= ${WARN_MAX_LINES}, limit: ${limit})"
   fi
 }
 

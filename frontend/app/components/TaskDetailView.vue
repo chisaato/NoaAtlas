@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import type { DropdownMenuItem } from '@nuxt/ui'
 import {
   PRIORITY_META,
   RESOLUTION_META,
-  getTaskRouteKey,
   type CycleItem,
   type PrincipalItem,
   type ProjectItem,
@@ -18,7 +16,6 @@ import {
 import { isLocalTaskId } from '~/utils/offlineOutbox'
 import {
   buildLinkOptionItems,
-  buildTaskMarkdownLink,
   parseLinkOptionValue
 } from '~/utils/taskLinks'
 import {
@@ -64,7 +61,6 @@ const emit = defineEmits<{
   loadMoreActivities: []
 }>()
 
-const toast = useToast()
 const ws = useAtlasWorkspace()
 const descEditorRef = ref<{ resetAfterSubmit: () => void; flushPendingContent?: () => string } | null>(null)
 const activityFeedRef = ref<{ resetComposer: (options?: { resetFilter?: boolean }) => void; flushCommentDraft?: () => string } | null>(null)
@@ -163,7 +159,6 @@ const linkSubmitting = ref(false)
 const moveProjectModalOpen = ref(false)
 const movingProject = ref(false)
 const deleteModalOpen = ref(false)
-const cancelDeleteBtnRef = ref<{ $el?: HTMLElement } | HTMLElement | null>(null)
 
 const {
   titleDraft,
@@ -224,17 +219,6 @@ function handleCommentInput() {
 
 function handleChildTitleInput() {
   setFieldDirty('childTitle', childTitleDraft.value.length > 0)
-}
-
-function focusCancelDelete(e: Event) {
-  e.preventDefault()
-  nextTick(() => {
-    const raw = cancelDeleteBtnRef.value
-    const el = raw && '$el' in raw ? raw.$el : raw
-    if (el instanceof HTMLElement) {
-      el.focus()
-    }
-  })
 }
 
 onMounted(() => {
@@ -343,70 +327,33 @@ watch(
   { immediate: true }
 )
 
-const saveStatusText = computed(() => {
-  if (props.saveState === 'saving') return '保存中…'
-  if (props.saveState === 'saved') return '已保存'
-  if (props.saveState === 'error') return '保存失败'
-  return ''
-})
-
 const primaryTaskKey = computed(() => props.task.shortKey || `#${props.task.number}`)
 
-const moreMenuItems = computed<DropdownMenuItem[][]>(() => [
-  [
-    {
-      label: '复制任务链接',
-      icon: 'i-lucide-link',
-      onSelect: () => { void copyTaskLink() }
-    },
-    {
-      label: '复制任务 ID',
-      icon: 'i-lucide-hash',
-      onSelect: () => { void copyTaskId() }
-    },
-    {
-      label: '复制 Markdown 链接',
-      icon: 'i-lucide-file-text',
-      onSelect: () => { void copyTaskMarkdown() }
-    }
-  ],
-  [
-    {
-      label: props.task.stateCategory === 'Closed' ? '重新打开任务' : '标记任务已完成',
-      icon: props.task.stateCategory === 'Closed' ? 'i-lucide-rotate-ccw' : 'i-lucide-check-circle-2',
-      onSelect: () => {
-        emit('patch', props.task.id, {
-          targetCategory: props.task.stateCategory === 'Closed' ? 'Open' : 'Closed'
-        })
-      }
-    },
-    {
-      label: onlineRestricted.value
-        ? '迁移到其他项目…（需联网操作）'
-        : hasOtherProjects.value
-          ? '迁移到其他项目…'
-          : '迁移到其他项目…（暂无其他项目）',
-      icon: 'i-lucide-folder-input',
-      disabled: onlineRestricted.value || !hasOtherProjects.value,
-      onSelect: () => {
-        if (onlineRestricted.value || !hasOtherProjects.value) return
-        moveProjectModalOpen.value = true
-      }
-    }
-  ],
-  [
-    {
-      label: onlineRestricted.value ? '删除任务（需联网操作）' : '删除任务',
-      icon: 'i-lucide-trash-2',
-      color: 'error',
-      disabled: onlineRestricted.value,
-      onSelect: () => {
-        if (onlineRestricted.value) return
-        deleteModalOpen.value = true
-      }
-    }
-  ]
-])
+const moveProjectLabel = computed(() =>
+  onlineRestricted.value
+    ? '迁移到其他项目…（需联网操作）'
+    : hasOtherProjects.value
+      ? '迁移到其他项目…'
+      : '迁移到其他项目…（暂无其他项目）'
+)
+
+const {
+  moreMenuItems,
+  openLinkedStarMap,
+  copyTaskLink,
+  copyTaskId
+} = useTaskDetailActions({
+  task: () => props.task,
+  primaryTaskKey,
+  onlineRestricted,
+  hasOtherProjects,
+  moveProjectModalOpen,
+  deleteModalOpen,
+  moveProjectLabel,
+  onPatchTargetCategory: (targetCategory) => {
+    emit('patch', props.task.id, { targetCategory })
+  }
+})
 
 // 标题保存统一走 blur，Enter 仅触发失焦，规避 Enter + blur 重复提交与中文 IME 误触发
 function saveTitle() {
@@ -483,37 +430,6 @@ function submitComment() {
   })
 }
 
-async function writeClipboard(text: string, title: string, description?: string) {
-  if (typeof window === 'undefined' || !navigator.clipboard) return
-  try {
-    await navigator.clipboard.writeText(text)
-    toast.add({ title, description, color: 'neutral' })
-  } catch {
-    toast.add({ title: '复制失败', color: 'error' })
-  }
-}
-
-// 跳转首页星图并以当前任务为 Focus 根节点
-function openLinkedStarMap() {
-  void navigateTo({ path: '/', query: { view: 'starmap', rootTask: getTaskRouteKey(props.task) } })
-}
-
-async function copyTaskLink() {
-  if (typeof window === 'undefined') return
-  const url = `${window.location.origin}/tasks/${encodeURIComponent(getTaskRouteKey(props.task))}`
-  await writeClipboard(url, '已复制任务链接', getTaskRouteKey(props.task))
-}
-
-async function copyTaskId() {
-  await writeClipboard(primaryTaskKey.value, '已复制任务 ID', primaryTaskKey.value)
-}
-
-async function copyTaskMarkdown() {
-  if (typeof window === 'undefined') return
-  const md = buildTaskMarkdownLink(props.task, window.location.origin)
-  await writeClipboard(md, '已复制 Markdown 链接', primaryTaskKey.value)
-}
-
 function confirmDeleteTask() {
   deleteModalOpen.value = false
   emit('delete', props.task.id)
@@ -522,92 +438,15 @@ function confirmDeleteTask() {
 
 <template>
   <div class="flex h-full min-h-0 flex-col bg-default">
-    <!-- 顶部面包屑与轻量操作栏（右上角仅保留保存态提示与更多菜单） -->
-    <div class="sticky top-0 z-10 shrink-0 border-b border-default bg-default/90 pt-safe backdrop-blur-sm">
-      <div class="flex h-12 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4">
-        <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <UDashboardSidebarToggle class="lg:hidden shrink-0" />
-          <UDashboardSidebarCollapse class="hidden lg:flex shrink-0" />
-          <UButton
-            size="sm"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-arrow-left"
-            :aria-label="backLabel"
-            class="shrink-0"
-            @click="emit('back')"
-          >
-            <span class="hidden sm:inline max-w-36 truncate">{{ backLabel }}</span>
-          </UButton>
-          <span class="text-sm text-muted shrink-0">/</span>
-          <div class="flex items-center gap-1 min-w-0">
-            <span class="font-mono text-sm text-muted truncate tabular-nums">
-              {{ isLocalTaskId(task.id) ? '待同步' : `#${task.number}` }}
-            </span>
-            <UBadge
-              v-if="isLocalTaskId(task.id)"
-              color="warning"
-              variant="subtle"
-              size="xs"
-              class="shrink-0"
-            >
-              本地暂存
-            </UBadge>
-            <span v-if="task.shortKey" class="font-mono text-sm font-semibold text-primary truncate">
-              {{ task.shortKey }}
-            </span>
-            <UButton
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              icon="i-lucide-link"
-              aria-label="复制任务链接"
-              class="shrink-0 text-muted hover:text-default"
-              @click="copyTaskLink"
-            />
-            <UButton
-              v-if="!isLocalTaskId(task.id)"
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              icon="i-lucide-orbit"
-              aria-label="关联星图"
-              class="shrink-0 text-muted hover:text-default"
-              @click="openLinkedStarMap"
-            />
-          </div>
-          <UBadge
-            v-if="task.aliases.length > 1"
-            color="neutral"
-            variant="outline"
-            size="sm"
-            class="hidden md:inline-flex shrink-0 font-mono"
-          >
-            别名 {{ task.aliases.join(', ') }}
-          </UBadge>
-        </div>
-
-        <div class="flex items-center gap-2 shrink-0">
-          <span
-            v-if="saveStatusText"
-            class="text-xs tabular-nums transition-opacity"
-            :class="saveState === 'error' ? 'text-error' : 'text-muted'"
-          >
-            {{ saveStatusText }}
-          </span>
-
-          <UDropdownMenu :items="moreMenuItems" :content="{ align: 'end' }">
-            <UButton
-              size="sm"
-              color="neutral"
-              variant="ghost"
-              icon="i-lucide-ellipsis"
-              aria-label="更多操作"
-            />
-          </UDropdownMenu>
-        </div>
-      </div>
-    </div>
+    <TaskDetailHeader
+      :task="task"
+      :back-label="backLabel"
+      :save-state="saveState"
+      :more-menu-items="moreMenuItems"
+      @back="emit('back')"
+      @copy-link="copyTaskLink"
+      @open-star-map="openLinkedStarMap"
+    />
 
     <!-- Linear 风格居中无缝画布 -->
     <div ref="scrollContainerRef" class="flex-1 min-h-0 overflow-y-auto pb-safe-4">
@@ -760,33 +599,10 @@ function confirmDeleteTask() {
       @confirm="patchProject"
     />
 
-    <!-- 删除任务二次确认弹窗（默认聚焦取消按钮） -->
-    <UModal
+    <TaskDeleteModal
       v-model:open="deleteModalOpen"
-      title="删除任务"
-      :content="{ onOpenAutoFocus: focusCancelDelete }"
-    >
-      <template #body>
-        <p class="text-sm text-default leading-relaxed">
-          确认删除任务 <span class="font-mono font-semibold">{{ primaryTaskKey }}</span>？该操作不可恢复。
-        </p>
-      </template>
-      <template #footer>
-        <div class="flex w-full justify-end gap-2">
-          <UButton
-            ref="cancelDeleteBtnRef"
-            color="neutral"
-            variant="ghost"
-            label="取消"
-            @click="deleteModalOpen = false"
-          />
-          <UButton
-            color="error"
-            label="确认删除"
-            @click="confirmDeleteTask"
-          />
-        </div>
-      </template>
-    </UModal>
+      :task-key="primaryTaskKey"
+      @confirm="confirmDeleteTask"
+    />
   </div>
 </template>

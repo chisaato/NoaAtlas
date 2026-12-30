@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 const APP_ROOT = resolve(import.meta.dirname, '../app')
 const SUB_12PX_PATTERN = /\btext-\[(\d+(?:\.\d+)?)px\]/g
+const ROUNDED_XL_PATTERN = /\brounded-xl\b/g
 
 function collectSourceFiles(dir: string): string[] {
   const results: string[] = []
@@ -34,6 +35,23 @@ describe('中文字号可读性静态护栏（>= 12px）', () => {
           if (px < 12) {
             violations.push(`${relative(APP_ROOT, file)}:${idx + 1} -> ${match[0]}`)
           }
+        }
+      })
+    }
+
+    expect(violations).toEqual([])
+  })
+
+  it('frontend/app 下禁止出现 rounded-xl（统一使用 rounded-lg 或更小圆角）', () => {
+    const violations: string[] = []
+
+    for (const file of collectSourceFiles(APP_ROOT)) {
+      const content = readFileSync(file, 'utf-8')
+      const lines = content.split('\n')
+      lines.forEach((line, idx) => {
+        ROUNDED_XL_PATTERN.lastIndex = 0
+        if (ROUNDED_XL_PATTERN.test(line)) {
+          violations.push(`${relative(APP_ROOT, file)}:${idx + 1} -> rounded-xl`)
         }
       })
     }

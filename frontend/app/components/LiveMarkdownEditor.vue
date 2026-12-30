@@ -2,12 +2,6 @@
 import type { Editor } from '@tiptap/core'
 import TaskItem from '@tiptap/extension-task-item'
 import TaskList from '@tiptap/extension-task-list'
-import type { TaskSuggestItem } from '~/types/atlas'
-import {
-  formatAttachmentMarkdown,
-  insertMarkdownAtCursor
-} from '~/utils/attachments'
-import { extractApiErrorMessage, AtlasApiError } from '~/utils/authClient'
 import {
   BUBBLE_TOOLBAR_ITEMS,
   createProtectedImageExtension,
@@ -17,13 +11,8 @@ import {
   resolveFlushedEditorMarkdown,
   shouldSyncExternalMarkdown
 } from '~/utils/editorExtensions'
-import { prepareImageForUpload } from '~/utils/imageCompression'
 import { isLocalTaskId } from '~/utils/offlineOutbox'
-import {
-  createTaskAutocompleteExtension,
-  insertTaskReference,
-  type TaskAutocompleteState
-} from '~/utils/taskAutocompleteExtension'
+import { createTaskAutocompleteExtension } from '~/utils/taskAutocompleteExtension'
 
 const props = withDefaults(defineProps<{
   modelValue: string
@@ -82,37 +71,86 @@ function resetEditBaseline(nextRaw: string) {
   baselineSerializedMarkdown.value = null
   baselineRawMarkdown.value = nextRaw
 }
-const uEditorRef = ref<{ editor?: Editor | null } | null>(null)
-const textareaRef = ref<HTMLTextAreaElement | null>(null)
+const uEditorRef = shallowRef<{ editor?: Editor | null } | null>(null)
+const sourceTextareaRef = ref<{ el: HTMLTextAreaElement | null } | null>(null)
+const textareaRef = computed(() => sourceTextareaRef.value?.el ?? null)
 const uploadActionsRef = ref<{ triggerFilePicker: () => void; triggerImagePicker: () => void } | null>(null)
 const refPopoverRef = ref<{ handleKeyDown: (event: KeyboardEvent) => boolean } | null>(null)
-const uploading = ref(false)
-const pickingFile = ref(false)
-const uploadError = ref<string | null>(null)
-
-const autocompleteState = reactive<TaskAutocompleteState>({
-  active: false,
-  query: '',
-  range: null,
-  rect: null
-})
 
 const isUploadBlocked = computed(() =>
   effectiveReadonly.value || props.uploadDisabled
 )
 
-const effectivePlaceholder = computed(() => {
-  if (props.placeholder) return props.placeholder
-  if (isCompact.value) return '发表评论… 支持 Markdown、#42 任务引用与粘贴图片'
-  if (isDocument.value) return '添加任务描述…（支持 Markdown、粘贴图片与 #42 引用）'
-  return '输入任务描述（支持 Markdown、粘贴图片、- [ ] 待办项、#42 任务引用）...'
+const {
+  effectivePlaceholder,
+  editorMinHeightClass,
+  autoResizeTextarea
+} = useMarkdownEditorLayout({
+  placeholder: () => props.placeholder,
+  minRows: () => props.minRows,
+  isCompact,
+  isDocument,
+  sourceMode,
+  textareaRef
 })
 
-const editorMinHeightClass = computed(() => {
-  if (isCompact.value) return 'min-h-14'
-  if (isDocument.value) return 'min-h-36 pb-10'
-  if ((props.minRows ?? 7) >= 10) return 'min-h-56 pb-8'
-  return 'min-h-36 pb-8'
+const {
+  autocompleteState,
+  closeAutocomplete,
+  updateAutocompleteState,
+  handleAutocompleteSelect
+} = useMarkdownEditorAutocomplete({
+  getEditor: () => uEditorRef.value?.editor ?? null,
+  onMarkdownChanged: (nextMd) => {
+    if (nextMd !== localMarkdown.value) {
+      hasUserEdited.value = true
+      localMarkdown.value = nextMd
+      emit('update:modelValue', nextMd)
+    }
+  }
+})
+
+function validateUploadAllowed(): string | null {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return '需联网操作：离线状态下不支持上传附件图片。'
+  }
+  if (props.taskId && isLocalTaskId(props.taskId)) {
+    return '任务尚未同步到云端，暂不支持上传附件。'
+  }
+  if (props.uploadDisabled) {
+    return '当前状态暂不支持上传附件。'
+  }
+  return null
+}
+
+const {
+  uploading,
+  pickingFile,
+  uploadError,
+  triggerFilePicker,
+  uploadFiles,
+  handleSourcePaste,
+  handleSourceDrop
+} = useMarkdownEditorUpload({
+  projectId: () => props.projectId,
+  taskId: () => props.taskId,
+  effectiveReadonly,
+  isUploadBlocked,
+  isCompact,
+  sourceMode,
+  getEditor: () => uEditorRef.value?.editor ?? null,
+  textareaRef,
+  uploadActionsRef,
+  validateUploadAllowed,
+  onMarkdownInserted: (nextMd, shouldSave) => {
+    hasUserEdited.value = true
+    localMarkdown.value = nextMd
+    emit('update:modelValue', nextMd)
+    if (shouldSave) {
+      emit('save', nextMd)
+    }
+  },
+  autoResizeTextarea
 })
 
 const customExtensions = [
@@ -139,49 +177,10 @@ const customExtensions = [
     onNavigate: (key: string) => emit('navigateTask', key)
   }),
   createTaskAutocompleteExtension({
-    onStateChange: (next) => {
-      autocompleteState.active = next.active
-      autocompleteState.query = next.query
-      autocompleteState.range = next.range
-      autocompleteState.rect = next.rect
-    },
+    onStateChange: updateAutocompleteState,
     onKeyDown: (event) => refPopoverRef.value?.handleKeyDown(event) ?? false
   })
 ]
-
-const supportsFieldSizing = computed(() =>
-  typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('field-sizing', 'content')
-)
-
-function closeAutocomplete() {
-  autocompleteState.active = false
-  autocompleteState.query = ''
-  autocompleteState.range = null
-  autocompleteState.rect = null
-}
-
-function handleAutocompleteSelect(item: TaskSuggestItem) {
-  const editor = uEditorRef.value?.editor
-  const range = autocompleteState.range
-  closeAutocomplete()
-  if (!editor || !range) return
-  insertTaskReference(editor, range, item.displayKey)
-  const nextMd = editor.getMarkdown()
-  if (nextMd !== localMarkdown.value) {
-    hasUserEdited.value = true
-    localMarkdown.value = nextMd
-    emit('update:modelValue', nextMd)
-  }
-}
-
-function autoResizeTextarea() {
-  if (!sourceMode.value) return
-  if (isCompact.value && supportsFieldSizing.value) return
-  const el = textareaRef.value
-  if (!el) return
-  el.style.height = 'auto'
-  el.style.height = `${el.scrollHeight}px`
-}
 
 // 切换任务或服务端冲突强制重置时清空错误态、关闭源码模式并强制同步文档
 watch(
@@ -311,120 +310,6 @@ function enterEdit() {
   })
 }
 
-function triggerFilePicker() {
-  if (isUploadBlocked.value || uploading.value) return
-  uploadActionsRef.value?.triggerFilePicker()
-}
-
-async function uploadSingleFile(rawFile: File): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    uploadError.value = '需联网操作：离线状态下不支持上传附件图片。'
-    return false
-  }
-  if (props.taskId && isLocalTaskId(props.taskId)) {
-    uploadError.value = '任务尚未同步到云端，暂不支持上传附件。'
-    return false
-  }
-  if (props.uploadDisabled) {
-    uploadError.value = '当前状态暂不支持上传附件。'
-    return false
-  }
-
-  const file = await prepareImageForUpload(rawFile)
-  const uploaded = await api.uploadAttachment(file, {
-    projectId: props.projectId,
-    taskId: props.taskId
-  })
-  const fullUrl = api.authClient.resolveUrl(uploaded.url)
-  preview.bumpAttachmentsVersion()
-  const editor = uEditorRef.value?.editor
-
-  if (!sourceMode.value && editor) {
-    if (uploaded.isImage) {
-      editor.chain().focus().setImage({ src: fullUrl, alt: uploaded.fileName }).run()
-    } else {
-      editor
-        .chain()
-        .focus()
-        .insertContent({
-          type: 'text',
-          text: uploaded.fileName,
-          marks: [{ type: 'link', attrs: { href: fullUrl } }]
-        })
-        .run()
-    }
-    const nextMd = editor.getMarkdown()
-    hasUserEdited.value = true
-    localMarkdown.value = nextMd
-    emit('update:modelValue', nextMd)
-    if (!isCompact.value) {
-      emit('save', nextMd)
-    }
-    return true
-  }
-
-  const snippet = formatAttachmentMarkdown(uploaded.fileName, fullUrl, uploaded.isImage)
-  const el = textareaRef.value
-  const { value, cursor } = insertMarkdownAtCursor(
-    localMarkdown.value || '',
-    snippet,
-    el?.selectionStart ?? null,
-    el?.selectionEnd ?? null
-  )
-  hasUserEdited.value = true
-  localMarkdown.value = value
-  emit('update:modelValue', value)
-  if (!isCompact.value) {
-    emit('save', value)
-  }
-  await nextTick()
-  autoResizeTextarea()
-  if (textareaRef.value && sourceMode.value) {
-    textareaRef.value.focus()
-    textareaRef.value.setSelectionRange(cursor, cursor)
-  }
-  return true
-}
-
-async function uploadFiles(files: File[]) {
-  if (effectiveReadonly.value || uploading.value || files.length === 0) return
-  uploading.value = true
-  uploadError.value = null
-  try {
-    for (const file of files) {
-      const ok = await uploadSingleFile(file)
-      if (!ok) break
-    }
-  } catch (err) {
-    if (err instanceof AtlasApiError) {
-      uploadError.value = extractApiErrorMessage(err.body, err.message)
-    } else if (err instanceof Error) {
-      uploadError.value = err.message
-    } else {
-      uploadError.value = '上传附件失败，请稍后重试。'
-    }
-  } finally {
-    uploading.value = false
-    pickingFile.value = false
-  }
-}
-
-async function handleSourcePaste(event: ClipboardEvent) {
-  if (effectiveReadonly.value) return
-  const images = extractImageFilesFromDataTransfer(event.clipboardData)
-  if (images.length === 0) return
-  event.preventDefault()
-  await uploadFiles(images)
-}
-
-async function handleSourceDrop(event: DragEvent) {
-  if (effectiveReadonly.value) return
-  const images = extractImageFilesFromDataTransfer(event.dataTransfer)
-  if (images.length === 0) return
-  event.preventDefault()
-  await uploadFiles(images)
-}
-
 const uEditorProps = computed(() => ({
   handlePaste: (_view: unknown, event: ClipboardEvent) => {
     if (effectiveReadonly.value) return false
@@ -496,36 +381,31 @@ defineExpose({
 </script>
 
 <template>
+  <div class="contents">
   <!-- Compact 模式：评论区一体式圆角框，内嵌无感 UEditor + Bubble Toolbar + </> 源码切换 -->
   <div
     v-if="isCompact"
     class="rounded-lg border border-default bg-white dark:bg-elevated/75 transition-colors focus-within:border-primary/60"
   >
-    <div
-      v-if="uploadError"
-      class="flex items-center justify-between gap-2 rounded-t-lg border-b border-error/25 bg-error/10 px-3 py-1.5 text-xs text-error"
-    >
-      <span>{{ uploadError }}</span>
-      <button type="button" class="hover:underline" @click="uploadError = null">关闭</button>
-    </div>
+    <EditorUploadErrorBanner :error="uploadError" class="rounded-t-lg" @dismiss="uploadError = null" />
 
     <div class="px-3.5 pt-3 pb-2" @click="handleContainerClick">
-      <textarea
+      <MarkdownSourceTextarea
         v-if="sourceMode"
-        ref="textareaRef"
+        ref="sourceTextareaRef"
         :value="localMarkdown"
         :rows="minRows ?? 2"
         :readonly="effectiveReadonly"
         :disabled="disabled"
         :placeholder="effectivePlaceholder"
-        class="w-full resize-none overflow-hidden bg-transparent font-mono text-base sm:text-sm leading-relaxed text-default placeholder:text-muted focus:outline-none [field-sizing:content]"
+        :save-on-mod-s="false"
+        textarea-class="w-full resize-none overflow-hidden bg-transparent font-mono text-base sm:text-sm leading-relaxed text-default placeholder:text-muted focus:outline-none [field-sizing:content]"
         @input="handleSourceInput"
         @focus="handleFocus"
         @blur="handleBlur"
         @paste="handleSourcePaste"
         @drop="handleSourceDrop"
-        @keydown.meta.enter.prevent="handleSubmitShortcut"
-        @keydown.ctrl.enter.prevent="handleSubmitShortcut"
+        @submit-shortcut="handleSubmitShortcut"
       />
       <UEditor
         v-else
@@ -582,49 +462,30 @@ defineExpose({
         <slot name="actions-right" :preview="false" :source-mode="sourceMode" :uploading="uploading" :submit="() => emit('submitShortcut')" />
       </div>
     </div>
-
-    <TaskReferencePopover
-      ref="refPopoverRef"
-      :open="autocompleteState.active && !sourceMode && !effectiveReadonly"
-      :query="autocompleteState.query"
-      :project-id="projectId"
-      :rect="autocompleteState.rect"
-      @select="handleAutocompleteSelect"
-      @close="closeAutocomplete"
-    />
   </div>
 
   <!-- Document 无边框文档模式：始终挂载同一 UEditor 实例，点击即落光标无感编辑 -->
   <div v-else-if="isDocument" class="space-y-1.5">
-    <div
-      v-if="uploadError"
-      class="flex items-center justify-between gap-2 rounded-lg border border-error/30 bg-error/10 px-3 py-1.5 text-xs text-error"
-    >
-      <span>{{ uploadError }}</span>
-      <button type="button" class="hover:underline" @click="uploadError = null">关闭</button>
-    </div>
+    <EditorUploadErrorBanner :error="uploadError" variant="standalone" @dismiss="uploadError = null" />
 
     <div
       v-if="sourceMode && !effectiveReadonly"
       class="rounded-lg border border-default bg-white dark:bg-elevated/75 p-3 focus-within:border-primary/60 transition-colors"
     >
-      <textarea
-        ref="textareaRef"
+      <MarkdownSourceTextarea
+        ref="sourceTextareaRef"
         :value="localMarkdown"
         :rows="minRows ?? 6"
         :readonly="effectiveReadonly"
         :disabled="disabled"
         :placeholder="effectivePlaceholder"
-        class="w-full resize-y bg-transparent font-mono text-base sm:text-sm leading-relaxed text-default placeholder:text-muted focus:outline-none"
         @input="handleSourceInput"
         @focus="handleFocus"
         @blur="handleBlur"
         @paste="handleSourcePaste"
         @drop="handleSourceDrop"
-        @keydown.meta.s.prevent="emit('save', localMarkdown)"
-        @keydown.ctrl.s.prevent="emit('save', localMarkdown)"
-        @keydown.meta.enter.prevent="handleSubmitShortcut"
-        @keydown.ctrl.enter.prevent="handleSubmitShortcut"
+        @save="emit('save', localMarkdown)"
+        @submit-shortcut="handleSubmitShortcut"
       />
     </div>
     <div
@@ -682,16 +543,6 @@ defineExpose({
         <slot name="actions-right" :preview="false" :source-mode="sourceMode" :uploading="uploading" :submit="handleBlur" />
       </div>
     </div>
-
-    <TaskReferencePopover
-      ref="refPopoverRef"
-      :open="autocompleteState.active && !sourceMode && !effectiveReadonly"
-      :query="autocompleteState.query"
-      :project-id="projectId"
-      :rect="autocompleteState.rect"
-      @select="handleAutocompleteSelect"
-      @close="closeAutocomplete"
-    />
   </div>
 
   <!-- Default 标准模式：新建任务页/弹窗，延续无感 UEditor + 底部克制源码/附件入口 -->
@@ -700,33 +551,24 @@ defineExpose({
     class="transition-colors"
     :class="isBorderless ? 'bg-transparent rounded-none border-0' : 'bg-white dark:bg-elevated/60 rounded-lg border border-default focus-within:border-primary/60'"
   >
-    <div
-      v-if="uploadError"
-      class="flex items-center justify-between gap-2 rounded-t-lg border-b border-error/25 bg-error/10 px-3 py-1.5 text-xs text-error"
-    >
-      <span>{{ uploadError }}</span>
-      <button type="button" class="hover:underline" @click="uploadError = null">关闭</button>
-    </div>
+    <EditorUploadErrorBanner :error="uploadError" class="rounded-t-lg" @dismiss="uploadError = null" />
 
     <div :class="isBorderless ? 'py-1' : 'p-3.5'" @click="handleContainerClick">
-      <textarea
+      <MarkdownSourceTextarea
         v-if="sourceMode && !effectiveReadonly"
-        ref="textareaRef"
+        ref="sourceTextareaRef"
         :value="localMarkdown"
         :rows="minRows ?? 7"
         :readonly="effectiveReadonly"
         :disabled="disabled"
         :placeholder="effectivePlaceholder"
-        class="w-full resize-y bg-transparent font-mono text-base sm:text-sm leading-relaxed text-default placeholder:text-muted focus:outline-none"
         @input="handleSourceInput"
         @focus="handleFocus"
         @blur="handleBlur"
         @paste="handleSourcePaste"
         @drop="handleSourceDrop"
-        @keydown.meta.s.prevent="emit('save', localMarkdown)"
-        @keydown.ctrl.s.prevent="emit('save', localMarkdown)"
-        @keydown.meta.enter.prevent="handleSubmitShortcut"
-        @keydown.ctrl.enter.prevent="handleSubmitShortcut"
+        @save="emit('save', localMarkdown)"
+        @submit-shortcut="handleSubmitShortcut"
       />
       <UEditor
         v-else
@@ -795,5 +637,6 @@ defineExpose({
       @select="handleAutocompleteSelect"
       @close="closeAutocomplete"
     />
+  </div>
   </div>
 </template>

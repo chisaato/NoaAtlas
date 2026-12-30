@@ -22,9 +22,9 @@ check-migrations:
 test-cli:
     cd cli && go test -race ./... && go build ./...
 
-# 运行前端契约防漂移、单元测试与类型检查
+# 运行前端契约防漂移、单元测试、类型检查与生产构建
 test-frontend:
-    cd frontend && bun run api:check && bun run test && bun run typecheck
+    cd frontend && bun run api:check && bun run test && bun run typecheck && bun run build
 
 # 无数据库导出 OpenAPI 3.0 契约快照（必须传仓库绝对路径）
 openapi-export:
@@ -37,6 +37,14 @@ cli-gen:
 # 从 docs/api/openapi.json 重新生成前端 TypeScript API 类型
 frontend-gen:
     cd frontend && bun run api:gen
+
+# 本地构建后端 API Docker 镜像（集群部署仍由外部 infra 仓库负责）
+docker-build-api image="noa-atlas-api:local":
+    docker build -f Dockerfile -t {{image}} .
+
+# 本地构建前端 Web Docker 镜像（集群部署仍由外部 infra 仓库负责）
+docker-build-web image="noa-atlas-web:local":
+    docker build -f frontend/Dockerfile -t {{image}} frontend
 
 # 同步后端 OpenAPI 契约并重新生成下游客户端
 sync-contract: openapi-export cli-gen frontend-gen
