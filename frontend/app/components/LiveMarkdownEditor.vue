@@ -66,6 +66,7 @@ const isCompact = computed(() => props.variant === 'compact')
 const isBorderless = computed(() => props.borderless || isDocument.value)
 const effectiveReadonly = computed(() => props.readonly || props.disabled)
 const hasDefaultFooterSlots = computed(() => Boolean(slots['actions-left'] || slots['actions-right']))
+const hasRightSlot = computed(() => Boolean(slots['actions-right']))
 
 const sourceMode = ref(props.defaultMode === 'source' && !effectiveReadonly.value)
 const isEditorFocused = ref(false)
@@ -420,6 +421,18 @@ const uEditorProps = computed(() => ({
   }
 }))
 
+function flushPendingContent(): string {
+  const editor = uEditorRef.value?.editor
+  const next = sourceMode.value
+    ? (textareaRef.value?.value ?? localMarkdown.value)
+    : (editor ? editor.getMarkdown() : localMarkdown.value)
+  if (next !== localMarkdown.value) {
+    localMarkdown.value = next
+    emit('update:modelValue', next)
+  }
+  return next
+}
+
 function resetAfterSubmit() {
   sourceMode.value = false
   uploadError.value = null
@@ -432,6 +445,7 @@ function resetAfterSubmit() {
 defineExpose({
   triggerFilePicker,
   enterEdit,
+  flushPendingContent,
   resetAfterSubmit
 })
 </script>
@@ -503,20 +517,23 @@ defineExpose({
           @picker-close="pickingFile = false"
           @select-files="uploadFiles"
         />
+        <slot name="actions-left" :preview="false" :source-mode="sourceMode" :uploading="uploading" :trigger-upload="triggerFilePicker" />
+      </div>
+      <div class="ml-auto flex items-center gap-1.5">
         <UButton
           v-if="!effectiveReadonly"
-          size="xs"
+          data-editor-mode-toggle
+          size="sm"
           :color="sourceMode ? 'primary' : 'neutral'"
           :variant="sourceMode ? 'soft' : 'ghost'"
           icon="i-lucide-code-xml"
+          :ui="{ base: 'min-h-10 min-w-10 justify-center px-0 sm:min-h-0 sm:min-w-0 sm:px-1.5 sm:py-1', leadingIcon: 'size-5 sm:size-4' }"
           :title="sourceMode ? '返回可视化编辑' : '切换 Markdown 源码'"
           :aria-label="sourceMode ? '返回可视化编辑' : '切换 Markdown 源码'"
           @mousedown.prevent
           @click="toggleSourceMode"
         />
-        <slot name="actions-left" :preview="false" :source-mode="sourceMode" :uploading="uploading" :trigger-upload="triggerFilePicker" />
-      </div>
-      <div class="flex items-center gap-1">
+        <span v-if="!effectiveReadonly && hasRightSlot" class="h-4 w-px bg-default" aria-hidden="true" />
         <slot name="actions-right" :preview="false" :source-mode="sourceMode" :uploading="uploading" :submit="() => emit('submitShortcut')" />
       </div>
     </div>
@@ -602,19 +619,21 @@ defineExpose({
           @picker-close="pickingFile = false"
           @select-files="uploadFiles"
         />
+        <slot name="actions-left" :preview="false" :source-mode="sourceMode" :uploading="uploading" :trigger-upload="triggerFilePicker" />
+      </div>
+      <div class="ml-auto flex items-center gap-1.5">
         <UButton
-          size="xs"
+          data-editor-mode-toggle
+          size="sm"
           :color="sourceMode ? 'primary' : 'neutral'"
           :variant="sourceMode ? 'soft' : 'ghost'"
           icon="i-lucide-code-xml"
           :label="sourceMode ? '可视化' : '源码'"
+          :ui="{ base: 'min-h-10 px-3 text-sm sm:min-h-0 sm:px-2 sm:py-1 sm:text-xs', leadingIcon: 'size-5 sm:size-4' }"
           :title="sourceMode ? '返回可视化编辑' : '切换 Markdown 源码'"
           @mousedown.prevent
           @click="toggleSourceMode"
         />
-        <slot name="actions-left" :preview="false" :source-mode="sourceMode" :uploading="uploading" :trigger-upload="triggerFilePicker" />
-      </div>
-      <div class="flex items-center gap-1">
         <slot name="actions-right" :preview="false" :source-mode="sourceMode" :uploading="uploading" :submit="handleBlur" />
       </div>
     </div>
@@ -702,20 +721,22 @@ defineExpose({
           @picker-close="pickingFile = false"
           @select-files="uploadFiles"
         />
+        <slot name="actions-left" :preview="false" :source-mode="sourceMode" :uploading="uploading" :trigger-upload="triggerFilePicker" />
+      </div>
+      <div class="ml-auto flex items-center gap-1.5">
         <UButton
           v-if="!effectiveReadonly"
-          size="xs"
+          data-editor-mode-toggle
+          size="sm"
           :color="sourceMode ? 'primary' : 'neutral'"
           :variant="sourceMode ? 'soft' : 'ghost'"
           icon="i-lucide-code-xml"
           :label="sourceMode ? '可视化' : '源码'"
+          :ui="{ base: 'min-h-10 px-3 text-sm sm:min-h-0 sm:px-2 sm:py-1 sm:text-xs', leadingIcon: 'size-5 sm:size-4' }"
           :title="sourceMode ? '返回可视化编辑' : '切换 Markdown 源码'"
           @mousedown.prevent
           @click="toggleSourceMode"
         />
-        <slot name="actions-left" :preview="false" :source-mode="sourceMode" :uploading="uploading" :trigger-upload="triggerFilePicker" />
-      </div>
-      <div class="flex items-center gap-1">
         <slot name="actions-right" :preview="false" :source-mode="sourceMode" :uploading="uploading" :submit="() => emit('submitShortcut')" />
       </div>
     </div>

@@ -135,10 +135,10 @@ export function isTransientOfflineError(err: unknown): boolean {
   if (!(err instanceof Error)) {
     return false
   }
-  if (err.name === 'AuthTransientError' || err.name === 'TypeError') {
+  if (err.name === 'AuthTransientError' || err.name === 'TypeError' || err.name === 'AbortError') {
     return true
   }
-  return /failed to fetch|network|timeout|offline|load failed/i.test(err.message)
+  return /failed to fetch|network|timeout|offline|load failed|abort|cancel/i.test(err.message)
 }
 
 export function extractContentConflict(err: unknown): OutboxConflictSnapshot | null {

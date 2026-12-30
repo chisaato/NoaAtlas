@@ -1,10 +1,15 @@
 import type { ComposerDraft } from './taskComposer'
 import type { TaskSortDir, TaskSortField } from './taskSorting'
-import { deleteOfflineRecord, writeOfflineRecord } from './offlineDb'
+import { deleteOfflineRecord, readOfflineRecord, writeOfflineRecord } from './offlineDb'
 
 export const PERSIST_PREFIX = 'noa_atlas_persist:'
 export const SESSION_PREFIX = 'noa_atlas_session:'
 export const MARKDOWN_MODE_SESSION_KEY = `${SESSION_PREFIX}markdown_mode`
+export const INDEX_SESSION_TTL_MS = 24 * 60 * 60 * 1000
+export const SCROLL_POSITION_TTL_MS = 24 * 60 * 60 * 1000
+export const SCROLL_POSITION_MAX_ENTRIES = 40
+export const LAST_ROUTE_DEFAULT_TTL_MS = 30 * 60 * 1000
+export const LAST_ROUTE_DRAFT_TTL_MS = 24 * 60 * 60 * 1000
 
 import type { TaskGroupAxis } from './taskGrouping'
 
@@ -31,6 +36,7 @@ export interface PersistedIndexSessionState {
   jqlInput: string
   listPage?: number
   listPageSize?: 20 | 50 | 100
+  updatedAt?: number
 }
 
 export type TaskDetailDirtyField = 'title' | 'description' | 'comment' | 'childTitle'
@@ -47,6 +53,13 @@ export interface PersistedTaskDetailDraft {
 export interface PersistedScrollPosition {
   top: number
   left: number
+  updatedAt?: number
+}
+
+export interface PersistedLastRoute {
+  fullPath: string
+  taskId?: string
+  updatedAt: number
 }
 
 export interface PersistedSettingsDraft {
@@ -169,34 +182,175 @@ export function writePersistedViewState(userId: string, workspaceId: string, sta
   void writeOfflineRecord('pageStates', userId, workspaceId, 'viewState', state)
 }
 
-export function readIndexSessionState(userId: string, workspaceId: string): PersistedIndexSessionState | null {
-  return readJson<PersistedIndexSessionState>(
-    getSessionStorageSafe(),
-    scopedStorageKey(SESSION_PREFIX, userId, workspaceId, 'indexSession')
+function isTimestampFresh(updatedAt: unknown, ttlMs: number, now: number): boolean {
+  if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt)) return true
+  return now - updatedAt <= ttlMs
+}
+
+function pruneScrollPositions(storage: Storage, userId: string, workspaceId: string) {
+  const prefix = scopedStorageKey(SESSION_PREFIX, userId, workspaceId, 'scroll:')
+  const entries: Array<{ key: string; updatedAt: number }> = []
+  try {
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i)
+      if (!k || !k.startsWith(prefix)) continue
+      const parsed = readJson<PersistedScrollPosition>(storage, k)
+      entries.push({ key: k, updatedAt: typeof parsed?.updatedAt === 'number' ? parsed.updatedAt : 0 })
+    }
+    if (entries.length <= SCROLL_POSITION_MAX_ENTRIES) return
+    entries.sort((a, b) => a.updatedAt - b.updatedAt)
+    const removeCount = entries.length - SCROLL_POSITION_MAX_ENTRIES
+    for (let i = 0; i < removeCount; i++) {
+      storage.removeItem(entries[i]!.key)
+    }
+  } catch {
+    // 忽略受限存储模式异常
+  }
+}
+
+export function readIndexSessionState(userId: string, workspaceId: string, now = Date.now()): PersistedIndexSessionState | null {
+  const key = scopedStorageKey(SESSION_PREFIX, userId, workspaceId, 'indexSession')
+  const local = getLocalStorageSafe()
+  const fromLocal = readJson<PersistedIndexSessionState>(local, key)
+  if (fromLocal) {
+    if (!isTimestampFresh(fromLocal.updatedAt, INDEX_SESSION_TTL_MS, now)) {
+      removeKey(local, key)
+      return null
+    }
+    return fromLocal
+  }
+  const session = getSessionStorageSafe()
+  const fromSession = readJson<PersistedIndexSessionState>(session, key)
+  if (!fromSession) return null
+  if (!isTimestampFresh(fromSession.updatedAt, INDEX_SESSION_TTL_MS, now)) {
+    removeKey(session, key)
+    return null
+  }
+  return fromSession
+}
+
+export function writeIndexSessionState(userId: string, workspaceId: string, state: PersistedIndexSessionState, now = Date.now()) {
+  const key = scopedStorageKey(SESSION_PREFIX, userId, workspaceId, 'indexSession')
+  writeJson(getLocalStorageSafe(), key, { ...state, updatedAt: now })
+}
+
+export function readScrollPosition(userId: string, workspaceId: string, viewKey: string, now = Date.now()): PersistedScrollPosition | null {
+  const key = scopedStorageKey(SESSION_PREFIX, userId, workspaceId, `scroll:${viewKey}`)
+  const local = getLocalStorageSafe()
+  const fromLocal = readJson<PersistedScrollPosition>(local, key)
+  if (fromLocal) {
+    if (!isTimestampFresh(fromLocal.updatedAt, SCROLL_POSITION_TTL_MS, now)) {
+      removeKey(local, key)
+      return null
+    }
+    return fromLocal
+  }
+  const session = getSessionStorageSafe()
+  const fromSession = readJson<PersistedScrollPosition>(session, key)
+  if (!fromSession) return null
+  if (!isTimestampFresh(fromSession.updatedAt, SCROLL_POSITION_TTL_MS, now)) {
+    removeKey(session, key)
+    return null
+  }
+  return fromSession
+}
+
+export function writeScrollPosition(userId: string, workspaceId: string, viewKey: string, pos: PersistedScrollPosition, now = Date.now()) {
+  const local = getLocalStorageSafe()
+  if (!local) return
+  const key = scopedStorageKey(SESSION_PREFIX, userId, workspaceId, `scroll:${viewKey}`)
+  writeJson(local, key, { ...pos, updatedAt: now })
+  pruneScrollPositions(local, userId, workspaceId)
+}
+
+function isRestorableRoutePath(fullPath: string): boolean {
+  if (!fullPath.startsWith('/') || fullPath.startsWith('//')) return false
+  const pathname = fullPath.split('?')[0]?.split('#')[0] ?? fullPath
+  if (!pathname || pathname === '/') return false
+  if (
+    pathname === '/login'
+    || pathname === '/setup'
+    || pathname === '/share-target'
+    || pathname.startsWith('/auth/')
+  ) {
+    return false
+  }
+  return true
+}
+
+export function readLastActiveRoute(userId: string, workspaceId: string): PersistedLastRoute | null {
+  return readJson<PersistedLastRoute>(
+    getLocalStorageSafe(),
+    scopedStorageKey(PERSIST_PREFIX, userId, workspaceId, 'lastRoute')
   )
 }
 
-export function writeIndexSessionState(userId: string, workspaceId: string, state: PersistedIndexSessionState) {
-  writeJson(
-    getSessionStorageSafe(),
-    scopedStorageKey(SESSION_PREFIX, userId, workspaceId, 'indexSession'),
-    state
+export function writeLastActiveRoute(
+  userId: string,
+  workspaceId: string,
+  route: { fullPath: string; taskId?: string },
+  now = Date.now()
+) {
+  const key = scopedStorageKey(PERSIST_PREFIX, userId, workspaceId, 'lastRoute')
+  if (!isRestorableRoutePath(route.fullPath)) {
+    removeKey(getLocalStorageSafe(), key)
+    return
+  }
+  writeJson(getLocalStorageSafe(), key, {
+    fullPath: route.fullPath,
+    taskId: route.taskId,
+    updatedAt: now
+  } satisfies PersistedLastRoute)
+}
+
+export function clearLastActiveRoute(userId: string, workspaceId: string) {
+  removeKey(
+    getLocalStorageSafe(),
+    scopedStorageKey(PERSIST_PREFIX, userId, workspaceId, 'lastRoute')
   )
 }
 
-export function readScrollPosition(userId: string, workspaceId: string, viewKey: string): PersistedScrollPosition | null {
-  return readJson<PersistedScrollPosition>(
-    getSessionStorageSafe(),
-    scopedStorageKey(SESSION_PREFIX, userId, workspaceId, `scroll:${viewKey}`)
-  )
+export function shouldRestorePwaRoute(params: {
+  isStandalone: boolean
+  currentFullPath: string
+  hasSessionBootMarker: boolean
+  savedRoute: PersistedLastRoute | null
+  hasComposerDraft: boolean
+  hasTaskDetailDraft: boolean
+  now?: number
+}): string | null {
+  if (!params.isStandalone || params.hasSessionBootMarker) return null
+  if (params.currentFullPath !== '/') return null
+  const saved = params.savedRoute
+  if (!saved || !isRestorableRoutePath(saved.fullPath)) return null
+  const now = params.now ?? Date.now()
+  if (typeof saved.updatedAt !== 'number' || !Number.isFinite(saved.updatedAt)) return null
+  const age = now - saved.updatedAt
+  if (age < 0) return null
+
+  const pathname = saved.fullPath.split('?')[0]?.split('#')[0] ?? saved.fullPath
+  let maxAge = LAST_ROUTE_DEFAULT_TTL_MS
+  if (pathname === '/tasks/new' && params.hasComposerDraft) {
+    maxAge = LAST_ROUTE_DRAFT_TTL_MS
+  } else if (pathname.startsWith('/tasks/') && pathname !== '/tasks/new' && params.hasTaskDetailDraft) {
+    maxAge = LAST_ROUTE_DRAFT_TTL_MS
+  }
+  return age <= maxAge ? saved.fullPath : null
 }
 
-export function writeScrollPosition(userId: string, workspaceId: string, viewKey: string, pos: PersistedScrollPosition) {
-  writeJson(
-    getSessionStorageSafe(),
-    scopedStorageKey(SESSION_PREFIX, userId, workspaceId, `scroll:${viewKey}`),
-    pos
-  )
+export async function readPersistedViewStateFromOfflineDb(userId: string, workspaceId: string): Promise<PersistedWorkspaceViewState | null> {
+  const rec = await readOfflineRecord<PersistedWorkspaceViewState>('pageStates', userId, workspaceId, 'viewState')
+  return rec?.value ?? null
+}
+
+export async function readComposerDraftFromOfflineDb(userId: string, workspaceId: string): Promise<ComposerDraft | null> {
+  const rec = await readOfflineRecord<ComposerDraft>('drafts', userId, workspaceId, 'composerDraft')
+  return rec?.value ?? null
+}
+
+export async function readTaskDetailDraftFromOfflineDb(userId: string, workspaceId: string, taskId: string): Promise<PersistedTaskDetailDraft | null> {
+  const rec = await readOfflineRecord<PersistedTaskDetailDraft>('drafts', userId, workspaceId, `taskDraft:${taskId}`)
+  return rec?.value ?? null
 }
 
 export function readMarkdownEditorMode(): 'live' | 'split' | 'source' | null {

@@ -4,8 +4,10 @@ import {
   mergeTaskDetailWithDraft,
   readScrollPosition,
   readTaskDetailDraft,
+  readTaskDetailDraftFromOfflineDb,
   writeScrollPosition,
   writeTaskDetailDraft,
+  type PersistedTaskDetailDraft,
   type TaskDetailDirtyField
 } from '~/utils/pagePersistence'
 
@@ -14,6 +16,7 @@ export interface UseTaskDetailDraftOptions {
   serverResetSeq: Ref<number>
   scrollContainerRef: Ref<HTMLElement | null>
   onTaskSwitch?: (info: { hasChildDraft: boolean }) => void
+  onBeforeFlush?: () => void
 }
 
 /**
@@ -29,6 +32,7 @@ export function useTaskDetailDraft(options: UseTaskDetailDraftOptions) {
   const childTitleDraft = ref('')
   const dirtyFields = ref<Set<TaskDetailDirtyField>>(new Set())
   const currentLoadedTaskId = ref<string | null>(null)
+  const draftHydratedTaskId = ref<string | null>(null)
 
   function persistDetailDraft() {
     const ns = cache.resolveNamespace()
@@ -42,6 +46,38 @@ export function useTaskDetailDraft(options: UseTaskDetailDraftOptions) {
       dirtyFields: Array.from(dirtyFields.value),
       updatedAt: Date.now()
     })
+  }
+
+  function applyHydratedDraft(saved: PersistedTaskDetailDraft, onlyMissingDirty: boolean) {
+    const savedDirty = new Set<TaskDetailDirtyField>(saved.dirtyFields ?? [])
+    if (savedDirty.size === 0) return
+    const nextDirty = new Set(dirtyFields.value)
+    if (savedDirty.has('title') && saved.title !== undefined && (!onlyMissingDirty || !nextDirty.has('title'))) {
+      titleDraft.value = saved.title
+      nextDirty.add('title')
+    }
+    if (savedDirty.has('description') && saved.descriptionMd !== undefined && (!onlyMissingDirty || !nextDirty.has('description'))) {
+      descDraft.value = saved.descriptionMd
+      nextDirty.add('description')
+    }
+    if (savedDirty.has('comment') && saved.comment !== undefined && (!onlyMissingDirty || !nextDirty.has('comment'))) {
+      commentDraft.value = saved.comment
+      nextDirty.add('comment')
+    }
+    if (savedDirty.has('childTitle') && saved.childTitle !== undefined && (!onlyMissingDirty || !nextDirty.has('childTitle'))) {
+      childTitleDraft.value = saved.childTitle
+      nextDirty.add('childTitle')
+    }
+    dirtyFields.value = nextDirty
+  }
+
+  async function hydrateFromOfflineDbIfNeeded(ns: { userId: string; workspaceId: string }, taskId: string) {
+    const saved = await readTaskDetailDraftFromOfflineDb(ns.userId, ns.workspaceId, taskId)
+    if (!saved || currentLoadedTaskId.value !== taskId) return
+    applyHydratedDraft(saved, true)
+    if (childTitleDraft.value.trim()) {
+      options.onTaskSwitch?.({ hasChildDraft: true })
+    }
   }
 
   function setFieldDirty(field: TaskDetailDirtyField, dirty: boolean) {
@@ -66,6 +102,29 @@ export function useTaskDetailDraft(options: UseTaskDetailDraftOptions) {
     })
   }
 
+  function flushBeforeHide() {
+    options.onBeforeFlush?.()
+    persistDetailDraft()
+    captureScrollPosition()
+  }
+
+  function handleVisibilityChange() {
+    if (document.visibilityState === 'hidden') {
+      flushBeforeHide()
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    onMounted(() => {
+      window.addEventListener('pagehide', flushBeforeHide)
+      document.addEventListener('visibilitychange', handleVisibilityChange)
+    })
+    onBeforeUnmount(() => {
+      window.removeEventListener('pagehide', flushBeforeHide)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    })
+  }
+
   watch(
     () => options.serverResetSeq.value,
     (nextSeq, prevSeq) => {
@@ -87,6 +146,7 @@ export function useTaskDetailDraft(options: UseTaskDetailDraftOptions) {
       const isTaskSwitch = currentLoadedTaskId.value !== t.id
       if (isTaskSwitch) {
         currentLoadedTaskId.value = t.id
+        draftHydratedTaskId.value = ns ? t.id : null
         const saved = ns ? readTaskDetailDraft(ns.userId, ns.workspaceId, t.id) : null
         const merged = mergeTaskDetailWithDraft(t, saved)
         titleDraft.value = merged.title
@@ -97,6 +157,9 @@ export function useTaskDetailDraft(options: UseTaskDetailDraftOptions) {
         shortKeyDraft.value = t.shortKey ?? ''
         options.onTaskSwitch?.({ hasChildDraft: Boolean(childTitleDraft.value.trim()) })
         if (ns) {
+          if (!saved) {
+            void hydrateFromOfflineDbIfNeeded(ns, t.id)
+          }
           const scrollPos = readScrollPosition(ns.userId, ns.workspaceId, `task:${t.id}`)
           if (scrollPos) {
             void nextTick(() => {
@@ -107,6 +170,17 @@ export function useTaskDetailDraft(options: UseTaskDetailDraftOptions) {
           }
         }
         return
+      }
+
+      // 若首次加载时命名空间尚未就绪，待命名空间就绪后补水合一次，且不覆盖已标记 dirty 的字段
+      if (ns && draftHydratedTaskId.value !== t.id) {
+        draftHydratedTaskId.value = t.id
+        const saved = readTaskDetailDraft(ns.userId, ns.workspaceId, t.id)
+        if (saved) {
+          applyHydratedDraft(saved, true)
+        } else {
+          void hydrateFromOfflineDbIfNeeded(ns, t.id)
+        }
       }
 
       // 同一任务 SWR 回源刷新：绝不覆盖处于 dirty 状态的本地草稿
@@ -135,6 +209,7 @@ export function useTaskDetailDraft(options: UseTaskDetailDraftOptions) {
     dirtyFields,
     shortKeyDirty,
     setFieldDirty,
+    persistDetailDraft,
     captureScrollPosition
   }
 }

@@ -33,11 +33,14 @@ watch(() => route.fullPath, () => {
 })
 
 async function ensureMetadata() {
+  await ws.hydrateCachedMetadata()
   if (ws.meta.value.loaded) return
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return
   try {
     await ws.refreshMetadata()
   } catch (err) {
     if (await handleAuthPageError(err, router, route)) return
+    if (ws.meta.value.loaded || (typeof navigator !== 'undefined' && !navigator.onLine)) return
     toast.add({
       title: '加载上下文失败',
       description: err instanceof Error ? err.message : '未知错误',

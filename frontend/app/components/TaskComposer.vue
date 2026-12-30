@@ -22,8 +22,9 @@ const emit = defineEmits<{
 }>()
 
 const api = useAtlasApi()
-const { draft, draftRestored, clearDraft, resetAfterCreate } = useTaskComposer()
+const { draft, draftRestored, clearDraft, resetAfterCreate, flushComposerDraft } = useTaskComposer()
 const titleInputRef = ref<HTMLInputElement | null>(null)
+const descEditorRef = ref<{ flushPendingContent?: () => string } | null>(null)
 const editorResetSeq = ref(0)
 const availableLabels = ref<TaskLabelItem[]>([])
 const loadingLabels = ref(false)
@@ -124,8 +125,29 @@ function handleClearDraft() {
   bumpEditorResetSeq()
 }
 
+function flushDraftBeforeHide() {
+  if (titleInputRef.value && titleInputRef.value.value !== draft.value.title) {
+    draft.value.title = titleInputRef.value.value
+  }
+  descEditorRef.value?.flushPendingContent?.()
+  flushComposerDraft()
+}
+
+function handleVisibilityChange() {
+  if (document.visibilityState === 'hidden') {
+    flushDraftBeforeHide()
+  }
+}
+
 onMounted(() => {
   focusTitle()
+  window.addEventListener('pagehide', flushDraftBeforeHide)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('pagehide', flushDraftBeforeHide)
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
 
 defineExpose({ focusTitle, bumpEditorResetSeq })
@@ -219,6 +241,7 @@ function onTitleKeydown(e: KeyboardEvent) {
       </div>
 
       <LiveMarkdownEditor
+        ref="descEditorRef"
         v-model="draft.descriptionMd"
         :project-id="draft.projectId || undefined"
         :reset-seq="editorResetSeq"

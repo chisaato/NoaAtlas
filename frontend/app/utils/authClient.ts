@@ -11,8 +11,11 @@ export interface AuthTokenSnapshot {
   generation: number
 }
 
+export type AuthSessionClearReason = 'logout' | 'expired'
+
 export interface AuthBroadcastMessage {
   type: 'session-updated' | 'session-cleared'
+  reason?: AuthSessionClearReason
   generation: number
   accessToken?: string
   accessExpiresAt?: number
@@ -46,7 +49,7 @@ export interface AuthClientOptions {
   createChannel?: (name: string) => BroadcastChannelLike | null
   now?: () => number
   proactiveRefreshLeadMs?: number
-  onSessionCleared?: () => void
+  onSessionCleared?: (reason?: AuthSessionClearReason) => void
   onSessionUpdated?: (user: AuthUserInfo | null) => void
   devMockPrincipalId?: () => string | null
   getWorkspaceId?: () => string | null
@@ -262,18 +265,19 @@ export function createAtlasAuthClient(options: AuthClientOptions = {}) {
     }
   }
 
-  function clearSessionInternal(broadcast: boolean) {
+  function clearSessionInternal(broadcast: boolean, reason: AuthSessionClearReason = 'logout') {
     accessToken = null
     accessExpiresAt = null
     persistRefreshToken(null, null)
     user = null
     generation += 1
     clearTimer()
-    options.onSessionCleared?.()
+    options.onSessionCleared?.(reason)
 
     if (broadcast && channel) {
       const msg: AuthBroadcastMessage = {
         type: 'session-cleared',
+        reason,
         generation,
         senderId
       }
@@ -295,7 +299,7 @@ export function createAtlasAuthClient(options: AuthClientOptions = {}) {
         scheduleProactiveRefresh()
         options.onSessionUpdated?.(user)
       } else if (data.type === 'session-cleared') {
-        clearSessionInternal(false)
+        clearSessionInternal(false, data.reason === 'expired' ? 'expired' : 'logout')
       }
     }
   }
@@ -329,7 +333,7 @@ export function createAtlasAuthClient(options: AuthClientOptions = {}) {
     }
 
     if (res.status === 401 || res.status === 403) {
-      clearSessionInternal(true)
+      clearSessionInternal(true, 'expired')
       return 'unauthorized'
     }
 
@@ -517,7 +521,7 @@ export function createAtlasAuthClient(options: AuthClientOptions = {}) {
     refreshSession,
     ensureFreshSession,
     applySession: (session: AuthSessionResponse) => applySessionInternal(session, true),
-    clearSession: () => clearSessionInternal(true),
+    clearSession: () => clearSessionInternal(true, 'logout'),
     // 仅更新本地缓存的用户资料（不动令牌），并通知订阅方刷新 currentUser
     updateUser: (next: AuthSessionResponse['user']) => {
       user = next

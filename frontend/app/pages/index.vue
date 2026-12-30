@@ -347,7 +347,10 @@ function handleGlobalKeydown(e: KeyboardEvent) {
 }
 
 function handleBackgroundRevalidate() {
-  if (document.visibilityState === 'hidden') return
+  if (document.visibilityState === 'hidden') {
+    captureIndexScroll()
+    return
+  }
   if (!navigator.onLine) return
   void refreshAll()
 }
@@ -356,6 +359,7 @@ onMounted(() => {
   indexScrollEl = resolveIndexScrollEl()
   window.addEventListener('keydown', handleGlobalKeydown)
   window.addEventListener('online', handleBackgroundRevalidate)
+  window.addEventListener('pagehide', captureIndexScroll)
   document.addEventListener('visibilitychange', handleBackgroundRevalidate)
   void refreshAll()
 })
@@ -405,6 +409,7 @@ onBeforeUnmount(() => {
 onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeydown)
   window.removeEventListener('online', handleBackgroundRevalidate)
+  window.removeEventListener('pagehide', captureIndexScroll)
   document.removeEventListener('visibilitychange', handleBackgroundRevalidate)
   if (searchTimer) clearTimeout(searchTimer)
 })

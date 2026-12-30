@@ -81,7 +81,7 @@ const filterOptions: Array<{ key: 'all' | 'comments' | 'events'; label: string }
 ]
 
 const activityFilter = ref<'all' | 'comments' | 'events'>('all')
-const commentEditorRef = ref<{ resetAfterSubmit: () => void } | null>(null)
+const commentEditorRef = ref<{ resetAfterSubmit: () => void; flushPendingContent?: () => string } | null>(null)
 
 const filteredActivities = computed(() => {
   const list = props.activities.filter((a) => {
@@ -116,8 +116,13 @@ function resetComposer(options?: { resetFilter?: boolean }) {
   }
 }
 
+function flushCommentDraft(): string {
+  return commentEditorRef.value?.flushPendingContent?.() ?? props.commentDraft
+}
+
 defineExpose({
-  resetComposer
+  resetComposer,
+  flushCommentDraft
 })
 </script>
 

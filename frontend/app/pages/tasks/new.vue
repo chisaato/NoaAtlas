@@ -23,7 +23,7 @@ const ws = useAtlasWorkspace()
 const cache = useAtlasCache()
 const sync = useOfflineSync()
 const toast = useToast()
-const { draft, initDraft, consumePreserveFlag } = useTaskComposer()
+const { draft, initDraft, hydrateStoredDraftAsync, consumePreserveFlag } = useTaskComposer()
 
 const composerRef = ref<{ focusTitle: () => void; bumpEditorResetSeq: () => void } | null>(null)
 let isUnmounted = false
@@ -44,7 +44,25 @@ const projectSubmitting = ref(false)
 const workspaceModalOpen = ref(false)
 
 onMounted(async () => {
+  const keepExisting = consumePreserveFlag()
+  const qProjectId = typeof route.query.projectId === 'string' ? route.query.projectId : undefined
+  const qCycleId = typeof route.query.cycleId === 'string' ? route.query.cycleId : undefined
+  const initProjectId = qProjectId
+    ?? (ws.scopeKind.value === 'project' ? ws.scopeId.value : undefined)
+  const initCycleId = qCycleId ?? (ws.scopeKind.value === 'cycle' ? ws.scopeId.value : undefined)
+
+  // 先在任何 await 之前同步水合本地草稿，避免子组件 watch(projects) 提前触发空草稿覆盖
+  initDraft({
+    projectId: initProjectId,
+    cycleId: initCycleId,
+    keepExisting
+  })
+  if (draft.value.descriptionMd.trim()) {
+    composerRef.value?.bumpEditorResetSeq()
+  }
+
   if (!ws.meta.value.loaded) {
+    await ws.hydrateCachedMetadata()
     try {
       await ws.refreshMetadata()
     } catch (err) {
@@ -52,27 +70,37 @@ onMounted(async () => {
         await router.replace(`/login?redirect=${encodeURIComponent(route.fullPath)}`)
         return
       }
-      toast.add({
-        title: '加载工作区失败',
-        description: err instanceof Error ? err.message : '请稍后重试',
-        color: 'error'
-      })
+      if (!ws.meta.value.loaded) {
+        toast.add({
+          title: '加载工作区失败',
+          description: err instanceof Error ? err.message : '请稍后重试',
+          color: 'error'
+        })
+      }
     }
   }
 
-  const keepExisting = consumePreserveFlag()
-  const qProjectId = typeof route.query.projectId === 'string' ? route.query.projectId : undefined
-  const qCycleId = typeof route.query.cycleId === 'string' ? route.query.cycleId : undefined
-  const fallbackProjectId = qProjectId
-    ?? (ws.scopeKind.value === 'project' ? ws.scopeId.value : undefined)
+  if (!draft.value.title.trim() && !draft.value.descriptionMd.trim()) {
+    const restored = await hydrateStoredDraftAsync()
+    if (restored) {
+      composerRef.value?.bumpEditorResetSeq()
+    }
+  }
+
+  const fallbackProjectId = initProjectId
     ?? ws.meta.value.projects.find(p => !p.isImplicit)?.id
     ?? ws.meta.value.projects[0]?.id
 
-  initDraft({
-    projectId: fallbackProjectId,
-    cycleId: qCycleId ?? (ws.scopeKind.value === 'cycle' ? ws.scopeId.value : undefined),
-    keepExisting
-  })
+  if (
+    ws.meta.value.projects.length > 0
+    && (!draft.value.projectId || !ws.meta.value.projects.some(p => p.id === draft.value.projectId))
+    && fallbackProjectId
+  ) {
+    draft.value.projectId = fallbackProjectId
+  }
+  if ((!draft.value.cycleId || draft.value.cycleId === '__NONE__') && qCycleId) {
+    draft.value.cycleId = qCycleId
+  }
 
   if (route.query.shared === '1') {
     const shareId = typeof route.query.shareId === 'string' ? route.query.shareId : undefined

@@ -25,6 +25,10 @@ export const SETTINGS_ACCOUNT_APPEARANCE_PATH = '/settings/account/appearance'
 export const SETTINGS_ACCOUNT_SESSIONS_PATH = '/settings/account/sessions'
 export const SETTINGS_ACCOUNT_TOKENS_PATH = '/settings/account/tokens'
 
+export const STORAGE_PATH = '/storage'
+export const STORAGE_CACHE_PATH = '/storage/cache'
+export const STORAGE_INSPECTOR_PATH = '/storage/inspector'
+
 export const ADMIN_AUTH_PATH = '/admin'
 export const ADMIN_USERS_PATH = '/admin/users'
 export const ADMIN_INVITES_PATH = '/admin/invites'

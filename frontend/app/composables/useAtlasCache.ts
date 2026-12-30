@@ -9,6 +9,7 @@ import {
   writeOfflineRecord
 } from '../utils/offlineDb'
 import { clearAtlasPersistenceStorage } from '../utils/pagePersistence'
+import { readStorageString } from '../utils/storage'
 import { normalizeStarMapGraph, type StarMapGraph, type TaskDetail, type TaskItem } from '../types/atlas'
 import type { WorkspaceMetadata } from './useAtlasWorkspace'
 
@@ -182,7 +183,7 @@ export function useAtlasCache() {
 
   function resolveNamespace(workspaceIdOverride?: string | null): { userId: string; workspaceId: string } | null {
     const userId = api.authUser.value?.principalId ?? readOwnerUserId()
-    const workspaceId = workspaceIdOverride ?? api.activeWorkspaceId.value
+    const workspaceId = workspaceIdOverride ?? api.activeWorkspaceId.value ?? readStorageString('noa_atlas_workspace_id')
     if (!userId || !workspaceId) return null
     return { userId, workspaceId }
   }

@@ -8,6 +8,7 @@ import {
   clearComposerDraftStorage,
   isComposerDraftNonEmpty,
   readComposerDraft,
+  readComposerDraftFromOfflineDb,
   writeComposerDraft
 } from '~/utils/pagePersistence'
 
@@ -38,35 +39,12 @@ export function useTaskComposer() {
   }))
 
   const draftRestored = useState<boolean>('atlas-task-composer-restored', () => false)
+  const draftHydrated = useState<boolean>('atlas-task-composer-hydrated', () => false)
   const preserveOnNextPageOpen = useState<boolean>('atlas-task-composer-preserve', () => false)
   const preparedByOpenComposer = useState<boolean>('atlas-task-composer-prepared', () => false)
   const watcherBound = useState<boolean>('atlas-task-composer-watcher', () => false)
 
-  if (typeof window !== 'undefined' && !watcherBound.value) {
-    watcherBound.value = true
-    // 脱离组件生命周期，确保跨路由切到 /tasks/new 后草稿变更仍持续写入持久化存储
-    const scope = effectScope(true)
-    scope.run(() => {
-      watch(
-        draft,
-        (val) => {
-          const ns = cache.resolveNamespace()
-          if (!ns) return
-          writeComposerDraft(ns.userId, ns.workspaceId, val)
-          if (!isComposerDraftNonEmpty(val)) {
-            draftRestored.value = false
-          }
-        },
-        { deep: true }
-      )
-    })
-  }
-
-  function hydrateStoredDraft(): boolean {
-    const ns = cache.resolveNamespace()
-    if (!ns) return false
-    const stored = readComposerDraft(ns.userId, ns.workspaceId)
-    if (!stored || !isComposerDraftNonEmpty(stored)) return false
+  function applyStoredDraft(stored: ComposerDraft) {
     draft.value = {
       title: stored.title ?? '',
       descriptionMd: stored.descriptionMd ?? '',
@@ -78,12 +56,77 @@ export function useTaskComposer() {
       continuousAdd: Boolean(stored.continuousAdd)
     }
     draftRestored.value = true
+  }
+
+  function flushComposerDraft() {
+    if (!draftHydrated.value && !isComposerDraftNonEmpty(draft.value)) return
+    const ns = cache.resolveNamespace()
+    if (!ns) return
+    writeComposerDraft(ns.userId, ns.workspaceId, draft.value)
+    if (!isComposerDraftNonEmpty(draft.value)) {
+      draftRestored.value = false
+    }
+  }
+
+  function hydrateStoredDraft(): boolean {
+    const ns = cache.resolveNamespace()
+    if (!ns) return false
+    draftHydrated.value = true
+    const stored = readComposerDraft(ns.userId, ns.workspaceId)
+    if (!stored || !isComposerDraftNonEmpty(stored)) return false
+    applyStoredDraft(stored)
     return true
+  }
+
+  async function hydrateStoredDraftAsync(): Promise<boolean> {
+    if (isComposerDraftNonEmpty(draft.value)) return true
+    const ns = cache.resolveNamespace()
+    if (!ns) return false
+    draftHydrated.value = true
+    const stored = readComposerDraft(ns.userId, ns.workspaceId)
+      ?? await readComposerDraftFromOfflineDb(ns.userId, ns.workspaceId)
+    if (!stored || !isComposerDraftNonEmpty(stored)) return false
+    if (isComposerDraftNonEmpty(draft.value)) return true
+    applyStoredDraft(stored)
+    return true
+  }
+
+  if (typeof window !== 'undefined' && !draftHydrated.value && !isComposerDraftNonEmpty(draft.value)) {
+    hydrateStoredDraft()
+  }
+
+  if (typeof window !== 'undefined' && !watcherBound.value) {
+    watcherBound.value = true
+    // 脱离组件生命周期，确保跨路由切到 /tasks/new 或切后台时草稿变更仍持续写入持久化存储
+    const scope = effectScope(true)
+    scope.run(() => {
+      watch(
+        draft,
+        (val) => {
+          if (!draftHydrated.value && !isComposerDraftNonEmpty(val)) return
+          const ns = cache.resolveNamespace()
+          if (!ns) return
+          writeComposerDraft(ns.userId, ns.workspaceId, val)
+          if (!isComposerDraftNonEmpty(val)) {
+            draftRestored.value = false
+          }
+        },
+        { deep: true }
+      )
+      const onHide = () => flushComposerDraft()
+      window.addEventListener('pagehide', onHide)
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') onHide()
+      })
+    })
   }
 
   function initDraft(defaults?: { projectId?: string; cycleId?: string; keepExisting?: boolean }) {
     // 已有非空草稿时绝不无条件清空：先检查内存草稿，再检查本地持久化草稿
     if (defaults?.keepExisting || isComposerDraftNonEmpty(draft.value)) {
+      if (cache.resolveNamespace()) {
+        draftHydrated.value = true
+      }
       if (!draft.value.projectId && defaults?.projectId) {
         draft.value.projectId = defaults.projectId
       }
@@ -186,7 +229,10 @@ export function useTaskComposer() {
   return {
     draft,
     draftRestored,
+    draftHydrated,
     initDraft,
+    hydrateStoredDraftAsync,
+    flushComposerDraft,
     clearDraft,
     resetAfterCreate,
     markPreserveDraft,

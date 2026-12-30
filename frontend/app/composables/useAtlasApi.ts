@@ -1,5 +1,6 @@
-import { createAtlasAuthClient } from '../utils/authClient'
-import { purgeAllAtlasOfflineCache, syncAtlasCacheOwner } from './useAtlasCache'
+import { createAtlasAuthClient, type AuthSessionClearReason } from '../utils/authClient'
+import { clearAtlasMemoryCache, purgeAllAtlasOfflineCache, syncAtlasCacheOwner } from './useAtlasCache'
+import { readStorageString } from '../utils/storage'
 import { createAttachmentsApi } from '../api/attachments'
 import { createAuthApi } from '../api/auth'
 import { createLabelsApi } from '../api/labels'
@@ -27,7 +28,7 @@ export function useAtlasApi() {
   const nuxtApp = useNuxtApp()
   const config = useRuntimeConfig()
   const activePrincipalId = useState<string | null>('atlas-principal-id', () => null)
-  const activeWorkspaceId = useState<string | null>('atlas-active-workspace-id', () => null)
+  const activeWorkspaceId = useState<string | null>('atlas-active-workspace-id', () => readStorageString('noa_atlas_workspace_id'))
   const authUser = useState<AuthSessionResponse['user'] | null>('atlas-auth-user', () => null)
   const authTransientMessage = useState<string | null>('atlas-auth-transient-msg', () => null)
 
@@ -41,8 +42,12 @@ export function useAtlasApi() {
       authTransientMessage.value = null
       void syncAtlasCacheOwner(u?.principalId)
     },
-    onSessionCleared: () => {
+    onSessionCleared: (reason?: AuthSessionClearReason) => {
       authUser.value = null
+      if (reason === 'expired') {
+        clearAtlasMemoryCache()
+        return
+      }
       void purgeAllAtlasOfflineCache()
     }
   })

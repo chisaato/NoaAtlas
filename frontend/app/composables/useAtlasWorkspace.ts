@@ -2,6 +2,7 @@ import type { ColumnAxis, SwimlaneAxis } from '~/components/TaskBoardView.vue'
 import { syncAtlasCacheOwner } from '~/composables/useAtlasCache'
 import {
   readPersistedViewState,
+  readPersistedViewStateFromOfflineDb,
   writePersistedViewState
 } from '~/utils/pagePersistence'
 import { readStorageString, writeStorageJson, writeStorageString } from '~/utils/storage'
@@ -106,14 +107,7 @@ export function useAtlasWorkspace() {
   const sortHydrated = useState<boolean>('atlas-sort-hydrated', () => false)
   const viewStateHydratedKey = useState<string>('atlas-view-state-hydrated-key', () => '')
 
-  function restorePersistedViewState(workspaceIdOverride?: string | null) {
-    const ns = cache.resolveNamespace(workspaceIdOverride)
-    if (!ns) return
-    const key = `${ns.userId}:${ns.workspaceId}`
-    if (viewStateHydratedKey.value === key) return
-    viewStateHydratedKey.value = key
-    const saved = readPersistedViewState(ns.userId, ns.workspaceId)
-    if (!saved) return
+  function applyPersistedViewState(saved: NonNullable<ReturnType<typeof readPersistedViewState>>) {
     scopeKind.value = saved.scopeKind
     scopeId.value = saved.scopeId
     displayMode.value = saved.displayMode
@@ -127,6 +121,17 @@ export function useAtlasWorkspace() {
     activeViewId.value = saved.activeViewId
     appliedJql.value = saved.appliedJql
     selectedLabelIds.value = Array.isArray(saved.selectedLabelIds) ? saved.selectedLabelIds : []
+  }
+
+  function restorePersistedViewState(workspaceIdOverride?: string | null) {
+    const ns = cache.resolveNamespace(workspaceIdOverride)
+    if (!ns) return
+    const key = `${ns.userId}:${ns.workspaceId}`
+    if (viewStateHydratedKey.value === key) return
+    viewStateHydratedKey.value = key
+    const saved = readPersistedViewState(ns.userId, ns.workspaceId)
+    if (!saved) return
+    applyPersistedViewState(saved)
   }
 
   function persistCurrentViewState() {
@@ -267,6 +272,14 @@ export function useAtlasWorkspace() {
       meta.value = cached
       usingCachedMeta.value = true
       restorePersistedViewState(targetWsId)
+      const ns = cache.resolveNamespace(targetWsId)
+      if (ns && !readPersistedViewState(ns.userId, ns.workspaceId)) {
+        const dbSaved = await readPersistedViewStateFromOfflineDb(ns.userId, ns.workspaceId)
+        if (dbSaved) {
+          viewStateHydratedKey.value = `${ns.userId}:${ns.workspaceId}`
+          applyPersistedViewState(dbSaved)
+        }
+      }
       ensureValidScope()
     }
     return true

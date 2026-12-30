@@ -11,7 +11,7 @@ import {
   type WorkspaceRole
 } from '~/types/atlas'
 import type { ScopeKind } from '~/composables/useAtlasWorkspace'
-import { SETTINGS_WORKSPACE_PATH, getProjectSettingsPath } from '~/utils/settingsNav'
+import { SETTINGS_WORKSPACE_PATH, STORAGE_PATH, getProjectSettingsPath } from '~/utils/settingsNav'
 
 const props = defineProps<{
   me: PrincipalContext | null
@@ -252,11 +252,21 @@ async function handleLogout() {
 }
 
 const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
+  const sync = useOfflineSync()
+  const attentionCount = sync.totalAttentionCount.value
   const primaryItems: DropdownMenuItem[] = [
     {
       label: '账号与安全',
       icon: 'i-lucide-user-cog',
       to: '/settings/account',
+      onSelect: () => {
+        closeMobileDrawer()
+      }
+    },
+    {
+      label: attentionCount > 0 ? `本地缓存与同步 (${attentionCount})` : '本地缓存与同步',
+      icon: 'i-lucide-database',
+      to: STORAGE_PATH,
       onSelect: () => {
         closeMobileDrawer()
       }

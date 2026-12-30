@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { formatOutboxKindLabel, type OutboxItem } from '~/utils/offlineOutbox'
+import { STORAGE_PATH } from '~/utils/settingsNav'
 
 const sync = useOfflineSync()
 const pwa = usePwa()
@@ -39,15 +40,26 @@ function statusBadge(status: OutboxItem['status']): { label: string; color: 'war
               {{ pwa.isOnline.value ? '网络已连接' : '离线中，恢复网络后自动按序同步' }}
             </span>
           </div>
-          <UButton
-            size="xs"
-            color="primary"
-            variant="soft"
-            label="全部重试"
-            :loading="sync.syncing.value"
-            :disabled="!pwa.isOnline.value || (sync.pendingCount.value === 0 && sync.failedCount.value === 0)"
-            @click="sync.flushQueue({ includeFailed: true })"
-          />
+          <div class="flex shrink-0 items-center gap-1.5">
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-database"
+              label="完整中心"
+              :to="STORAGE_PATH"
+              @click="isOpen = false"
+            />
+            <UButton
+              size="xs"
+              color="primary"
+              variant="soft"
+              label="全部重试"
+              :loading="sync.syncing.value"
+              :disabled="!pwa.isOnline.value || (sync.pendingCount.value === 0 && sync.failedCount.value === 0)"
+              @click="sync.flushQueue({ includeFailed: true })"
+            />
+          </div>
         </div>
 
         <div v-if="sync.items.value.length === 0" class="flex flex-col items-center justify-center py-12 text-center space-y-2">

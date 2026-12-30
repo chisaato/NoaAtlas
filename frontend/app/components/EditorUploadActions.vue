@@ -53,7 +53,7 @@ defineExpose({ triggerFilePicker, triggerImagePicker })
 </script>
 
 <template>
-  <div class="inline-flex items-center gap-0.5">
+  <div class="inline-flex items-center gap-1.5 sm:gap-1">
     <input
       ref="imageInputRef"
       type="file"
@@ -80,10 +80,11 @@ defineExpose({ triggerFilePicker, triggerImagePicker })
     >
 
     <UButton
-      size="xs"
+      size="sm"
       color="neutral"
       variant="ghost"
       icon="i-lucide-image"
+      :ui="{ base: 'min-h-10 min-w-10 justify-center px-0 sm:min-h-0 sm:min-w-0 sm:px-1.5 sm:py-1', leadingIcon: 'size-5 sm:size-4' }"
       :disabled="disabled || loading"
       :title="disabled ? '需联网操作' : '选择图片'"
       aria-label="选择图片"
@@ -91,11 +92,12 @@ defineExpose({ triggerFilePicker, triggerImagePicker })
       @click="openInput(imageInputRef)"
     />
     <UButton
-      size="xs"
+      size="sm"
       color="neutral"
       variant="ghost"
       icon="i-lucide-camera"
       class="sm:hidden"
+      :ui="{ base: 'min-h-10 min-w-10 justify-center px-0 sm:min-h-0 sm:min-w-0 sm:px-1.5 sm:py-1', leadingIcon: 'size-5 sm:size-4' }"
       :disabled="disabled || loading"
       :title="disabled ? '需联网操作' : '拍照上传'"
       aria-label="拍照上传"
@@ -103,10 +105,13 @@ defineExpose({ triggerFilePicker, triggerImagePicker })
       @click="openInput(cameraInputRef)"
     />
     <UButton
-      size="xs"
+      size="sm"
       color="neutral"
       variant="ghost"
       icon="i-lucide-paperclip"
+      :ui="compact
+        ? { base: 'min-h-10 min-w-10 justify-center px-0 sm:min-h-0 sm:min-w-0 sm:px-1.5 sm:py-1', leadingIcon: 'size-5 sm:size-4' }
+        : { base: 'min-h-10 px-3 text-sm sm:min-h-0 sm:px-2 sm:py-1 sm:text-xs', leadingIcon: 'size-5 sm:size-4' }"
       :loading="loading"
       :disabled="disabled"
       :label="compact ? undefined : (loading ? '上传中' : '附件')"

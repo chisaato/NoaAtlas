@@ -11,9 +11,10 @@ const updateDismissed = ref(false)
 
 let deferredInstallPrompt: BeforeInstallPromptEvent | null = null
 let waitingWorker: ServiceWorker | null = null
+let userRequestedUpdate = false
 let isInitialized = false
 
-function detectStandalone(): boolean {
+export function detectStandalone(): boolean {
   if (typeof window === 'undefined') return false
   const nav = window.navigator as Navigator & { standalone?: boolean }
   return (
@@ -55,11 +56,17 @@ export function initPwaRuntime() {
   // 仅在安全上下文（HTTPS 或 localhost）下注册 Service Worker
   if (!window.isSecureContext) return
 
+  if (isStandalone.value && navigator.storage?.persist) {
+    void navigator.storage.persist().catch(() => undefined)
+  }
+
   // 开发模式下不注册 SW，避免干扰 Vite HMR 与热更新；可通过构建预览或生产环境自动启用
   if (import.meta.dev) return
 
+  const hadController = Boolean(navigator.serviceWorker.controller)
   let refreshing = false
   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController && !userRequestedUpdate) return
     if (refreshing) return
     refreshing = true
     window.location.reload()
@@ -101,6 +108,7 @@ export function initPwaRuntime() {
 
 export function usePwa() {
   async function applyUpdate() {
+    userRequestedUpdate = true
     if (waitingWorker) {
       waitingWorker.postMessage({ type: 'SKIP_WAITING' })
       return

@@ -66,8 +66,8 @@ const emit = defineEmits<{
 
 const toast = useToast()
 const ws = useAtlasWorkspace()
-const descEditorRef = ref<{ resetAfterSubmit: () => void } | null>(null)
-const activityFeedRef = ref<{ resetComposer: (options?: { resetFilter?: boolean }) => void } | null>(null)
+const descEditorRef = ref<{ resetAfterSubmit: () => void; flushPendingContent?: () => string } | null>(null)
+const activityFeedRef = ref<{ resetComposer: (options?: { resetFilter?: boolean }) => void; flushCommentDraft?: () => string } | null>(null)
 const titleTextareaRef = ref<HTMLTextAreaElement | null>(null)
 const relationsCollapsed = ref(false)
 const showAddChildForm = ref(false)
@@ -185,11 +185,23 @@ const {
     showAddLinkForm.value = false
     relationsCollapsed.value = false
     showAddChildForm.value = hasChildDraft
-    descEditorRef.value?.resetAfterSubmit()
-    activityFeedRef.value?.resetComposer({ resetFilter: false })
     void nextTick(() => {
       autoResizeTextarea(titleTextareaRef.value)
     })
+  },
+  onBeforeFlush: () => {
+    if (titleTextareaRef.value && titleTextareaRef.value.value !== titleDraft.value) {
+      titleDraft.value = titleTextareaRef.value.value
+      setFieldDirty('title', titleDraft.value !== props.task.title)
+    }
+    const nextDesc = descEditorRef.value?.flushPendingContent?.()
+    if (nextDesc !== undefined && nextDesc !== (props.task.descriptionMd ?? '')) {
+      setFieldDirty('description', true)
+    }
+    const nextComment = activityFeedRef.value?.flushCommentDraft?.()
+    if (nextComment !== undefined && nextComment.length > 0) {
+      setFieldDirty('comment', true)
+    }
   }
 })
 
@@ -641,20 +653,22 @@ function confirmDeleteTask() {
               >
                 <template #actions-left>
                   <UButton
-                    size="xs"
+                    size="sm"
                     color="neutral"
                     variant="ghost"
                     icon="i-lucide-list-tree"
                     label="子任务"
+                    :ui="{ base: 'min-h-10 px-3 text-sm sm:min-h-0 sm:px-2 sm:py-1 sm:text-xs', leadingIcon: 'size-5 sm:size-4' }"
                     @mousedown.prevent
                     @click="openAddChildInline"
                   />
                   <UButton
-                    size="xs"
+                    size="sm"
                     color="neutral"
                     variant="ghost"
                     icon="i-lucide-link-2"
                     label="关联"
+                    :ui="{ base: 'min-h-10 px-3 text-sm sm:min-h-0 sm:px-2 sm:py-1 sm:text-xs', leadingIcon: 'size-5 sm:size-4' }"
                     :disabled="onlineRestricted"
                     :title="onlineRestricted ? '需联网操作' : '建立依赖或关联'"
                     @mousedown.prevent
