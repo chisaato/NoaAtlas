@@ -375,241 +375,231 @@ async function handleConfirmClearPwa() {
       </template>
     </UAlert>
 
-    <div v-else-if="inv" class="space-y-6">
+    <div v-else-if="inv" class="min-w-0 space-y-6">
       <!-- 存储概览与一键安全清理 -->
-      <UCard>
-        <div class="space-y-5">
-          <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-            <div class="space-y-2">
-              <div class="flex flex-wrap items-center gap-2">
-                <h2 class="text-base font-semibold text-default">设备存储与只读缓存概览</h2>
-                <UBadge
-                  :color="inv.quota.persisted === true ? 'success' : inv.quota.persisted === false ? 'warning' : 'neutral'"
-                  variant="subtle" size="sm"
-                  :label="inv.quota.persisted === true ? '已开启持久化存储' : inv.quota.persisted === false ? '未开启持久化' : '持久化状态未知'"
-                />
-                <UButton
-                  v-if="inv.quota.persisted === false"
-                  size="xs" color="neutral" variant="outline" label="申请持久化"
-                  :loading="requestingPersist" @click="handleRequestPersist"
-                />
-              </div>
-
-              <p class="text-sm text-muted">
-                当前工作区只读缓存共
-                <span class="font-medium text-default">{{ readonlySummary.count }}</span>
-                条，估算占用
-                <span class="font-medium text-default">{{ formatBytes(readonlySummary.bytes) }}</span>。
-                <template v-if="inv.quota.usage !== null && inv.quota.quota !== null">
-                  浏览器总占用 {{ formatBytes(inv.quota.usage) }} / 配额 {{ formatBytes(inv.quota.quota) }}
-                  <span v-if="quotaPercent !== null">（{{ quotaPercent }}%）</span>。
-                </template>
-              </p>
-
-              <div v-if="quotaPercent !== null" class="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-elevated">
-                <div class="h-full rounded-full bg-primary transition-all" :style="{ width: `${quotaPercent}%` }" />
-              </div>
+      <section class="min-w-0 space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
+        <div class="flex flex-col gap-4 rounded-lg bg-elevated/30 p-4 lg:flex-row lg:items-start lg:justify-between">
+          <div class="min-w-0 space-y-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-sm font-semibold text-default">设备存储与只读缓存概览</h2>
+              <UBadge
+                :color="inv.quota.persisted === true ? 'success' : inv.quota.persisted === false ? 'warning' : 'neutral'"
+                variant="subtle" size="sm"
+                :label="inv.quota.persisted === true ? '已开启持久化存储' : inv.quota.persisted === false ? '未开启持久化' : '持久化状态未知'"
+              />
+              <UButton
+                v-if="inv.quota.persisted === false"
+                size="xs" color="neutral" variant="outline" label="申请持久化"
+                :loading="requestingPersist" @click="handleRequestPersist"
+              />
             </div>
 
-            <div class="flex shrink-0 flex-col items-start gap-2.5 lg:items-end">
-              <UButton
-                color="primary" size="md" icon="i-lucide-sparkles" label="清除只读缓存"
-                :loading="clearingReadonly" @click="handleClearReadonlyCurrent"
-              />
-              <UCheckbox v-model="includePageStates" label="同时重置列表筛选/滚动等界面临时状态" />
+            <p class="text-xs text-muted leading-relaxed">
+              当前工作区只读缓存共
+              <span class="font-medium text-default">{{ readonlySummary.count }}</span>
+              条，估算占用
+              <span class="font-medium text-default">{{ formatBytes(readonlySummary.bytes) }}</span>。
+              <template v-if="inv.quota.usage !== null && inv.quota.quota !== null">
+                浏览器总占用 {{ formatBytes(inv.quota.usage) }} / 配额 {{ formatBytes(inv.quota.quota) }}
+                <span v-if="quotaPercent !== null">（{{ quotaPercent }}%）</span>。
+              </template>
+            </p>
+
+            <div v-if="quotaPercent !== null" class="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-elevated">
+              <div class="h-full rounded-full bg-primary transition-all" :style="{ width: `${quotaPercent}%` }" />
             </div>
           </div>
 
-          <UAlert color="info" variant="subtle" icon="i-lucide-shield-check" title="受保护数据不会被清除">
-            <template #description>
-              <p class="text-xs leading-relaxed">
-                执行「清除只读缓存」仅清理可从服务端重新拉取的离线副本，以下数据将完整保留：
-                登录凭据（<code>noa_atlas_refresh_token</code> 等认证密钥）、
-                未同步写入队列（{{ inv.currentOutbox.length }} 条）、
-                未提交草稿（{{ currentDraftCount }} 份）、
-                Share Target 暂存（{{ inv.shareTargetCount }} 项）与主题/预览偏好。
-              </p>
-            </template>
-          </UAlert>
+          <div class="flex shrink-0 flex-col items-start gap-2.5 lg:items-end">
+            <UButton
+              color="primary" size="sm" icon="i-lucide-sparkles" label="清除只读缓存"
+              :loading="clearingReadonly" @click="handleClearReadonlyCurrent"
+            />
+            <UCheckbox v-model="includePageStates" label="同时重置列表筛选/滚动等界面临时状态" />
+          </div>
         </div>
-      </UCard>
 
-      <!-- 6 大分桶卡片 -->
-      <section class="space-y-3">
+        <UAlert color="info" variant="subtle" icon="i-lucide-shield-check" title="受保护数据不会被清除">
+          <template #description>
+            <p class="text-xs leading-relaxed">
+              执行「清除只读缓存」仅清理可从服务端重新拉取的离线副本，以下数据将完整保留：
+              登录凭据（<code>noa_atlas_refresh_token</code> 等认证密钥）、
+              未同步写入队列（{{ inv.currentOutbox.length }} 条）、
+              未提交草稿（{{ currentDraftCount }} 份）、
+              Share Target 暂存（{{ inv.shareTargetCount }} 项）与主题/预览偏好。
+            </p>
+          </template>
+        </UAlert>
+      </section>
+
+      <!-- 分类缓存桶 -->
+      <section class="min-w-0 space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
         <div>
           <h2 class="text-sm font-semibold text-default">分类缓存桶（当前工作区）</h2>
           <p class="mt-0.5 text-xs text-muted">可按需单独清空任意缓存桶，清理后在线状态会自动从服务端重建。</p>
         </div>
 
-        <div class="grid gap-4 md:grid-cols-2">
-          <UCard v-for="bucket in standardBuckets" :key="bucket.store">
-            <div class="flex h-full flex-col justify-between gap-4">
-              <div class="space-y-2">
-                <div class="flex items-start justify-between gap-3">
-                  <div class="flex items-center gap-2.5">
-                    <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-elevated text-default">
-                      <UIcon :name="bucket.icon" class="size-4" />
-                    </span>
-                    <div>
-                      <h3 class="text-sm font-semibold text-default">{{ bucket.title }}</h3>
-                      <p class="text-xs text-muted">{{ bucket.store }}</p>
-                    </div>
+        <div class="grid gap-3 md:grid-cols-2">
+          <div
+            v-for="bucket in standardBuckets"
+            :key="bucket.store"
+            class="flex min-w-0 flex-col justify-between gap-3 rounded-lg bg-elevated/30 p-4"
+          >
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex min-w-0 items-center gap-2.5">
+                  <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-default/70 text-default">
+                    <UIcon :name="bucket.icon" class="size-4" />
+                  </span>
+                  <div class="min-w-0">
+                    <h3 class="truncate text-sm font-semibold text-default">{{ bucket.title }}</h3>
+                    <p class="truncate font-mono text-xs text-muted">{{ bucket.store }}</p>
                   </div>
-                  <UButton
-                    size="xs" color="neutral" variant="outline" label="清空"
-                    :disabled="inv.stores[bucket.store].currentCount === 0"
-                    :loading="clearingStore === bucket.store"
-                    @click="handleClearBucket(bucket.store, bucket.title)"
-                  />
                 </div>
-                <p class="text-xs text-muted leading-relaxed">{{ bucket.description }}</p>
+                <UButton
+                  size="xs" color="neutral" variant="soft" label="清空"
+                  :disabled="inv.stores[bucket.store].currentCount === 0"
+                  :loading="clearingStore === bucket.store"
+                  @click="handleClearBucket(bucket.store, bucket.title)"
+                />
               </div>
-
-              <div class="flex flex-wrap items-center justify-between gap-2 border-t border-default/60 pt-3 text-xs text-muted">
-                <div class="flex items-center gap-3">
-                  <span>条数：<strong class="text-default">{{ inv.stores[bucket.store].currentCount }}</strong></span>
-                  <span>体积：<strong class="text-default">{{ formatBytes(inv.stores[bucket.store].currentBytes) }}</strong></span>
-                </div>
-                <span>更新：{{ formatTimestamp(inv.stores[bucket.store].latestUpdatedAt) }}</span>
-              </div>
+              <p class="text-xs text-muted leading-relaxed">{{ bucket.description }}</p>
             </div>
-          </UCard>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-default/50 pt-2.5 text-xs text-muted">
+              <div class="flex items-center gap-3">
+                <span>条数：<strong class="text-default">{{ inv.stores[bucket.store].currentCount }}</strong></span>
+                <span>体积：<strong class="text-default">{{ formatBytes(inv.stores[bucket.store].currentBytes) }}</strong></span>
+              </div>
+              <span>更新：{{ formatTimestamp(inv.stores[bucket.store].latestUpdatedAt) }}</span>
+            </div>
+          </div>
 
           <!-- 第 5 桶：界面会话状态 -->
-          <UCard>
-            <div class="flex h-full flex-col justify-between gap-4">
-              <div class="space-y-2">
-                <div class="flex items-start justify-between gap-3">
-                  <div class="flex items-center gap-2.5">
-                    <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-elevated text-default">
-                      <UIcon name="i-lucide-layout-panel-top" class="size-4" />
-                    </span>
-                    <div>
-                      <h3 class="text-sm font-semibold text-default">界面会话状态</h3>
-                      <p class="text-xs text-muted">pageStates · 筛选 / 滚动 / 最近路由</p>
-                    </div>
-                  </div>
-                  <UButton
-                    size="xs" color="neutral" variant="outline" label="清空"
-                    :disabled="pageStatesSummary.count === 0"
-                    :loading="clearingStore === 'pageStates'"
-                    @click="handleClearBucket('pageStates', '界面会话状态')"
-                  />
-                </div>
-                <p class="text-xs text-muted leading-relaxed">
-                  保存列表筛选条件、滚动位置与上次访问路由等临时界面状态；不包含草稿与主题偏好。
-                </p>
-              </div>
-
-              <div class="flex flex-wrap items-center justify-between gap-2 border-t border-default/60 pt-3 text-xs text-muted">
-                <div class="flex items-center gap-3">
-                  <span>条数：<strong class="text-default">{{ pageStatesSummary.count }}</strong></span>
-                  <span>体积：<strong class="text-default">{{ formatBytes(pageStatesSummary.bytes) }}</strong></span>
-                </div>
-                <span>更新：{{ formatTimestamp(pageStatesSummary.latestUpdatedAt) }}</span>
-              </div>
-            </div>
-          </UCard>
-
-          <!-- 第 6 桶：任务详情缓存（含 N/200 上限、14 天 TTL、展开抽查） -->
-          <UCard class="md:col-span-2">
-            <div class="space-y-4">
-              <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div class="flex items-start gap-2.5">
-                  <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-elevated text-default">
-                    <UIcon name="i-lucide-file-text" class="size-4" />
+          <div class="flex min-w-0 flex-col justify-between gap-3 rounded-lg bg-elevated/30 p-4">
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex min-w-0 items-center gap-2.5">
+                  <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-default/70 text-default">
+                    <UIcon name="i-lucide-layout-panel-top" class="size-4" />
                   </span>
-                  <div class="space-y-1">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <h3 class="text-sm font-semibold text-default">任务详情缓存</h3>
-                      <UBadge color="neutral" variant="subtle" size="xs" :label="`${inv.stores.taskDetails.currentCount} / ${TASK_DETAIL_MAX_ENTRIES}`" />
-                      <UBadge color="neutral" variant="subtle" size="xs" :label="`${taskDetailTtlDays} 天 TTL`" />
-                    </div>
-                    <p class="text-xs text-muted">
-                      最近查看的任务详情正文、评论与关联记录按 LRU 策略保留最多 {{ TASK_DETAIL_MAX_ENTRIES }} 条，超过 {{ taskDetailTtlDays }} 天自动淘汰。
-                    </p>
+                  <div class="min-w-0">
+                    <h3 class="truncate text-sm font-semibold text-default">界面会话状态</h3>
+                    <p class="truncate text-xs text-muted">pageStates · 筛选 / 滚动 / 最近路由</p>
                   </div>
                 </div>
+                <UButton
+                  size="xs" color="neutral" variant="soft" label="清空"
+                  :disabled="pageStatesSummary.count === 0"
+                  :loading="clearingStore === 'pageStates'"
+                  @click="handleClearBucket('pageStates', '界面会话状态')"
+                />
+              </div>
+              <p class="text-xs text-muted leading-relaxed">
+                保存列表筛选条件、滚动位置与上次访问路由等临时界面状态；不包含草稿与主题偏好。
+              </p>
+            </div>
 
-                <div class="flex shrink-0 items-center gap-2">
-                  <UButton
-                    size="xs" color="neutral" variant="soft"
-                    :icon="taskDetailsExpanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-                    :label="taskDetailsExpanded ? '收起抽查' : `展开抽查 (${currentTaskDetailRows.length})`"
-                    @click="taskDetailsExpanded = !taskDetailsExpanded"
-                  />
-                  <UButton
-                    size="xs" color="neutral" variant="outline" label="清空"
-                    :disabled="inv.stores.taskDetails.currentCount === 0"
-                    :loading="clearingStore === 'taskDetails'"
-                    @click="handleClearBucket('taskDetails', '任务详情缓存')"
-                  />
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-default/50 pt-2.5 text-xs text-muted">
+              <div class="flex items-center gap-3">
+                <span>条数：<strong class="text-default">{{ pageStatesSummary.count }}</strong></span>
+                <span>体积：<strong class="text-default">{{ formatBytes(pageStatesSummary.bytes) }}</strong></span>
+              </div>
+              <span>更新：{{ formatTimestamp(pageStatesSummary.latestUpdatedAt) }}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 第 6 桶：任务详情缓存（含 N/200 上限、14 天 TTL、展开抽查） -->
+      <section class="min-w-0 space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div class="min-w-0 space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-sm font-semibold text-default">任务详情缓存</h2>
+              <UBadge color="neutral" variant="subtle" size="xs" :label="`${inv.stores.taskDetails.currentCount} / ${TASK_DETAIL_MAX_ENTRIES}`" />
+              <UBadge color="neutral" variant="subtle" size="xs" :label="`${taskDetailTtlDays} 天 TTL`" />
+            </div>
+            <p class="text-xs text-muted">
+              最近查看的任务详情正文、评论与关联记录按 LRU 策略保留最多 {{ TASK_DETAIL_MAX_ENTRIES }} 条，超过 {{ taskDetailTtlDays }} 天自动淘汰。
+            </p>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-2">
+            <UButton
+              size="xs" color="neutral" variant="soft"
+              :icon="taskDetailsExpanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+              :label="taskDetailsExpanded ? '收起抽查' : `展开抽查 (${currentTaskDetailRows.length})`"
+              @click="taskDetailsExpanded = !taskDetailsExpanded"
+            />
+            <UButton
+              size="xs" color="neutral" variant="soft" label="清空"
+              :disabled="inv.stores.taskDetails.currentCount === 0"
+              :loading="clearingStore === 'taskDetails'"
+              @click="handleClearBucket('taskDetails', '任务详情缓存')"
+            />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+          <div class="flex items-center gap-3">
+            <span>上限占用：<strong class="text-default">{{ inv.stores.taskDetails.currentCount }} / {{ TASK_DETAIL_MAX_ENTRIES }}</strong></span>
+            <span>体积：<strong class="text-default">{{ formatBytes(inv.stores.taskDetails.currentBytes) }}</strong></span>
+          </div>
+          <span>更新：{{ formatTimestamp(inv.stores.taskDetails.latestUpdatedAt) }}</span>
+        </div>
+
+        <div v-if="taskDetailsExpanded" class="min-w-0 space-y-3">
+          <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <UInput
+              v-model="taskDetailQuery" icon="i-lucide-search" size="sm"
+              placeholder="按任务标题或 Key 搜索已缓存任务..."
+              :ui="{ base: 'text-base sm:text-sm' }" class="w-full sm:max-w-sm"
+            />
+            <span class="text-xs text-muted">显示 {{ filteredTaskDetailRows.length }} / {{ currentTaskDetailRows.length }} 条</span>
+          </div>
+
+          <div v-if="filteredTaskDetailRows.length === 0" class="rounded-lg bg-elevated/25 px-4 py-6 text-center text-xs text-muted">
+            {{ currentTaskDetailRows.length === 0 ? '当前工作区暂无已缓存的任务详情。' : '没有匹配该关键字的已缓存任务。' }}
+          </div>
+
+          <div v-else class="max-h-80 divide-y divide-default/60 overflow-y-auto rounded-lg bg-elevated/25">
+            <div
+              v-for="item in filteredTaskDetailRows" :key="item.taskId"
+              class="flex min-w-0 flex-col gap-2 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div class="min-w-0 flex-1 space-y-0.5">
+                <div class="flex min-w-0 items-center gap-2">
+                  <UBadge color="neutral" variant="subtle" size="xs" :label="item.displayKey" class="shrink-0" />
+                  <span class="min-w-0 truncate text-sm font-medium text-default">{{ item.title }}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-3 text-xs text-muted">
+                  <span>最近访问：{{ formatTimestamp(item.lastAccessedAt) }}</span>
+                  <span>体积：{{ formatBytes(item.estimatedBytes) }}</span>
                 </div>
               </div>
 
-              <div class="flex flex-wrap items-center justify-between gap-2 border-t border-default/60 pt-3 text-xs text-muted">
-                <div class="flex items-center gap-3">
-                  <span>上限占用：<strong class="text-default">{{ inv.stores.taskDetails.currentCount }} / {{ TASK_DETAIL_MAX_ENTRIES }}</strong></span>
-                  <span>体积：<strong class="text-default">{{ formatBytes(inv.stores.taskDetails.currentBytes) }}</strong></span>
-                </div>
-                <span>更新：{{ formatTimestamp(inv.stores.taskDetails.latestUpdatedAt) }}</span>
-              </div>
-
-              <div v-if="taskDetailsExpanded" class="space-y-3 border-t border-default/60 pt-4">
-                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <UInput
-                    v-model="taskDetailQuery" icon="i-lucide-search" size="sm"
-                    placeholder="按任务标题或 Key 搜索已缓存任务..."
-                    :ui="{ base: 'text-base sm:text-sm' }" class="w-full sm:max-w-sm"
-                  />
-                  <span class="text-xs text-muted">显示 {{ filteredTaskDetailRows.length }} / {{ currentTaskDetailRows.length }} 条</span>
-                </div>
-
-                <div v-if="filteredTaskDetailRows.length === 0" class="rounded-lg border border-dashed border-default px-4 py-6 text-center text-xs text-muted">
-                  {{ currentTaskDetailRows.length === 0 ? '当前工作区暂无已缓存的任务详情。' : '没有匹配该关键字的已缓存任务。' }}
-                </div>
-
-                <div v-else class="max-h-80 divide-y divide-default/60 overflow-y-auto rounded-lg border border-default/80">
-                  <div
-                    v-for="item in filteredTaskDetailRows" :key="item.taskId"
-                    class="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div class="min-w-0 space-y-0.5">
-                      <div class="flex items-center gap-2">
-                        <UBadge color="neutral" variant="subtle" size="xs" :label="item.displayKey" />
-                        <span class="truncate text-sm font-medium text-default">{{ item.title }}</span>
-                      </div>
-                      <div class="flex flex-wrap items-center gap-3 text-xs text-muted">
-                        <span>最近访问：{{ formatTimestamp(item.lastAccessedAt) }}</span>
-                        <span>体积：{{ formatBytes(item.estimatedBytes) }}</span>
-                      </div>
-                    </div>
-
-                    <div class="flex shrink-0 items-center gap-1.5">
-                      <UButton
-                        size="xs" color="neutral" variant="ghost" icon="i-lucide-external-link" label="打开"
-                        :to="`/tasks/${encodeURIComponent(item.routeKey)}`"
-                      />
-                      <UButton
-                        size="xs" color="neutral" variant="ghost" icon="i-lucide-trash-2" label="移除"
-                        :loading="removingTaskId === item.taskId" @click="handleRemoveTaskDetail(item)"
-                      />
-                    </div>
-                  </div>
-                </div>
+              <div class="flex shrink-0 items-center gap-1.5">
+                <UButton
+                  size="xs" color="neutral" variant="ghost" icon="i-lucide-external-link" label="打开"
+                  :to="`/tasks/${encodeURIComponent(item.routeKey)}`"
+                />
+                <UButton
+                  size="xs" color="neutral" variant="ghost" icon="i-lucide-trash-2" label="移除"
+                  :loading="removingTaskId === item.taskId" @click="handleRemoveTaskDetail(item)"
+                />
               </div>
             </div>
-          </UCard>
+          </div>
         </div>
       </section>
 
       <!-- PWA 静态资源缓存 -->
-      <UCard>
+      <section class="min-w-0 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div class="space-y-1.5">
-            <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-globe" class="size-4 text-primary" />
-              <h3 class="text-sm font-semibold text-default">PWA 静态资源缓存</h3>
+          <div class="min-w-0 space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-sm font-semibold text-default">PWA 静态资源缓存</h2>
               <UBadge v-if="inv.activeShellCacheName" color="neutral" variant="subtle" size="xs" :label="inv.activeShellCacheName" />
             </div>
             <p class="text-xs text-muted leading-relaxed">
@@ -617,46 +607,44 @@ async function handleConfirmClearPwa() {
             </p>
           </div>
           <UButton
-            size="sm" color="neutral" variant="outline" icon="i-lucide-rotate-ccw"
-            label="清除 PWA 静态缓存并刷新页面" @click="pwaConfirmOpen = true"
+            size="sm" color="neutral" variant="soft" icon="i-lucide-rotate-ccw"
+            label="清除 PWA 静态缓存并刷新" class="shrink-0" @click="pwaConfirmOpen = true"
           />
         </div>
-      </UCard>
+      </section>
 
       <!-- 跨工作区只读缓存汇总 -->
-      <UCard v-if="otherWorkspacesWithCache.length > 0">
-        <div class="space-y-4">
-          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 class="text-sm font-semibold text-default">其他工作区只读缓存</h3>
-              <p class="mt-0.5 text-xs text-muted">
-                当前账号在 {{ otherWorkspacesWithCache.length }} 个其他工作区共有 {{ otherWorkspaceCacheTotals.count }} 条只读缓存（{{ formatBytes(otherWorkspaceCacheTotals.bytes) }}）。一并清除时同样严格保留各工作区的草稿与待同步队列。
-              </p>
-            </div>
-            <UButton
-              size="sm" color="neutral" variant="outline" icon="i-lucide-layers-2"
-              label="一并清除其他工作区只读缓存" :loading="clearingAllWorkspaces"
-              @click="handleClearAllWorkspacesReadonly"
-            />
+      <section v-if="otherWorkspacesWithCache.length > 0" class="min-w-0 space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div class="min-w-0">
+            <h2 class="text-sm font-semibold text-default">其他工作区只读缓存</h2>
+            <p class="mt-0.5 text-xs text-muted">
+              当前账号在 {{ otherWorkspacesWithCache.length }} 个其他工作区共有 {{ otherWorkspaceCacheTotals.count }} 条只读缓存（{{ formatBytes(otherWorkspaceCacheTotals.bytes) }}）。一并清除时同样严格保留各工作区的草稿与待同步队列。
+            </p>
           </div>
+          <UButton
+            size="sm" color="neutral" variant="soft" icon="i-lucide-layers-2"
+            label="一并清除其他工作区只读缓存" class="shrink-0" :loading="clearingAllWorkspaces"
+            @click="handleClearAllWorkspacesReadonly"
+          />
+        </div>
 
-          <div class="divide-y divide-default/60 rounded-lg border border-default/80">
-            <div
-              v-for="item in otherWorkspacesWithCache" :key="item.workspaceId"
-              class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs"
-            >
-              <div class="flex items-center gap-2">
-                <span class="font-medium text-default">{{ item.workspaceName }}</span>
-                <span class="text-muted">（{{ item.readonlyCacheCount }} 条只读缓存 · {{ formatBytes(item.estimatedBytes) }}）</span>
-              </div>
-              <div v-if="item.outboxCount > 0 || item.draftCount > 0" class="flex items-center gap-2 text-muted">
-                <UBadge v-if="item.outboxCount > 0" color="warning" variant="subtle" size="xs" :label="`保留 ${item.outboxCount} 条待同步`" />
-                <UBadge v-if="item.draftCount > 0" color="info" variant="subtle" size="xs" :label="`保留 ${item.draftCount} 份草稿`" />
-              </div>
+        <div class="divide-y divide-default/60 rounded-lg bg-elevated/25">
+          <div
+            v-for="item in otherWorkspacesWithCache" :key="item.workspaceId"
+            class="flex min-w-0 flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+          >
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <span class="font-medium text-default break-words">{{ item.workspaceName }}</span>
+              <span class="text-muted">（{{ item.readonlyCacheCount }} 条只读缓存 · {{ formatBytes(item.estimatedBytes) }}）</span>
+            </div>
+            <div v-if="item.outboxCount > 0 || item.draftCount > 0" class="flex items-center gap-2 text-muted">
+              <UBadge v-if="item.outboxCount > 0" color="warning" variant="subtle" size="xs" :label="`保留 ${item.outboxCount} 条待同步`" />
+              <UBadge v-if="item.draftCount > 0" color="info" variant="subtle" size="xs" :label="`保留 ${item.draftCount} 份草稿`" />
             </div>
           </div>
         </div>
-      </UCard>
+      </section>
     </div>
 
     <UModal v-model:open="pwaConfirmOpen" title="清除 PWA 静态缓存并刷新">

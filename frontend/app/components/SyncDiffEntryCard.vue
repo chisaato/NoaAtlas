@@ -68,11 +68,11 @@ const taskEditPath = computed(() => {
 
 <template>
   <div
-    class="rounded-lg border bg-default p-4 space-y-3 transition-colors"
-    :class="isUnresolvedConflict ? 'border-warning/70 bg-warning/5' : 'border-default'"
+    class="min-w-0 rounded-lg p-4 space-y-3 transition-colors"
+    :class="isUnresolvedConflict ? 'bg-warning/10' : 'bg-elevated/30'"
   >
     <!-- 顶部元信息与任务标识 -->
-    <div class="flex flex-wrap items-start justify-between gap-2">
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
       <div class="min-w-0 space-y-1 flex-1">
         <div class="flex flex-wrap items-center gap-2">
           <UBadge :color="currentBadge.color" variant="subtle" size="sm">
@@ -109,11 +109,11 @@ const taskEditPath = computed(() => {
     </p>
 
     <!-- 字段级并排对比（移动端纵向堆叠，桌面端双栏并排） -->
-    <div v-if="item.fields.length > 0" class="space-y-2">
+    <div v-if="item.fields.length > 0" class="space-y-2.5">
       <div
         v-for="f in item.fields"
         :key="f.field"
-        class="rounded-lg border border-default/80 bg-elevated/30 p-3 space-y-2"
+        class="min-w-0 space-y-2 pt-2 border-t border-default/50 first:border-t-0 first:pt-0"
       >
         <div class="flex items-center justify-between gap-2">
           <span class="text-xs font-medium text-default">{{ f.label }}</span>
@@ -122,11 +122,11 @@ const taskEditPath = computed(() => {
         </div>
 
         <div class="grid gap-2.5 sm:grid-cols-2">
-          <div class="rounded-md border border-warning/35 bg-warning/5 p-2.5 space-y-1 min-w-0">
+          <div class="rounded-md bg-warning/8 p-2.5 space-y-1 min-w-0">
             <div class="text-xs font-medium text-warning">本地修改</div>
             <pre class="max-h-36 overflow-y-auto whitespace-pre-wrap break-words font-sans text-xs text-default">{{ f.localValue }}</pre>
           </div>
-          <div class="rounded-md border border-info/35 bg-info/5 p-2.5 space-y-1 min-w-0">
+          <div class="rounded-md bg-info/8 p-2.5 space-y-1 min-w-0">
             <div class="text-xs font-medium text-info">云端最新</div>
             <pre class="max-h-36 overflow-y-auto whitespace-pre-wrap break-words font-sans text-xs text-default">{{ f.remoteValue }}</pre>
           </div>
@@ -135,7 +135,7 @@ const taskEditPath = computed(() => {
     </div>
 
     <!-- 策略单选控件 -->
-    <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-default/70">
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-default/50">
       <div class="text-xs text-muted">
         <span v-if="isUnresolvedConflict" class="text-warning font-medium">
           请先明确拍板：选择覆盖云端、采用云端或跳过

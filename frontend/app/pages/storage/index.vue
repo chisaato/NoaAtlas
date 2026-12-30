@@ -151,11 +151,11 @@ async function handleClearShareTarget() {
       />
     </template>
 
-    <div class="space-y-6">
+    <div class="min-w-0 space-y-6">
       <!-- 顶部紧凑状态条 -->
-      <section class="rounded-lg border border-default bg-default p-4 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+      <section class="min-w-0 space-y-3 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
+        <div class="flex flex-col gap-3 rounded-lg bg-elevated/30 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div class="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 text-xs">
             <div class="flex items-center gap-2">
               <span
                 class="inline-block size-2 rounded-full shrink-0"
@@ -166,9 +166,9 @@ async function handleClearShareTarget() {
               </span>
             </div>
 
-            <div class="text-muted">
+            <div class="min-w-0 text-muted">
               工作区：
-              <span class="font-medium text-default">
+              <span class="font-medium text-default break-words">
                 {{ ws.activeWorkspace.value?.name ?? '未选择' }}
               </span>
             </div>
@@ -193,7 +193,7 @@ async function handleClearShareTarget() {
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
             <UButton
               size="sm"
               color="neutral"
@@ -238,9 +238,9 @@ async function handleClearShareTarget() {
               <div
                 v-for="other in otherWorkspacesWithPending"
                 :key="other.workspaceId"
-                class="flex items-center gap-2 rounded-lg border border-warning/40 bg-default/80 px-2.5 py-1.5"
+                class="flex min-w-0 flex-wrap items-center gap-2 rounded-lg bg-default/80 px-2.5 py-1.5"
               >
-                <span class="font-medium text-default">{{ other.workspaceName }}</span>
+                <span class="font-medium text-default break-words">{{ other.workspaceName }}</span>
                 <span class="text-muted">
                   <template v-if="other.outboxCount > 0">队列 {{ other.outboxCount }}</template>
                   <template v-if="other.outboxCount > 0 && other.draftCount > 0"> · </template>
@@ -261,9 +261,9 @@ async function handleClearShareTarget() {
       </UAlert>
 
       <!-- 两步差异审查与执行区 -->
-      <section class="rounded-lg border border-default bg-default p-4 space-y-4">
+      <section class="min-w-0 space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
+          <div class="min-w-0">
             <h2 class="text-sm font-semibold text-default">差异对比与选择性同步</h2>
             <p class="text-xs text-muted mt-0.5">
               第一步只读拉取云端最新任务进行对比；第二步逐项拍板后按依赖序应用。
@@ -304,11 +304,11 @@ async function handleClearShareTarget() {
         <!-- 短路径：无改动 -->
         <div
           v-if="diff.phase.value === 'no_pending_changes'"
-          class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-default bg-elevated/30 p-4"
+          class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg bg-elevated/30 p-4"
         >
-          <div class="flex items-center gap-2.5">
+          <div class="flex min-w-0 items-center gap-2.5">
             <UIcon name="i-lucide-check-circle-2" class="size-5 text-success shrink-0" />
-            <div>
+            <div class="min-w-0">
               <div class="text-sm font-medium text-default">当前工作区无未同步改动</div>
               <p class="text-xs text-muted">Outbox 队列与本地草稿均为空，无需对比远端。</p>
             </div>
@@ -328,7 +328,7 @@ async function handleClearShareTarget() {
         <!-- 已应用汇总 -->
         <div
           v-else-if="diff.phase.value === 'applied' && diff.lastSummary.value"
-          class="rounded-lg border border-default bg-elevated/30 p-4 space-y-2.5"
+          class="rounded-lg bg-elevated/30 p-4 space-y-2.5"
         >
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
@@ -363,14 +363,14 @@ async function handleClearShareTarget() {
           </div>
 
           <ul v-if="diff.lastSummary.value.errors.length > 0" class="space-y-1 text-xs text-error">
-            <li v-for="err in diff.lastSummary.value.errors" :key="err.id">
+            <li v-for="err in diff.lastSummary.value.errors" :key="err.id" class="break-words">
               {{ err.title }}：{{ err.message }}
             </li>
           </ul>
         </div>
 
         <!-- 差异卡片列表 -->
-        <div v-else-if="diff.phase.value === 'checked'" class="space-y-3">
+        <div v-else-if="diff.phase.value === 'checked'" class="min-w-0 space-y-3">
           <SyncDiffEntryCard
             v-for="item in diff.diffItems.value"
             :key="item.id"
@@ -381,8 +381,8 @@ async function handleClearShareTarget() {
           />
 
           <!-- 底部执行条 -->
-          <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-default bg-elevated/40 px-4 py-3">
-            <div class="text-xs text-muted space-y-0.5">
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-elevated/40 px-4 py-3">
+            <div class="min-w-0 text-xs text-muted space-y-0.5">
               <div v-if="diff.hasBlockingUnresolved.value" class="text-warning font-medium">
                 还有 {{ diff.unresolvedConflictCount.value }} 项冲突未拍板，请先选择处理策略后再应用。
               </div>
@@ -406,180 +406,173 @@ async function handleClearShareTarget() {
         <!-- 初始待检查状态 -->
         <div
           v-else
-          class="rounded-lg border border-dashed border-default px-4 py-6 text-center space-y-1.5"
+          class="rounded-lg bg-elevated/25 px-4 py-5 text-center space-y-1.5"
         >
           <div class="text-sm font-medium text-default">
             {{ hasAnyLocalPending ? '检测到当前工作区有待同步项或草稿' : '当前工作区暂无待同步队列与草稿' }}
           </div>
           <p class="text-xs text-muted">
-            点击右上角「检查差异」即可只读比对本地修改与云端最新状态，不会自动覆盖或擅自提交草稿。
+            点击上方「检查差异」即可只读比对本地修改与云端最新状态，不会自动覆盖或擅自提交草稿。
           </p>
         </div>
       </section>
 
-      <!-- 未同步队列与本地草稿清单 -->
-      <div class="grid gap-4 lg:grid-cols-2">
-        <!-- Outbox 队列 -->
-        <section class="rounded-lg border border-default bg-default p-4 space-y-3">
+      <!-- 离线队列（Outbox） -->
+      <section class="min-w-0 space-y-3 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-semibold text-default">离线队列（Outbox）</h3>
+          <UBadge :color="(inv?.currentOutbox.length ?? 0) > 0 ? 'warning' : 'neutral'" variant="subtle" size="sm">
+            {{ inv?.currentOutbox.length ?? 0 }} 项
+          </UBadge>
+        </div>
+
+        <div v-if="!inv || inv.currentOutbox.length === 0" class="text-xs text-muted">
+          当前工作区没有待同步写入。
+        </div>
+
+        <ul v-else class="divide-y divide-default/60 rounded-lg bg-elevated/25">
+          <li
+            v-for="ob in inv.currentOutbox"
+            :key="ob.id"
+            class="flex min-w-0 flex-col gap-1.5 px-3.5 py-2.5 sm:flex-row sm:items-start sm:justify-between"
+          >
+            <div class="min-w-0 flex-1 space-y-0.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <UBadge :color="outboxStatusBadge(ob.status).color" variant="subtle" size="sm">
+                  {{ outboxStatusBadge(ob.status).label }}
+                </UBadge>
+                <span class="text-xs text-muted">{{ formatOutboxKindLabel(ob.kind) }}</span>
+              </div>
+              <div class="text-xs font-medium text-default break-words">
+                {{ ob.label }}
+              </div>
+            </div>
+            <span class="font-mono text-xs text-muted shrink-0 tabular-nums">
+              {{ new Date(ob.createdAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) }}
+            </span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- 任务详情草稿 -->
+      <section class="min-w-0 space-y-3 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-semibold text-default">任务详情草稿</h3>
+          <UBadge :color="(inv?.currentTaskDrafts.length ?? 0) > 0 ? 'info' : 'neutral'" variant="subtle" size="sm">
+            {{ inv?.currentTaskDrafts.length ?? 0 }} 项
+          </UBadge>
+        </div>
+
+        <div v-if="!inv || inv.currentTaskDrafts.length === 0" class="text-xs text-muted">
+          当前工作区没有未提交的任务详情草稿。
+        </div>
+
+        <ul v-else class="divide-y divide-default/60 rounded-lg bg-elevated/25">
+          <li
+            v-for="draft in inv.currentTaskDrafts"
+            :key="draft.taskId"
+            class="flex min-w-0 flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="text-sm font-medium text-default break-words">
+                {{ draft.title || `任务 ${draft.taskId}` }}
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="max-w-full truncate font-mono text-xs text-muted">{{ draft.taskId }}</span>
+                <UBadge
+                  v-for="f in draft.dirtyFields"
+                  :key="f"
+                  color="neutral"
+                  variant="soft"
+                  size="xs"
+                >
+                  {{ dirtyFieldLabel(f) }}
+                </UBadge>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              <UButton
+                size="xs"
+                color="neutral"
+                variant="soft"
+                label="编辑"
+                :to="`/tasks/${encodeURIComponent(draft.taskId)}`"
+              />
+              <UButton
+                size="xs"
+                color="error"
+                variant="ghost"
+                label="丢弃"
+                @click="handleDiscardDetailDraft(draft.taskId)"
+              />
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <!-- 新建任务草稿与 Share Target 暂存 -->
+      <section class="min-w-0 space-y-5 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
+        <div class="min-w-0 space-y-2.5">
           <div class="flex items-center justify-between gap-2">
-            <h3 class="text-sm font-semibold text-default">
-              离线队列（Outbox）
-            </h3>
-            <UBadge :color="(inv?.currentOutbox.length ?? 0) > 0 ? 'warning' : 'neutral'" variant="subtle" size="sm">
-              {{ inv?.currentOutbox.length ?? 0 }} 项
+            <h3 class="text-sm font-semibold text-default">新建任务草稿</h3>
+            <UBadge :color="inv?.currentComposerDraft ? 'info' : 'neutral'" variant="subtle" size="sm">
+              {{ inv?.currentComposerDraft ? '1 项' : '0 项' }}
             </UBadge>
           </div>
 
-          <div v-if="!inv || inv.currentOutbox.length === 0" class="py-4 text-xs text-muted">
-            当前工作区没有待同步写入。
-          </div>
-
-          <ul v-else class="space-y-2">
-            <li
-              v-for="ob in inv.currentOutbox"
-              :key="ob.id"
-              class="flex items-start justify-between gap-2 rounded-lg border border-default/80 bg-elevated/25 px-3 py-2"
-            >
-              <div class="min-w-0 space-y-0.5">
-                <div class="flex items-center gap-1.5">
-                  <UBadge :color="outboxStatusBadge(ob.status).color" variant="subtle" size="sm">
-                    {{ outboxStatusBadge(ob.status).label }}
-                  </UBadge>
-                  <span class="text-xs text-muted">{{ formatOutboxKindLabel(ob.kind) }}</span>
-                </div>
-                <div class="text-xs font-medium text-default break-words">
-                  {{ ob.label }}
-                </div>
+          <div
+            v-if="inv?.currentComposerDraft"
+            class="flex min-w-0 flex-col gap-2 rounded-lg bg-elevated/25 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div class="min-w-0 flex-1 space-y-0.5">
+              <div class="text-sm font-medium text-default break-words">
+                {{ inv.currentComposerDraft.title || '未命名新建任务' }}
               </div>
-              <span class="font-mono text-xs text-muted shrink-0 tabular-nums">
-                {{ new Date(ob.createdAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) }}
-              </span>
-            </li>
-          </ul>
-        </section>
-
-        <!-- 本地草稿与 Share Target 暂存 -->
-        <section class="rounded-lg border border-default bg-default p-4 space-y-4">
-          <!-- 任务详情草稿 -->
-          <div class="space-y-2.5">
-            <div class="flex items-center justify-between gap-2">
-              <h3 class="text-sm font-semibold text-default">任务详情草稿</h3>
-              <UBadge :color="(inv?.currentTaskDrafts.length ?? 0) > 0 ? 'info' : 'neutral'" variant="subtle" size="sm">
-                {{ inv?.currentTaskDrafts.length ?? 0 }} 项
-              </UBadge>
-            </div>
-
-            <div v-if="!inv || inv.currentTaskDrafts.length === 0" class="text-xs text-muted">
-              当前工作区没有未提交的任务详情草稿。
-            </div>
-
-            <ul v-else class="space-y-2">
-              <li
-                v-for="draft in inv.currentTaskDrafts"
-                :key="draft.taskId"
-                class="flex items-center justify-between gap-2 rounded-lg border border-default/80 bg-elevated/25 px-3 py-2"
-              >
-                <div class="min-w-0 space-y-1">
-                  <div class="text-xs font-medium text-default truncate">
-                    {{ draft.title || `任务 ${draft.taskId}` }}
-                  </div>
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="font-mono text-xs text-muted">{{ draft.taskId }}</span>
-                    <UBadge
-                      v-for="f in draft.dirtyFields"
-                      :key="f"
-                      color="neutral"
-                      variant="soft"
-                      size="sm"
-                    >
-                      {{ dirtyFieldLabel(f) }}
-                    </UBadge>
-                  </div>
-                </div>
-
-                <div class="flex items-center gap-1 shrink-0">
-                  <UButton
-                    size="xs"
-                    color="neutral"
-                    variant="ghost"
-                    label="编辑"
-                    :to="`/tasks/${encodeURIComponent(draft.taskId)}`"
-                  />
-                  <UButton
-                    size="xs"
-                    color="error"
-                    variant="ghost"
-                    label="丢弃"
-                    @click="handleDiscardDetailDraft(draft.taskId)"
-                  />
-                </div>
-              </li>
-            </ul>
-          </div>
-
-          <!-- 新建任务草稿 -->
-          <div class="pt-3 border-t border-default/70 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <h3 class="text-sm font-semibold text-default">新建任务草稿</h3>
-              <UBadge :color="inv?.currentComposerDraft ? 'info' : 'neutral'" variant="subtle" size="sm">
-                {{ inv?.currentComposerDraft ? '1 项' : '0 项' }}
-              </UBadge>
-            </div>
-
-            <div
-              v-if="inv?.currentComposerDraft"
-              class="flex items-center justify-between gap-2 rounded-lg border border-default/80 bg-elevated/25 px-3 py-2"
-            >
-              <div class="min-w-0 space-y-0.5">
-                <div class="text-xs font-medium text-default truncate">
-                  {{ inv.currentComposerDraft.title || '未命名新建任务' }}
-                </div>
-                <p v-if="inv.currentComposerDraft.descriptionPreview" class="text-xs text-muted truncate">
-                  {{ inv.currentComposerDraft.descriptionPreview }}
-                </p>
-              </div>
-              <div class="flex items-center gap-1 shrink-0">
-                <UButton
-                  size="xs"
-                  color="neutral"
-                  variant="ghost"
-                  label="继续编辑"
-                  to="/tasks/new"
-                />
-                <UButton
-                  size="xs"
-                  color="error"
-                  variant="ghost"
-                  label="丢弃"
-                  @click="handleDiscardComposerDraft()"
-                />
-              </div>
-            </div>
-            <div v-else class="text-xs text-muted">
-              暂无未提交的新建任务草稿。
-            </div>
-          </div>
-
-          <!-- Share Target 暂存 -->
-          <div class="pt-3 border-t border-default/70 flex items-center justify-between gap-3">
-            <div class="space-y-0.5">
-              <div class="text-sm font-semibold text-default">Share Target 暂存文件</div>
-              <p class="text-xs text-muted">
-                当前暂存 {{ inv?.shareTargetCount ?? 0 }} 个待附加文件
+              <p v-if="inv.currentComposerDraft.descriptionPreview" class="text-xs text-muted break-words line-clamp-2">
+                {{ inv.currentComposerDraft.descriptionPreview }}
               </p>
             </div>
-            <UButton
-              size="xs"
-              color="neutral"
-              variant="soft"
-              label="清理暂存"
-              :loading="clearingShareTarget"
-              :disabled="!inv || inv.shareTargetCount === 0"
-              @click="handleClearShareTarget()"
-            />
+            <div class="flex items-center gap-1.5 shrink-0">
+              <UButton
+                size="xs"
+                color="neutral"
+                variant="soft"
+                label="继续编辑"
+                to="/tasks/new"
+              />
+              <UButton
+                size="xs"
+                color="error"
+                variant="ghost"
+                label="丢弃"
+                @click="handleDiscardComposerDraft()"
+              />
+            </div>
           </div>
-        </section>
-      </div>
+          <div v-else class="text-xs text-muted">
+            暂无未提交的新建任务草稿。
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-default/60 pt-4">
+          <div class="min-w-0 space-y-0.5">
+            <div class="text-sm font-semibold text-default">Share Target 暂存文件</div>
+            <p class="text-xs text-muted">
+              当前暂存 {{ inv?.shareTargetCount ?? 0 }} 个待附加文件
+            </p>
+          </div>
+          <UButton
+            size="xs"
+            color="neutral"
+            variant="soft"
+            label="清理暂存"
+            :loading="clearingShareTarget"
+            :disabled="!inv || inv.shareTargetCount === 0"
+            @click="handleClearShareTarget()"
+          />
+        </div>
+      </section>
     </div>
   </LocalStorageShell>
 </template>

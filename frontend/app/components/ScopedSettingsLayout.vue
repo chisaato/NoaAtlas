@@ -166,8 +166,8 @@ function isNavItemActive(item: ScopedNavItem): boolean {
           </div>
         </header>
 
-        <div class="flex-1 min-h-0 overflow-y-auto pb-safe-4">
-          <div class="w-full space-y-6 px-4 py-5 sm:px-6 sm:py-6 lg:px-8" :class="containerWidthClass">
+        <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pb-safe-4">
+          <div class="w-full min-w-0 space-y-6 px-4 py-5 sm:px-6 sm:py-6 lg:px-8" :class="containerWidthClass">
             <slot />
           </div>
         </div>
