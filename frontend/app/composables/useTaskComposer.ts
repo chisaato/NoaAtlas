@@ -4,6 +4,7 @@ import {
   resetComposerDraftAfterCreate,
   type ComposerDraft
 } from '~/utils/taskComposer'
+import { getWorkspaceNewTaskPath } from '~/utils/workspaceRoutes'
 import {
   clearComposerDraftStorage,
   isComposerDraftNonEmpty,
@@ -199,6 +200,12 @@ export function useTaskComposer() {
     return val
   }
 
+  function resolveNewTaskPath(): string {
+    const ws = useAtlasWorkspace()
+    const wsId = ws.activeWorkspaceId.value ?? ws.activeWorkspace.value?.id
+    return wsId ? getWorkspaceNewTaskPath(wsId) : '/tasks/new'
+  }
+
   function openComposer(opts: {
     modalOpen: Ref<boolean>
     projectId?: string
@@ -212,7 +219,7 @@ export function useTaskComposer() {
       const query: Record<string, string> = {}
       if (opts.projectId) query.projectId = opts.projectId
       if (opts.cycleId) query.cycleId = opts.cycleId
-      void router.push({ path: '/tasks/new', query })
+      void router.push({ path: resolveNewTaskPath(), query })
       return
     }
 
@@ -223,7 +230,7 @@ export function useTaskComposer() {
   function expandModalToPage(modalOpen: Ref<boolean>) {
     markPreserveDraft()
     modalOpen.value = false
-    void router.push('/tasks/new')
+    void router.push(resolveNewTaskPath())
   }
 
   return {

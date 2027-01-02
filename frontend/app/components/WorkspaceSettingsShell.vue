@@ -2,13 +2,11 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { WORKSPACE_ROLE_META, type WorkspaceRole } from '~/types/atlas'
 import {
-  SETTINGS_WORKSPACE_LABELS_PATH,
-  SETTINGS_WORKSPACE_MEMBERS_PATH,
-  SETTINGS_WORKSPACE_PATH,
-  SETTINGS_WORKSPACE_WORKFLOWS_PATH,
+  getWorkspaceSettingsNavPath,
   type ScopedNavGroup,
   type SettingsContentWidth
 } from '~/utils/settingsNav'
+import { getWorkspaceSettingsPath } from '~/utils/workspaceRoutes'
 
 withDefaults(defineProps<{
   title: string
@@ -19,11 +17,13 @@ withDefaults(defineProps<{
   contentMaxWidth: '7xl'
 })
 
+const route = useRoute()
 const ws = useAtlasWorkspace()
 const toast = useToast()
 const switchingWorkspace = ref(false)
 
 const activeWorkspace = computed(() => ws.activeWorkspace.value)
+const isGuestWorkspace = computed(() => activeWorkspace.value?.myRole === 'Guest')
 const workspaceName = computed(() => activeWorkspace.value?.name?.trim() || 'Noa.Atlas')
 
 const workspaceInitial = computed(() => getDisplayInitial(activeWorkspace.value?.name, 'NA'))
@@ -55,7 +55,14 @@ async function handleSwitchWorkspace(workspaceId: string) {
   if (switchingWorkspace.value) return
   switchingWorkspace.value = true
   try {
-    await ws.switchWorkspace(workspaceId)
+    const targetWs = ws.meta.value.workspaces.find(w => w.id === workspaceId)
+    let sub: 'members' | 'workflows' | 'labels' | undefined
+    if (route.path.endsWith('/members') && targetWs?.myRole !== 'Guest') sub = 'members'
+    else if (route.path.endsWith('/workflows')) sub = 'workflows'
+    else if (route.path.endsWith('/labels')) sub = 'labels'
+    await ws.switchWorkspace(workspaceId, {
+      targetPath: getWorkspaceSettingsPath(workspaceId, sub)
+    })
   } catch (err) {
     toast.add({
       title: '切换工作区失败',
@@ -67,30 +74,33 @@ async function handleSwitchWorkspace(workspaceId: string) {
   }
 }
 
-const navGroups = computed<ScopedNavGroup[]>(() => [
-  {
-    label: '工作区设置',
-    items: [
-      { label: '常规', to: SETTINGS_WORKSPACE_PATH, icon: 'i-lucide-sliders-horizontal', exact: true },
-      {
-        label: '成员与角色',
-        to: SETTINGS_WORKSPACE_MEMBERS_PATH,
-        icon: 'i-lucide-users',
-        badge: activeWorkspace.value?.memberCount
-      },
-      {
-        label: '工作流模板',
-        to: SETTINGS_WORKSPACE_WORKFLOWS_PATH,
-        icon: 'i-lucide-git-branch'
-      },
-      {
-        label: '标签集模板',
-        to: SETTINGS_WORKSPACE_LABELS_PATH,
-        icon: 'i-lucide-tags'
-      }
-    ]
+const navGroups = computed<ScopedNavGroup[]>(() => {
+  const wsId = activeWorkspace.value?.id
+  const items: ScopedNavGroup['items'] = [
+    { label: '常规', to: getWorkspaceSettingsNavPath(wsId), icon: 'i-lucide-sliders-horizontal', exact: true }
+  ]
+  if (!isGuestWorkspace.value) {
+    items.push({
+      label: '成员与角色',
+      to: getWorkspaceSettingsNavPath(wsId, 'members'),
+      icon: 'i-lucide-users',
+      badge: activeWorkspace.value?.memberCount
+    })
   }
-])
+  items.push(
+    {
+      label: '工作流模板',
+      to: getWorkspaceSettingsNavPath(wsId, 'workflows'),
+      icon: 'i-lucide-git-branch'
+    },
+    {
+      label: '标签集模板',
+      to: getWorkspaceSettingsNavPath(wsId, 'labels'),
+      icon: 'i-lucide-tags'
+    }
+  )
+  return [{ label: '工作区设置', items }]
+})
 </script>
 
 <template>

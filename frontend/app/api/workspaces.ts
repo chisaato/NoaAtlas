@@ -4,13 +4,16 @@ import type {
   CycleItem,
   PrincipalContext,
   PrincipalItem,
+  PrincipalLookupItem,
   ProjectAclItem,
+  ProjectAclUpsertResult,
   ProjectItem,
   ProjectLabelSetMigrationPreview,
   ProjectStarStatus,
   ProjectVisibility,
   ProjectWorkflowMigrationPreview,
   SavedViewItem,
+  StarredProjectItem,
   ViewDisplayType,
   WorkspaceItem,
   WorkspaceMemberItem,
@@ -76,8 +79,21 @@ export function createWorkspacesApi(transport: AtlasTransport) {
     // --- 成员与项目 ---
     getMe: () => request<PrincipalContext>('/api/me'),
     listPrincipals: () => request<PrincipalItem[]>('/api/principals'),
+    lookupPrincipal: async (q: string): Promise<PrincipalLookupItem | null> => {
+      const trimmed = q.trim()
+      if (!trimmed) return null
+      try {
+        return await request<PrincipalLookupItem>(`/api/principals/lookup?q=${encodeURIComponent(trimmed)}`)
+      } catch (err) {
+        if (err instanceof AtlasApiError && err.status === 404) {
+          return null
+        }
+        throw err
+      }
+    },
 
     listProjects: () => request<ProjectItem[]>('/api/projects'),
+    listStarredProjects: () => request<StarredProjectItem[]>('/api/projects/starred'),
     createProject: (payload: {
       name: string
       keyPrefix?: string | null
@@ -112,8 +128,11 @@ export function createWorkspacesApi(transport: AtlasTransport) {
         body: JSON.stringify(payload)
       }),
     listProjectAcl: (projectId: string) => request<ProjectAclItem[]>(`/api/projects/${projectId}/acl`),
-    upsertProjectAcl: (projectId: string, payload: { principalId: string; role: AclRole }) =>
-      request<void>(`/api/projects/${projectId}/acl`, {
+    upsertProjectAcl: (
+      projectId: string,
+      payload: { principalId: string; role: AclRole; autoAddWorkspaceGuest?: boolean }
+    ) =>
+      request<ProjectAclUpsertResult>(`/api/projects/${projectId}/acl`, {
         method: 'PUT',
         body: JSON.stringify(payload)
       }),

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { SyncDiffDecision, SyncDiffItem, SyncDiffStatus } from '~/utils/syncDiffEngine'
+import { getWorkspaceNewTaskPath, getWorkspaceTaskPath } from '~/utils/workspaceRoutes'
 
 const props = withDefaults(defineProps<{
   item: SyncDiffItem
@@ -58,9 +59,13 @@ function decisionButtonColor(d: SyncDiffDecision, selected: boolean): 'primary' 
 }
 
 const taskEditPath = computed(() => {
-  if (props.item.kind === 'composer_draft') return '/tasks/new'
+  const wsId = useAtlasWorkspace().activeWorkspaceId.value
+  if (props.item.kind === 'composer_draft') {
+    return wsId ? getWorkspaceNewTaskPath(wsId) : '/tasks/new'
+  }
   if (props.item.kind === 'detail_draft' && props.item.taskId) {
-    return `/tasks/${encodeURIComponent(props.item.taskKey || props.item.taskId)}`
+    const key = props.item.taskKey || props.item.taskId
+    return wsId ? getWorkspaceTaskPath(wsId, key) : `/tasks/${encodeURIComponent(key)}`
   }
   return null
 })

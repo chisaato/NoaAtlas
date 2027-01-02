@@ -63,10 +63,11 @@ export function markRevalidated(key: string, now = Date.now()) {
   lastRevalidateAt.set(key, now)
 }
 
-export function buildTaskDetailFromEntity(item: TaskItem): TaskDetail {
+export function buildTaskDetailFromEntity(item: TaskItem, workspaceId = ''): TaskDetail {
   const aliases = item.shortKey ? [item.shortKey] : []
   return {
     ...item,
+    workspaceId,
     parentTitle: null,
     aliases,
     children: [],

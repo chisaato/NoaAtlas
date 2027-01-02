@@ -92,6 +92,7 @@ public sealed class TasksController(
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<TaskActivityPageResponse>> ListActivities(
         string idOrKey,
         [FromQuery] int? limit = null,
@@ -141,6 +142,7 @@ public sealed class TasksController(
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<TaskDetailResponse>> GetByIdOrKey(string idOrKey, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
@@ -589,6 +591,11 @@ public sealed class TasksController(
         if (result.IsNotFound)
         {
             return result.Error is not null ? NotFound(result.Error) : NotFound();
+        }
+
+        if (result.IsConflict)
+        {
+            return result.Error is not null ? Conflict(result.Error) : Conflict();
         }
 
         if (result.JqlError is not null)

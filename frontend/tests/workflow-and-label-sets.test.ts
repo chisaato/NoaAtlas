@@ -160,9 +160,9 @@ describe('Template-First UI guards & strict transition wiring', () => {
     expect(SETTINGS_WORKSPACE_WORKFLOWS_PATH).toBe('/settings/workspace/workflows')
     expect(getProjectWorkflowSettingsPath('proj-1')).toBe('/settings/projects/proj-1/workflow')
 
-    const projGeneral = readSource('app/pages/settings/projects/[id]/index.vue')
-    const projWorkflow = readSource('app/pages/settings/projects/[id]/workflow.vue')
-    const projLabels = readSource('app/pages/settings/projects/[id]/labels.vue')
+    const projGeneral = readSource('app/pages/w/[wsId]/settings/projects/[id]/index.vue')
+    const projWorkflow = readSource('app/pages/w/[wsId]/settings/projects/[id]/workflow.vue')
+    const projLabels = readSource('app/pages/w/[wsId]/settings/projects/[id]/labels.vue')
 
     // 项目常规设置不再直接传 workflowId 绕过迁移
     expect(projGeneral).not.toContain('clearWorkflowId')

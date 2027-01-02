@@ -16,7 +16,8 @@ namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 public sealed class AuthController(
     IssuesDbContext db,
     ICurrentPrincipalAccessor principalAccessor,
-    WorkspaceContextAccessor workspaceContext) : ControllerBase
+    WorkspaceContextAccessor workspaceContext,
+    ProjectAccessService accessService) : ControllerBase
 {
     public sealed record CreateAgentRequest(string Username, string DisplayName, string? Email);
     public sealed record CreateTokenRequest(Guid? PrincipalId, string Name, int? ExpiresInDays);
@@ -29,6 +30,12 @@ public sealed class AuthController(
         string? Username,
         string? AvatarUrl,
         DateTimeOffset CreatedAt);
+
+    public sealed record PrincipalLookupResponse(
+        Guid PrincipalId,
+        string DisplayName,
+        string? Username,
+        PrincipalKind? Kind);
 
     public sealed record AgentPrincipalResponse(
         Guid Id,
@@ -89,12 +96,20 @@ public sealed class AuthController(
         if (wsResult.Workspace is not null)
         {
             var wsId = wsResult.Workspace.Id;
-            var memberIds = await db.WorkspaceMembers
-                .AsNoTracking()
-                .Where(m => m.WorkspaceId == wsId)
-                .Select(m => m.PrincipalId)
-                .ToListAsync(ct);
-            query = query.Where(p => memberIds.Contains(p.Id));
+            if (wsResult.Role == WorkspaceRole.Guest)
+            {
+                var collaboratorIds = await accessService.GetSharedCollaboratorIdsAsync(current.PrincipalId, wsId, ct);
+                query = query.Where(p => collaboratorIds.Contains(p.Id));
+            }
+            else
+            {
+                var memberIds = await db.WorkspaceMembers
+                    .AsNoTracking()
+                    .Where(m => m.WorkspaceId == wsId)
+                    .Select(m => m.PrincipalId)
+                    .ToListAsync(ct);
+                query = query.Where(p => memberIds.Contains(p.Id));
+            }
         }
 
         var items = await query
@@ -111,6 +126,45 @@ public sealed class AuthController(
             .ToListAsync(ct);
 
         return Ok(items);
+    }
+
+    [HttpGet("principals/lookup")]
+    [EndpointName("lookupPrincipal")]
+    [ProducesResponseType(typeof(PrincipalLookupResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PrincipalLookupResponse>> LookupPrincipal(
+        [FromQuery] string? q,
+        CancellationToken ct = default)
+    {
+        _ = await principalAccessor.GetCurrentAsync(ct);
+        if (string.IsNullOrWhiteSpace(q))
+        {
+            return NotFound(new ApiErrorResponse("principal_not_found", "未找到匹配的活跃用户。"));
+        }
+
+        var normalized = q.Trim().ToLowerInvariant();
+        var match = await db.Principals
+            .AsNoTracking()
+            .Where(p => p.Type == PrincipalType.User &&
+                        p.UserProfile != null &&
+                        !p.UserProfile.IsDisabled &&
+                        p.UserProfile.Kind == PrincipalKind.Human &&
+                        (p.UserProfile.Username.ToLower() == normalized ||
+                         (p.UserProfile.Email != null && p.UserProfile.Email.ToLower() == normalized)))
+            .Select(p => new PrincipalLookupResponse(
+                p.Id,
+                p.DisplayName,
+                p.UserProfile!.Username,
+                p.UserProfile.Kind))
+            .FirstOrDefaultAsync(ct);
+
+        if (match is null)
+        {
+            return NotFound(new ApiErrorResponse("principal_not_found", "未找到匹配的用户。"));
+        }
+
+        return Ok(match);
     }
 
     [HttpPost("principals/agents")]

@@ -310,6 +310,21 @@ export function clearLastActiveRoute(userId: string, workspaceId: string) {
   )
 }
 
+export function isComposerRoutePath(pathname: string): boolean {
+  if (pathname === '/tasks/new') return true
+  return /^\/w\/[^/]+\/tasks\/new$/.test(pathname)
+}
+
+export function extractTaskRouteKeyFromPath(pathname: string): string | null {
+  const match = pathname.match(/^(?:\/w\/[^/]+)?\/tasks\/([^/]+)$/)
+  if (!match?.[1] || match[1] === 'new') return null
+  try {
+    return decodeURIComponent(match[1])
+  } catch {
+    return match[1]
+  }
+}
+
 export function shouldRestorePwaRoute(params: {
   isStandalone: boolean
   currentFullPath: string
@@ -330,9 +345,9 @@ export function shouldRestorePwaRoute(params: {
 
   const pathname = saved.fullPath.split('?')[0]?.split('#')[0] ?? saved.fullPath
   let maxAge = LAST_ROUTE_DEFAULT_TTL_MS
-  if (pathname === '/tasks/new' && params.hasComposerDraft) {
+  if (isComposerRoutePath(pathname) && params.hasComposerDraft) {
     maxAge = LAST_ROUTE_DRAFT_TTL_MS
-  } else if (pathname.startsWith('/tasks/') && pathname !== '/tasks/new' && params.hasTaskDetailDraft) {
+  } else if (extractTaskRouteKeyFromPath(pathname) && params.hasTaskDetailDraft) {
     maxAge = LAST_ROUTE_DRAFT_TTL_MS
   }
   return age <= maxAge ? saved.fullPath : null

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { ProjectItem } from '~/types/atlas'
+import type { ScopedNavGroup, SettingsContentWidth } from '~/utils/settingsNav'
 import {
   getProjectAccessSettingsPath,
   getProjectLabelsSettingsPath,
   getProjectSettingsPath,
-  getProjectWorkflowSettingsPath,
-  type ScopedNavGroup,
-  type SettingsContentWidth
+  getProjectWorkflowSettingsPath
 } from '~/utils/settingsNav'
+import { getWorkspacePath } from '~/utils/workspaceRoutes'
 
 const props = withDefaults(defineProps<{
   project: ProjectItem | null
@@ -20,33 +20,35 @@ const props = withDefaults(defineProps<{
 const router = useRouter()
 const ws = useAtlasWorkspace()
 
+const workspaceId = computed(() => ws.activeWorkspace.value?.id ?? ws.activeWorkspaceId.value)
 const workspaceName = computed(() => ws.activeWorkspace.value?.name?.trim() || '')
 
 const navGroups = computed<ScopedNavGroup[]>(() => {
   if (!props.project) return []
+  const wsId = workspaceId.value
   return [
     {
       label: '项目设置',
       items: [
         {
           label: '常规',
-          to: getProjectSettingsPath(props.project.id),
+          to: getProjectSettingsPath(props.project.id, wsId),
           icon: 'i-lucide-sliders-horizontal',
           exact: true
         },
         {
           label: '工作流',
-          to: getProjectWorkflowSettingsPath(props.project.id),
+          to: getProjectWorkflowSettingsPath(props.project.id, wsId),
           icon: 'i-lucide-git-branch'
         },
         {
           label: '标签集',
-          to: getProjectLabelsSettingsPath(props.project.id),
+          to: getProjectLabelsSettingsPath(props.project.id, wsId),
           icon: 'i-lucide-tags'
         },
         {
           label: '共享与授权',
-          to: getProjectAccessSettingsPath(props.project.id),
+          to: getProjectAccessSettingsPath(props.project.id, wsId),
           icon: 'i-lucide-users-round'
         }
       ]
@@ -62,7 +64,8 @@ const subtitle = computed(() => {
 function openProjectTasks() {
   if (!props.project) return
   ws.selectScope('project', props.project.id, { resetDisplayToList: true })
-  void router.push('/')
+  const wsId = workspaceId.value
+  void router.push(wsId ? getWorkspacePath(wsId) : '/')
 }
 </script>
 
@@ -120,7 +123,7 @@ function openProjectTasks() {
           <h2 class="text-sm font-medium text-default">未找到该项目</h2>
           <p class="text-xs text-muted">项目可能已被移动至其他工作区，或当前账号无访问权限。</p>
           <div class="flex items-center justify-center pt-1">
-            <UButton size="sm" color="primary" variant="soft" label="返回工作台" to="/" />
+            <UButton size="sm" color="primary" variant="soft" label="返回工作台" :to="workspaceId ? getWorkspacePath(workspaceId) : '/'" />
           </div>
         </div>
       </slot>

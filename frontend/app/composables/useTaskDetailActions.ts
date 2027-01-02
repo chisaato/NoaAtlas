@@ -2,6 +2,7 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 import type { ComputedRef, Ref } from 'vue'
 import { getTaskRouteKey, type TaskDetail } from '~/types/atlas'
 import { buildTaskMarkdownLink } from '~/utils/taskLinks'
+import { getWorkspacePath, getWorkspaceTaskPath } from '~/utils/workspaceRoutes'
 
 export function useTaskDetailActions(options: {
   task: () => TaskDetail
@@ -27,13 +28,18 @@ export function useTaskDetailActions(options: {
 
   // 跳转首页星图并以当前任务为 Focus 根节点
   function openLinkedStarMap() {
-    void navigateTo({ path: '/', query: { view: 'starmap', rootTask: getTaskRouteKey(options.task()) } })
+    const task = options.task()
+    const basePath = task.workspaceId ? getWorkspacePath(task.workspaceId) : '/'
+    void navigateTo({ path: basePath, query: { view: 'starmap', rootTask: getTaskRouteKey(task) } })
   }
 
   async function copyTaskLink() {
     if (typeof window === 'undefined') return
     const task = options.task()
-    const url = `${window.location.origin}/tasks/${encodeURIComponent(getTaskRouteKey(task))}`
+    const taskPath = task.workspaceId
+      ? getWorkspaceTaskPath(task.workspaceId, getTaskRouteKey(task))
+      : `/tasks/${encodeURIComponent(getTaskRouteKey(task))}`
+    const url = `${window.location.origin}${taskPath}`
     await writeClipboard(url, '已复制任务链接', getTaskRouteKey(task))
   }
 

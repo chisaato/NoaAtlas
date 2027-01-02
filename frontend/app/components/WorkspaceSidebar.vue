@@ -11,7 +11,8 @@ import {
   type WorkspaceRole
 } from '~/types/atlas'
 import type { ScopeKind } from '~/composables/useAtlasWorkspace'
-import { SETTINGS_WORKSPACE_PATH, STORAGE_PATH, getProjectSettingsPath } from '~/utils/settingsNav'
+import { STORAGE_PATH, getProjectSettingsPath, getWorkspaceSettingsNavPath } from '~/utils/settingsNav'
+import { getWorkspacePath, getWorkspaceProjectsPath } from '~/utils/workspaceRoutes'
 
 const props = defineProps<{
   me: PrincipalContext | null
@@ -54,16 +55,45 @@ const resolvedSection = computed<'issues' | 'projects' | 'detail'>(() =>
   props.activeSection ?? (props.inDetailPage ? 'detail' : 'issues')
 )
 
+const isGuestWorkspace = computed(() => props.activeWorkspace?.myRole === 'Guest')
+
+const currentWorkspaceId = computed(() => props.activeWorkspace?.id ?? wsStore.activeWorkspaceId.value)
+
+const projectsCatalogPath = computed(() =>
+  currentWorkspaceId.value ? getWorkspaceProjectsPath(currentWorkspaceId.value) : '/projects'
+)
+
 const starredFormalProjects = computed(() =>
   props.formalProjects.filter(p => Boolean(p.isStarred))
 )
 
+const displayedFormalProjects = computed(() => {
+  if (starredFormalProjects.value.length > 0) {
+    return starredFormalProjects.value
+  }
+  if (isGuestWorkspace.value && props.formalProjects.length <= 3) {
+    return props.formalProjects
+  }
+  return []
+})
+
+function canOpenProjectSettings(proj: ProjectItem): boolean {
+  if (!isGuestWorkspace.value) return true
+  return Boolean(props.me?.principalId && proj.ownerPrincipalId === props.me.principalId)
+}
+
+const crossWorkspaceStarredProjects = computed(() => {
+  const currentId = currentWorkspaceId.value?.toLowerCase()
+  return wsStore.starredProjects.value.filter(
+    item => !currentId || item.workspaceId.toLowerCase() !== currentId
+  )
+})
+
 // 当前选中的未星标正式项目在侧栏保留临时激活项，避免丢失上下文
 const activeUnstarredProject = computed(() => {
   if (props.scopeKind !== 'project' || !props.scopeId) return null
-  const found = props.formalProjects.find(p => p.id === props.scopeId)
-  if (!found || Boolean(found.isStarred)) return null
-  return found
+  if (displayedFormalProjects.value.some(p => p.id === props.scopeId)) return null
+  return props.formalProjects.find(p => p.id === props.scopeId) ?? null
 })
 
 function closeMobileDrawer() {
@@ -210,25 +240,25 @@ const workspaceMenuItems = computed<WorkspaceMenuItem[][]>(() => {
       }
     })
   }
-  actionItems.push(
-    {
+  if (!isGuestWorkspace.value) {
+    actionItems.push({
       label: '工作区设置与成员',
       icon: 'i-lucide-settings',
-      to: SETTINGS_WORKSPACE_PATH,
+      to: getWorkspaceSettingsNavPath(currentWorkspaceId.value),
       disabled: !props.activeWorkspace,
       onSelect: () => {
         closeMobileDrawer()
       }
-    },
-    {
-      label: '新建工作区',
-      icon: 'i-lucide-plus',
-      onSelect: () => {
-        closeMobileDrawer()
-        emit('createWorkspace')
-      }
+    })
+  }
+  actionItems.push({
+    label: '新建工作区',
+    icon: 'i-lucide-plus',
+    onSelect: () => {
+      closeMobileDrawer()
+      emit('createWorkspace')
     }
-  )
+  })
 
   return workspaceItems.length > 0 ? [workspaceItems, actionItems] : [actionItems]
 })
@@ -355,6 +385,15 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
             <span class="truncate text-sm font-semibold text-default">
               {{ workspaceName }}
             </span>
+            <UBadge
+              v-if="isGuestWorkspace"
+              color="neutral"
+              variant="subtle"
+              size="xs"
+              class="shrink-0"
+            >
+              访客
+            </UBadge>
             <UIcon name="i-lucide-chevrons-up-down" class="ml-auto size-4 shrink-0 text-muted" />
           </UButton>
 
@@ -410,7 +449,7 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
           <UButton
             block
             size="sm"
-            to="/projects"
+            :to="projectsCatalogPath"
             :color="resolvedSection === 'projects' ? 'primary' : 'neutral'"
             :variant="resolvedSection === 'projects' ? 'soft' : 'ghost'"
             icon="i-lucide-folder-kanban"
@@ -420,13 +459,13 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
           />
         </div>
 
-        <!-- 项目树（仅展示已星标正式项目 + 当前未星标兜底 + 速记本） -->
+        <!-- 项目树（仅展示已星标正式项目 + 跨工作区星标直达 + 当前未星标兜底 + 速记本） -->
         <div v-if="!collapsed" class="space-y-0.5">
           <div class="flex items-center justify-between px-2 py-0.5">
             <span class="text-xs font-medium text-muted">Projects</span>
             <div class="flex items-center gap-0.5">
               <UButton
-                to="/projects"
+                :to="projectsCatalogPath"
                 size="xs"
                 color="neutral"
                 variant="ghost"
@@ -436,6 +475,7 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
                 @click="closeMobileDrawer()"
               />
               <UButton
+                v-if="!isGuestWorkspace"
                 size="xs"
                 color="neutral"
                 variant="ghost"
@@ -446,21 +486,26 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
             </div>
           </div>
 
-          <div v-for="proj in starredFormalProjects" :key="proj.id" class="group relative flex items-center min-w-0">
+          <div v-for="proj in displayedFormalProjects" :key="proj.id" class="group relative flex items-center min-w-0">
             <UButton
               block
               size="sm"
               :color="scopeKind === 'project' && scopeId === proj.id ? 'primary' : 'neutral'"
               :variant="scopeKind === 'project' && scopeId === proj.id ? 'soft' : 'ghost'"
-              class="min-w-0 flex-1 justify-start text-[13px] pr-10 lg:pr-2.5"
+              class="min-w-0 flex-1 justify-start text-[13px]"
+              :class="canOpenProjectSettings(proj) ? 'pr-10 lg:pr-2.5' : 'pr-2.5'"
               @click="handleSelectScope('project', proj.id)"
             >
               <UIcon name="i-lucide-box" class="size-4 shrink-0 text-muted" />
               <span class="truncate" :title="proj.keyPrefix ? `${proj.keyPrefix} · ${proj.name}` : proj.name">{{ proj.name }}</span>
-              <span class="ml-auto font-mono text-xs text-muted tabular-nums lg:group-hover:opacity-0 transition-opacity">{{ proj.taskCount }}</span>
+              <span
+                class="ml-auto font-mono text-xs text-muted tabular-nums transition-opacity"
+                :class="canOpenProjectSettings(proj) ? 'lg:group-hover:opacity-0' : ''"
+              >{{ proj.taskCount }}</span>
             </UButton>
             <UButton
-              :to="getProjectSettingsPath(proj.id)"
+              v-if="canOpenProjectSettings(proj)"
+              :to="getProjectSettingsPath(proj.id, currentWorkspaceId)"
               size="xs"
               color="neutral"
               variant="ghost"
@@ -496,14 +541,41 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
           </div>
 
           <NuxtLink
-            v-if="starredFormalProjects.length === 0"
-            to="/projects"
+            v-if="displayedFormalProjects.length === 0"
+            :to="projectsCatalogPath"
             class="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-muted transition-colors hover:bg-elevated/70 hover:text-default"
             @click="closeMobileDrawer()"
           >
             <UIcon name="i-lucide-star" class="size-3.5 shrink-0" />
             <span class="truncate">去项目目录星标常用项目 →</span>
           </NuxtLink>
+
+          <div v-if="crossWorkspaceStarredProjects.length > 0" class="pt-2.5 space-y-0.5">
+            <div class="px-2 py-0.5 text-xs font-medium text-muted">
+              跨空间星标
+            </div>
+            <UButton
+              v-for="ext in crossWorkspaceStarredProjects"
+              :key="`${ext.workspaceId}:${ext.id}`"
+              block
+              size="sm"
+              color="neutral"
+              variant="ghost"
+              :to="{ path: getWorkspacePath(ext.workspaceId), query: { scope: 'project', scopeId: ext.id } }"
+              class="min-w-0 justify-start text-[13px] pr-2.5"
+              @click="closeMobileDrawer()"
+            >
+              <UIcon name="i-lucide-arrow-up-right" class="size-3.5 shrink-0 text-muted" />
+              <span class="min-w-0 flex-1 text-left">
+                <span class="block truncate" :title="`${ext.name}（${ext.workspaceName}）`">{{ ext.name }}</span>
+                <span class="flex items-center gap-1 text-xs text-muted leading-tight">
+                  <span class="truncate">{{ ext.workspaceName }}</span>
+                  <span v-if="ext.workspaceRole === 'Guest'" class="shrink-0">· 访客</span>
+                </span>
+              </span>
+              <span class="ml-auto font-mono text-xs text-muted tabular-nums shrink-0">{{ ext.taskCount }}</span>
+            </UButton>
+          </div>
 
           <div v-if="implicitProjects.length > 0" class="pt-2.5 space-y-0.5">
             <div class="px-2 py-0.5 text-xs font-medium text-muted">
@@ -523,7 +595,8 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
                 <span class="ml-auto font-mono text-xs text-muted tabular-nums lg:group-hover:opacity-0 transition-opacity">{{ proj.taskCount }}</span>
               </UButton>
               <UButton
-                :to="getProjectSettingsPath(proj.id)"
+                v-if="canOpenProjectSettings(proj)"
+                :to="getProjectSettingsPath(proj.id, currentWorkspaceId)"
                 size="xs"
                 color="neutral"
                 variant="ghost"
@@ -541,6 +614,7 @@ const accountMenuItems = computed<DropdownMenuItem[][]>(() => {
           <div class="flex items-center justify-between px-2 py-0.5">
             <span class="text-xs font-medium text-muted">Cycles</span>
             <UButton
+              v-if="!isGuestWorkspace"
               size="xs"
               color="neutral"
               variant="ghost"

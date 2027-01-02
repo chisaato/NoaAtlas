@@ -1,4 +1,8 @@
 import type { ProjectItem } from '../types/atlas'
+import {
+  getWorkspaceProjectSettingsPath,
+  getWorkspaceSettingsPath
+} from './workspaceRoutes'
 
 export interface ScopedNavItem {
   label: string
@@ -34,20 +38,45 @@ export const ADMIN_USERS_PATH = '/admin/users'
 export const ADMIN_INVITES_PATH = '/admin/invites'
 export const ADMIN_LINK_TYPES_PATH = '/admin/link-types'
 
-export function getProjectSettingsPath(projectId: string): string {
+export function getProjectSettingsPath(projectId: string, workspaceId?: string | null): string {
+  if (workspaceId) {
+    return getWorkspaceProjectSettingsPath(workspaceId, projectId)
+  }
   return `${SETTINGS_PROJECTS_PATH}/${encodeURIComponent(projectId)}`
 }
 
-export function getProjectAccessSettingsPath(projectId: string): string {
+export function getProjectAccessSettingsPath(projectId: string, workspaceId?: string | null): string {
+  if (workspaceId) {
+    return getWorkspaceProjectSettingsPath(workspaceId, projectId, 'access')
+  }
   return `${getProjectSettingsPath(projectId)}/access`
 }
 
-export function getProjectWorkflowSettingsPath(projectId: string): string {
+export function getProjectWorkflowSettingsPath(projectId: string, workspaceId?: string | null): string {
+  if (workspaceId) {
+    return getWorkspaceProjectSettingsPath(workspaceId, projectId, 'workflow')
+  }
   return `${getProjectSettingsPath(projectId)}/workflow`
 }
 
-export function getProjectLabelsSettingsPath(projectId: string): string {
+export function getProjectLabelsSettingsPath(projectId: string, workspaceId?: string | null): string {
+  if (workspaceId) {
+    return getWorkspaceProjectSettingsPath(workspaceId, projectId, 'labels')
+  }
   return `${getProjectSettingsPath(projectId)}/labels`
+}
+
+export function getWorkspaceSettingsNavPath(
+  workspaceId?: string | null,
+  sub?: 'members' | 'workflows' | 'labels'
+): string {
+  if (workspaceId) {
+    return getWorkspaceSettingsPath(workspaceId, sub)
+  }
+  if (sub === 'members') return SETTINGS_WORKSPACE_MEMBERS_PATH
+  if (sub === 'workflows') return SETTINGS_WORKSPACE_WORKFLOWS_PATH
+  if (sub === 'labels') return SETTINGS_WORKSPACE_LABELS_PATH
+  return SETTINGS_WORKSPACE_PATH
 }
 
 export function isProjectWorkflowOverridden(project?: Pick<ProjectItem, 'workflowId'> | null): boolean {

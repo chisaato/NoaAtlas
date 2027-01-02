@@ -123,12 +123,12 @@ describe('scoped settings and admin shell guards', () => {
     expect(existsSync(resolve(FRONTEND_ROOT, 'app/pages/settings/account.vue'))).toBe(false)
     expect(existsSync(resolve(FRONTEND_ROOT, 'app/pages/settings/projects/[id].vue'))).toBe(false)
 
-    const indexPage = readFileSync(resolve(FRONTEND_ROOT, 'app/pages/index.vue'), 'utf8')
+    const indexPage = readFileSync(resolve(FRONTEND_ROOT, 'app/pages/w/[wsId]/index.vue'), 'utf8')
     expect(indexPage).not.toContain('QuickCaptureBar')
     expect(indexPage).not.toContain('effectiveWorkflow.name')
 
     // Feature 1（ATLAS-25）：工作区设置页无 Slug 输入框、提供个人默认切换；超管策略页提供新用户归属策略
-    const wsSettingsPage = readFileSync(resolve(FRONTEND_ROOT, 'app/pages/settings/workspace/index.vue'), 'utf8')
+    const wsSettingsPage = readFileSync(resolve(FRONTEND_ROOT, 'app/pages/w/[wsId]/settings/workspace/index.vue'), 'utf8')
     expect(wsSettingsPage).not.toContain('form.slug')
     expect(wsSettingsPage).toContain('handleSetDefaultWorkspace')
     const adminAuthPage = readFileSync(resolve(FRONTEND_ROOT, 'app/pages/admin/index.vue'), 'utf8')
@@ -188,17 +188,17 @@ describe('scoped settings and admin shell guards', () => {
 
   it('routes sidebar settings actions directly to dedicated pages', () => {
     const sidebar = readFileSync(resolve(FRONTEND_ROOT, 'app/components/WorkspaceSidebar.vue'), 'utf8')
-    expect(sidebar).toContain('SETTINGS_WORKSPACE_PATH')
-    expect(sidebar).toContain('getProjectSettingsPath(proj.id)')
+    expect(sidebar).toContain('getWorkspaceSettingsNavPath')
+    expect(sidebar).toContain('getProjectSettingsPath(proj.id, currentWorkspaceId)')
     expect(sidebar).not.toContain('manageWorkspace')
     expect(sidebar).not.toContain('openEditProject')
   })
 
   it('removes edit/manage modal wiring from workspace and task pages', () => {
     const pages = [
-      'app/pages/index.vue',
-      'app/pages/tasks/[id].vue',
-      'app/pages/tasks/new.vue'
+      'app/pages/w/[wsId]/index.vue',
+      'app/pages/w/[wsId]/tasks/[id].vue',
+      'app/pages/w/[wsId]/tasks/new.vue'
     ]
     for (const rel of pages) {
       const source = readFileSync(resolve(FRONTEND_ROOT, rel), 'utf8')
@@ -218,7 +218,7 @@ describe('scoped settings and admin shell guards', () => {
     expect(PROJECT_VISIBILITY_META.Workspace.desc).not.toContain('所有成员均可浏览')
 
     const projectShell = readFileSync(resolve(FRONTEND_ROOT, 'app/components/ProjectSettingsShell.vue'), 'utf8')
-    const projectsIndex = readFileSync(resolve(FRONTEND_ROOT, 'app/pages/settings/projects/index.vue'), 'utf8')
+    const projectsIndex = readFileSync(resolve(FRONTEND_ROOT, 'app/pages/w/[wsId]/settings/projects/index.vue'), 'utf8')
     expect(projectShell).toContain('<slot name="empty">')
     expect(projectsIndex).toContain('<template #empty>')
   })

@@ -10,6 +10,7 @@ import {
 } from '~/types/atlas'
 import { isTransientAuthError, isUnauthorizedError } from '~/utils/authError'
 import { extractContentConflict, isLocalTaskId, isTransientOfflineError } from '~/utils/offlineOutbox'
+import { extractWorkspaceIdFromParam, getWorkspaceTaskPath } from '~/utils/workspaceRoutes'
 
 /**
  * 深模块：收拢任务详情页的数据加载、SWR 水合、409 冲突处理、动态流游标续翻与实体变更。
@@ -39,6 +40,18 @@ export function useTaskDetailSession(taskIdParam: ComputedRef<string>) {
 
   async function syncCanonicalRoute(detail: TaskDetail) {
     const canonical = getTaskRouteKey(detail)
+    const routeWsId = extractWorkspaceIdFromParam(route.params.wsId)
+    const targetWsId = detail.workspaceId || routeWsId || ws.activeWorkspaceId.value
+    if (detail.workspaceId && routeWsId && detail.workspaceId.toLowerCase() !== routeWsId.toLowerCase()) {
+      await ws.syncWorkspaceFromRoute(detail.workspaceId)
+    }
+    if (targetWsId) {
+      const targetPath = getWorkspaceTaskPath(targetWsId, canonical || detail.id)
+      if (route.path !== targetPath) {
+        await router.replace(targetPath)
+      }
+      return
+    }
     if (canonical && taskIdParam.value !== canonical) {
       await router.replace(`/tasks/${encodeURIComponent(canonical)}`)
     }

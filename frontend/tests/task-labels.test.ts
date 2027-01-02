@@ -102,8 +102,8 @@ describe('Label settings routes, components & full-view wiring guards', () => {
   })
 
   it('wires Workspace label set library and Project Template-First label set view with no raw fetch', () => {
-    const wsPage = readSource('app/pages/settings/workspace/labels.vue')
-    const projPage = readSource('app/pages/settings/projects/[id]/labels.vue')
+    const wsPage = readSource('app/pages/w/[wsId]/settings/workspace/labels.vue')
+    const projPage = readSource('app/pages/w/[wsId]/settings/projects/[id]/labels.vue')
     const badge = readSource('app/components/TaskLabelBadge.vue')
     const picker = readSource('app/components/TaskLabelPicker.vue')
 

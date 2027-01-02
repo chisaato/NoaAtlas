@@ -947,6 +947,7 @@ type TaskDetailResponse struct {
 	Title                  string                           `json:"title"`
 	UnresolvedBlockerCount int32                            `json:"unresolvedBlockerCount"`
 	UpdatedAt              time.Time                        `json:"updatedAt"`
+	WorkspaceId            openapi_types.UUID               `json:"workspaceId"`
 }
 
 // TaskDetailResponseAssigneeKind0 defines model for TaskDetailResponse.AssigneeKind.0.
@@ -12161,6 +12162,8 @@ type GetTaskResponse struct {
 	JSON403 *ApiErrorResponse
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *ApiErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ApiErrorResponse
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -12181,6 +12184,11 @@ func (r GetTaskResponse) GetJSON403() *ApiErrorResponse {
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
 func (r GetTaskResponse) GetJSON404() *ApiErrorResponse {
 	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r GetTaskResponse) GetJSON409() *ApiErrorResponse {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -17820,6 +17828,13 @@ func ParseGetTaskResponse(rsp *http.Response) (*GetTaskResponse, error) {
 		}
 		response.JSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ApiErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	case rsp.StatusCode == 200:
 	// Content-type (text/plain) unsupported
 
@@ -17830,6 +17845,9 @@ func ParseGetTaskResponse(rsp *http.Response) (*GetTaskResponse, error) {
 	// Content-type (text/plain) unsupported
 
 	case rsp.StatusCode == 404:
+	// Content-type (text/plain) unsupported
+
+	case rsp.StatusCode == 409:
 		// Content-type (text/plain) unsupported
 
 	}

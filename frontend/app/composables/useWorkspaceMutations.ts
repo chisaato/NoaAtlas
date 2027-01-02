@@ -9,6 +9,7 @@ import {
 import { isOfflineNow } from '~/composables/useOfflineSync'
 import { isTransientOfflineError } from '~/utils/offlineOutbox'
 import { warmCreatedTaskCache } from '~/utils/taskCreationCache'
+import { getWorkspacePath, getWorkspaceTaskPath } from '~/utils/workspaceRoutes'
 
 export interface WorkspaceCreateTaskPayload {
   title: string
@@ -48,6 +49,16 @@ export function useWorkspaceMutations(options: UseWorkspaceMutationsOptions = {}
   const ws = useAtlasWorkspace()
   const cache = useAtlasCache()
   const sync = useOfflineSync()
+
+  function resolveHomePath(): string {
+    const wsId = ws.activeWorkspaceId.value ?? ws.activeWorkspace.value?.id
+    return wsId ? getWorkspacePath(wsId) : '/'
+  }
+
+  function resolveTaskPath(taskKeyOrId: string, workspaceId?: string | null): string {
+    const wsId = workspaceId ?? ws.activeWorkspaceId.value ?? ws.activeWorkspace.value?.id
+    return wsId ? getWorkspaceTaskPath(wsId, taskKeyOrId) : `/tasks/${encodeURIComponent(taskKeyOrId)}`
+  }
 
   const createTaskOpen = ref(false)
   const createTaskSubmitting = ref(false)
@@ -126,7 +137,7 @@ export function useWorkspaceMutations(options: UseWorkspaceMutationsOptions = {}
         description: '恢复网络后将自动创建并替换编号',
         color: 'warning'
       })
-      void router.push(`/tasks/${encodeURIComponent(localTask.id)}`)
+      void router.push(resolveTaskPath(localTask.id))
     }
 
     try {
@@ -165,7 +176,7 @@ export function useWorkspaceMutations(options: UseWorkspaceMutationsOptions = {}
           color: 'success',
           actions: [{
             label: '查看任务',
-            onClick: () => { void router.push(`/tasks/${encodeURIComponent(targetKey)}`) }
+            onClick: () => { void router.push(resolveTaskPath(targetKey, created.workspaceId)) }
           }]
         })
         return
@@ -178,7 +189,7 @@ export function useWorkspaceMutations(options: UseWorkspaceMutationsOptions = {}
           color: 'success',
           actions: [{
             label: '查看任务',
-            onClick: () => { void router.push(`/tasks/${encodeURIComponent(targetKey)}`) }
+            onClick: () => { void router.push(resolveTaskPath(targetKey, created.workspaceId)) }
           }]
         })
         return
@@ -190,7 +201,7 @@ export function useWorkspaceMutations(options: UseWorkspaceMutationsOptions = {}
         description: created.title,
         color: 'success'
       })
-      await router.push(`/tasks/${encodeURIComponent(targetKey)}`)
+      await router.push(resolveTaskPath(targetKey, created.workspaceId))
     } catch (err) {
       if (isTransientOfflineError(err)) {
         await queueCreate()
@@ -234,7 +245,7 @@ export function useWorkspaceMutations(options: UseWorkspaceMutationsOptions = {}
         ws.activateView(created)
       }
       if (options.navigateHomeOnScopeChange) {
-        void router.push('/')
+        void router.push(resolveHomePath())
       } else {
         toast.add({ title: `已保存视图「${created.name}」`, color: 'success' })
       }
@@ -270,7 +281,7 @@ export function useWorkspaceMutations(options: UseWorkspaceMutationsOptions = {}
       await ws.refreshMetadata()
       ws.selectScope('cycle', created.id, { resetDisplayToList: true })
       if (options.navigateHomeOnScopeChange) {
-        void router.push('/')
+        void router.push(resolveHomePath())
       }
     } catch (err) {
       toast.add({
@@ -303,7 +314,7 @@ export function useWorkspaceMutations(options: UseWorkspaceMutationsOptions = {}
       await ws.refreshMetadata()
       ws.selectScope('project', created.id, { resetDisplayToList: true })
       if (options.navigateHomeOnScopeChange) {
-        void router.push('/')
+        void router.push(resolveHomePath())
       }
     } catch (err) {
       toast.add({
@@ -323,7 +334,7 @@ export function useWorkspaceMutations(options: UseWorkspaceMutationsOptions = {}
         await options.onWorkspaceSwitched()
       }
       if (options.navigateHomeOnScopeChange) {
-        await router.push('/')
+        await router.push(getWorkspacePath(workspaceId))
       }
     } catch (err) {
       toast.add({

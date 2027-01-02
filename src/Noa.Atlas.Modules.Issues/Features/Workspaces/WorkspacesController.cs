@@ -18,6 +18,7 @@ public sealed class WorkspacesController(
     IssuesDbContext db,
     ICurrentPrincipalAccessor principalAccessor,
     WorkspaceAccessService workspaceAccess,
+    ProjectAccessService accessService,
     UserProvisioningService userProvisioningService,
     TimeProvider timeProvider) : ControllerBase
 {
@@ -53,24 +54,42 @@ public sealed class WorkspacesController(
                 w.Description,
                 w.OwnerPrincipalId,
                 MemberCount = w.Members.Count,
-                ProjectCount = w.Projects.Count,
                 w.CreatedAt,
                 w.UpdatedAt
             })
             .ToListAsync(ct);
 
+        var accessibleProjectIds = await accessService.GetAccessibleProjectIdsAsync(
+            current.PrincipalId,
+            AclRole.Viewer,
+            workspaceId: null,
+            ct);
+
+        var visibleProjectCountByWs = accessibleProjectIds.Count == 0
+            ? new Dictionary<Guid, int>()
+            : await db.Projects
+                .AsNoTracking()
+                .Where(p => accessibleProjectIds.Contains(p.Id))
+                .GroupBy(p => p.WorkspaceId)
+                .Select(g => new { WorkspaceId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.WorkspaceId, x => x.Count, ct);
+
         var result = items
-            .Select(w => new WorkspaceResponse(
-                w.Id,
-                w.Name,
-                w.Description,
-                userDefaultIds.Contains(w.Id),
-                w.OwnerPrincipalId,
-                roles[w.Id],
-                w.MemberCount,
-                w.ProjectCount,
-                w.CreatedAt,
-                w.UpdatedAt))
+            .Select(w =>
+            {
+                var role = roles[w.Id];
+                return new WorkspaceResponse(
+                    w.Id,
+                    w.Name,
+                    w.Description,
+                    userDefaultIds.Contains(w.Id),
+                    w.OwnerPrincipalId,
+                    role,
+                    role == WorkspaceRole.Guest ? 0 : w.MemberCount,
+                    visibleProjectCountByWs.GetValueOrDefault(w.Id, 0),
+                    w.CreatedAt,
+                    w.UpdatedAt);
+            })
             .OrderByDescending(w => w.IsDefault)
             .ThenBy(w => w.CreatedAt)
             .ToList();
@@ -343,7 +362,8 @@ public sealed class WorkspacesController(
             return NotFound(new ApiErrorResponse("workspace_not_found", "未找到指定的工作空间。"));
         }
 
-        if (!await workspaceAccess.HasWorkspaceAccessAsync(current.PrincipalId, workspace.Id, WorkspaceRole.Guest, ct))
+        // Guest 仅允许通过项目上下文查看共享协作者，禁止枚举全空间成员通讯录
+        if (!await workspaceAccess.HasWorkspaceAccessAsync(current.PrincipalId, workspace.Id, WorkspaceRole.Member, ct))
         {
             return Forbid();
         }
@@ -589,6 +609,12 @@ public sealed class WorkspacesController(
         WorkspaceRole myRole,
         CancellationToken ct)
     {
+        var visibleProjectCount = (await accessService.GetAccessibleProjectIdsAsync(
+            currentPrincipalId,
+            AclRole.Viewer,
+            workspaceId,
+            ct)).Count;
+
         var w = await db.Workspaces
             .AsNoTracking()
             .Where(x => x.Id == workspaceId)
@@ -600,7 +626,6 @@ public sealed class WorkspacesController(
                 x.OwnerPrincipalId,
                 IsDefault = x.Members.Any(m => m.PrincipalId == currentPrincipalId && m.IsDefault),
                 MemberCount = x.Members.Count,
-                ProjectCount = x.Projects.Count,
                 x.CreatedAt,
                 x.UpdatedAt
             })
@@ -613,8 +638,8 @@ public sealed class WorkspacesController(
             w.IsDefault,
             w.OwnerPrincipalId,
             myRole,
-            w.MemberCount,
-            w.ProjectCount,
+            myRole == WorkspaceRole.Guest ? 0 : w.MemberCount,
+            visibleProjectCount,
             w.CreatedAt,
             w.UpdatedAt);
     }

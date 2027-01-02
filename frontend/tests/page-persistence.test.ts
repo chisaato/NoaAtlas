@@ -13,6 +13,8 @@ import {
   mergeTaskDetailWithDraft,
   readIndexSessionState,
   readScrollPosition,
+  extractTaskRouteKeyFromPath,
+  isComposerRoutePath,
   shouldRestorePwaRoute,
   writeIndexSessionState,
   writeScrollPosition
@@ -248,5 +250,27 @@ describe('pagePersistence helpers', () => {
     const onTaskSwitchBlock = detailSrc.match(/onTaskSwitch:[\s\S]*?onBeforeFlush:/)?.[0] ?? ''
     expect(onTaskSwitchBlock).not.toContain('resetAfterSubmit')
     expect(onTaskSwitchBlock).not.toContain('resetComposer')
+  })
+
+  it('recognizes both legacy and workspace-scoped composer/task paths for PWA restore', () => {
+    const wsId = '0195a000-0000-7000-8000-000000000001'
+    expect(isComposerRoutePath('/tasks/new')).toBe(true)
+    expect(isComposerRoutePath(`/w/${wsId}/tasks/new`)).toBe(true)
+    expect(isComposerRoutePath(`/w/${wsId}/tasks/ATLAS-1`)).toBe(false)
+
+    expect(extractTaskRouteKeyFromPath('/tasks/ATLAS-1')).toBe('ATLAS-1')
+    expect(extractTaskRouteKeyFromPath(`/w/${wsId}/tasks/ATLAS-1`)).toBe('ATLAS-1')
+    expect(extractTaskRouteKeyFromPath(`/w/${wsId}/tasks/new`)).toBeNull()
+
+    const now = 1_700_000_000_000
+    expect(shouldRestorePwaRoute({
+      isStandalone: true,
+      currentFullPath: '/',
+      hasSessionBootMarker: false,
+      savedRoute: { fullPath: `/w/${wsId}/tasks/ATLAS-1`, taskId: 't1', updatedAt: now - LAST_ROUTE_DEFAULT_TTL_MS - 1000 },
+      hasComposerDraft: false,
+      hasTaskDetailDraft: true,
+      now
+    })).toBe(`/w/${wsId}/tasks/ATLAS-1`)
   })
 })

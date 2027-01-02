@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { handleAuthPageError } from '~/utils/authError'
 import type { ScopedNavGroup, ScopedNavItem, SettingsContentWidth } from '~/utils/settingsNav'
+import { getWorkspacePath } from '~/utils/workspaceRoutes'
 
 const props = withDefaults(defineProps<{
   storageKey: string
@@ -21,6 +22,22 @@ const route = useRoute()
 const router = useRouter()
 const ws = useAtlasWorkspace()
 const toast = useToast()
+const { routeWsId, syncRouteWorkspace } = useRouteWorkspaceSync({
+  onError: (err) => {
+    if (ws.meta.value.loaded || (typeof navigator !== 'undefined' && !navigator.onLine)) return
+    toast.add({
+      title: '加载上下文失败',
+      description: err instanceof Error ? err.message : '未知错误',
+      color: 'error'
+    })
+  }
+})
+
+const resolvedBackTo = computed(() => {
+  if (props.backTo && props.backTo !== '/') return props.backTo
+  const wsId = routeWsId.value ?? ws.activeWorkspaceId.value
+  return wsId ? getWorkspacePath(wsId) : '/'
+})
 
 const sidebarOpen = ref(false)
 
@@ -32,7 +49,17 @@ watch(() => route.fullPath, () => {
   closeMobileDrawer()
 })
 
+watch(routeWsId, (nextWsId, prevWsId) => {
+  if (nextWsId && nextWsId !== prevWsId) {
+    void syncRouteWorkspace(nextWsId)
+  }
+})
+
 async function ensureMetadata() {
+  if (routeWsId.value) {
+    await syncRouteWorkspace(routeWsId.value)
+    return
+  }
   await ws.hydrateCachedMetadata()
   if (ws.meta.value.loaded) return
   if (typeof navigator !== 'undefined' && !navigator.onLine) return
@@ -83,7 +110,7 @@ function isNavItemActive(item: ScopedNavItem): boolean {
       <template #header="{ collapsed }">
         <div class="flex w-full items-center" :class="collapsed ? 'justify-center' : 'justify-start'">
           <UButton
-            :to="props.backTo"
+            :to="resolvedBackTo"
             color="neutral"
             variant="ghost"
             size="sm"

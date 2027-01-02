@@ -18,6 +18,7 @@ import {
   type OutboxItem,
   type OutboxUpdateTaskPayload
 } from '../utils/offlineOutbox'
+import { getWorkspaceTaskPath } from '../utils/workspaceRoutes'
 import { getTaskRouteKey, type ProjectItem, type TaskDetail } from '../types/atlas'
 import { toTaskEntity } from './useAtlasCache'
 
@@ -87,6 +88,7 @@ export function useOfflineSync() {
     const me = api.authUser.value
     return {
       id: payload.tempId,
+      workspaceId: project?.workspaceId ?? api.activeWorkspaceId.value ?? '',
       number: 0,
       displayKey: '待同步',
       projectId: payload.projectId ?? project?.id ?? '',
@@ -327,8 +329,18 @@ export function useOfflineSync() {
     await cache.writeCachedTaskDetail(created)
     await cache.prependTaskToCachedLists(created.projectId, toTaskEntity(created))
 
-    if (route.path === `/tasks/${tempId}` || route.path === `/tasks/${encodeURIComponent(tempId)}`) {
-      await router.replace(`/tasks/${encodeURIComponent(realRouteKey)}`)
+    const encodedTemp = encodeURIComponent(tempId)
+    if (
+      route.path === `/tasks/${tempId}`
+      || route.path === `/tasks/${encodedTemp}`
+      || route.path.endsWith(`/tasks/${tempId}`)
+      || route.path.endsWith(`/tasks/${encodedTemp}`)
+    ) {
+      const wsId = created.workspaceId
+      const targetPath = wsId
+        ? getWorkspaceTaskPath(wsId, realRouteKey)
+        : `/tasks/${encodeURIComponent(realRouteKey)}`
+      await router.replace(targetPath)
     }
   }
 

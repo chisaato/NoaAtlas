@@ -156,6 +156,7 @@ public sealed record TaskActivityResponse(
 
 public sealed record TaskDetailResponse(
     Guid Id,
+    Guid WorkspaceId,
     long Number,
     string DisplayKey,
     Guid ProjectId,

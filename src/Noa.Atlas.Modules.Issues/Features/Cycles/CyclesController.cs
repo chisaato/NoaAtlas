@@ -86,6 +86,11 @@ public sealed class CyclesController(
                     ctItem.Task.State!.Category == StateCategory.Closed)))
             .ToListAsync(ct);
 
+        if (wsResult.Role == WorkspaceRole.Guest)
+        {
+            cycles = cycles.Where(c => c.TaskCount > 0).ToList();
+        }
+
         return Ok(cycles);
     }
 

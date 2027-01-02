@@ -3,6 +3,7 @@ import { formatBytes } from '~/utils/localStorageInspector'
 import { formatOutboxKindLabel, type OutboxItem } from '~/utils/offlineOutbox'
 import type { TaskDetailDirtyField } from '~/utils/pagePersistence'
 import { STORAGE_CACHE_PATH } from '~/utils/settingsNav'
+import { getWorkspaceNewTaskPath } from '~/utils/workspaceRoutes'
 
 const pwa = usePwa()
 const ws = useAtlasWorkspace()
@@ -539,7 +540,7 @@ async function handleClearShareTarget() {
                 color="neutral"
                 variant="soft"
                 label="继续编辑"
-                to="/tasks/new"
+                :to="ws.activeWorkspaceId.value ? getWorkspaceNewTaskPath(ws.activeWorkspaceId.value) : '/tasks/new'"
               />
               <UButton
                 size="xs"

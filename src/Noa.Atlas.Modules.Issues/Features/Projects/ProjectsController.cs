@@ -49,7 +49,7 @@ public sealed class ProjectsController(
         string? AgentInstructions = null,
         bool ClearAgentInstructions = false);
 
-    public sealed record UpsertAclRequest(Guid PrincipalId, AclRole Role);
+    public sealed record UpsertAclRequest(Guid PrincipalId, AclRole Role, bool AutoAddWorkspaceGuest = false);
 
     public sealed record ProjectAclItemResponse(
         Guid Id,
@@ -234,6 +234,17 @@ public sealed class ProjectsController(
         }
 
         var current = await principalAccessor.GetCurrentAsync(ct);
+        var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
+        if (wsResult.ToErrorActionResult(this) is { } wsError)
+        {
+            return wsError;
+        }
+
+        // Phase 1：Guest 禁止创建任何项目或子项目，必须在查 parentId 之前先校验以免暴露 UUID 存在性
+        if (wsResult.Role < WorkspaceRole.Member)
+        {
+            return Forbid();
+        }
 
         Guid targetWorkspaceId;
         string? parentPath = null;
@@ -257,18 +268,14 @@ public sealed class ProjectsController(
                 return Forbid();
             }
 
-            // 如果显式指定了其他 Workspace，校验子项目与父项目必须同属一个 Workspace
-            var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
-            if (wsResult.ExplicitRequested)
+            if (!await workspaceAccess.HasWorkspaceAccessAsync(current.PrincipalId, parent.WorkspaceId, WorkspaceRole.Member, ct))
             {
-                if (wsResult.ToErrorActionResult(this) is { } wsError)
-                {
-                    return wsError;
-                }
-                if (wsResult.Workspace!.Id != parent.WorkspaceId)
-                {
-                    return BadRequest(new ApiErrorResponse("cross_workspace_parent", "子项目必须与父项目属于同一个工作空间。"));
-                }
+                return Forbid();
+            }
+
+            if (wsResult.ExplicitRequested && wsResult.Workspace!.Id != parent.WorkspaceId)
+            {
+                return BadRequest(new ApiErrorResponse("cross_workspace_parent", "子项目必须与父项目属于同一个工作空间。"));
             }
 
             targetWorkspaceId = parent.WorkspaceId;
@@ -276,18 +283,7 @@ public sealed class ProjectsController(
         }
         else
         {
-            var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
-            if (wsResult.ToErrorActionResult(this) is { } wsError)
-            {
-                return wsError;
-            }
             if (wsResult.Workspace is null || wsResult.Role is null)
-            {
-                return Forbid();
-            }
-
-            // Guest 不可创建顶层项目
-            if (wsResult.Role.Value < WorkspaceRole.Member)
             {
                 return Forbid();
             }
@@ -542,7 +538,25 @@ public sealed class ProjectsController(
 
         if (!await workspaceAccess.HasWorkspaceAccessAsync(req.PrincipalId, project.WorkspaceId, WorkspaceRole.Guest, ct))
         {
-            return BadRequest(new ApiErrorResponse("principal_not_in_workspace", "目标主体尚未加入该项目所属的工作空间。"));
+            if (!req.AutoAddWorkspaceGuest)
+            {
+                return BadRequest(new ApiErrorResponse("principal_not_in_workspace", "目标主体尚未加入该项目所属的工作空间。"));
+            }
+
+            if (!await workspaceAccess.HasWorkspaceAccessAsync(current.PrincipalId, project.WorkspaceId, WorkspaceRole.Admin, ct))
+            {
+                return Forbid();
+            }
+
+            db.WorkspaceMembers.Add(new WorkspaceMember
+            {
+                WorkspaceId = project.WorkspaceId,
+                PrincipalId = req.PrincipalId,
+                Role = WorkspaceRole.Guest,
+                InvitedByPrincipalId = current.PrincipalId,
+                IsDefault = false,
+                JoinedAt = DateTimeOffset.UtcNow
+            });
         }
 
         var entry = await db.AclEntries
@@ -708,21 +722,10 @@ public sealed class ProjectsController(
             .Where(x => x.Id == projectId)
             .Select(x => new
             {
-                x.Id,
-                x.WorkspaceId,
-                x.ParentId,
-                Path = x.Path.ToString(),
-                x.Name,
-                x.Description,
-                x.AgentInstructions,
-                x.KeyPrefix,
-                x.SeqCounter,
-                x.WorkflowId,
-                x.LabelSetId,
-                x.IsImplicit,
-                x.Visibility,
-                x.OwnerPrincipalId,
-                x.CreatedAt,
+                x.Id, x.WorkspaceId, x.ParentId, Path = x.Path.ToString(),
+                x.Name, x.Description, x.AgentInstructions, x.KeyPrefix,
+                x.SeqCounter, x.WorkflowId, x.LabelSetId, x.IsImplicit,
+                x.Visibility, x.OwnerPrincipalId, x.CreatedAt,
                 OwnedTaskCount = x.OwnedTasks.Count,
                 MountedTaskCount = x.MountedTasks.Count
             })
@@ -736,42 +739,16 @@ public sealed class ProjectsController(
             .AsNoTracking()
             .AnyAsync(s => s.PrincipalId == actorPrincipalId && s.ProjectId == p.Id, ct);
 
+        var wfStates = wf.States.OrderBy(s => s.SortOrder)
+            .Select(s => new ProjectWorkflowStateResponse(s.Id, s.Name, s.Category, s.Color, s.SortOrder, s.IsDefault))
+            .ToList();
+
         return new ProjectResponse(
-            p.Id,
-            p.WorkspaceId,
-            p.ParentId,
-            p.Path,
-            p.Name,
-            p.Description,
-            p.KeyPrefix,
-            effectiveNs.KeyPrefix,
-            effectiveNs.NamespaceProjectId,
-            p.SeqCounter,
-            p.WorkflowId,
-            new ProjectWorkflowSummaryResponse(
-                wf.Id,
-                wf.Key,
-                wf.Name,
-                wf.StrictTransitions,
-                wf.States.OrderBy(s => s.SortOrder)
-                    .Select(s => new ProjectWorkflowStateResponse(
-                        s.Id,
-                        s.Name,
-                        s.Category,
-                        s.Color,
-                        s.SortOrder,
-                        s.IsDefault))
-                    .ToList()),
-            p.IsImplicit,
-            p.Visibility,
-            p.OwnerPrincipalId,
-            p.OwnedTaskCount + p.MountedTaskCount,
-            p.CreatedAt,
-            p.LabelSetId,
-            wf.Id,
-            effectiveLabelSet?.Id,
-            p.AgentInstructions,
-            effectiveAgentInstructions,
-            isStarred);
+            p.Id, p.WorkspaceId, p.ParentId, p.Path, p.Name, p.Description, p.KeyPrefix,
+            effectiveNs.KeyPrefix, effectiveNs.NamespaceProjectId, p.SeqCounter, p.WorkflowId,
+            new ProjectWorkflowSummaryResponse(wf.Id, wf.Key, wf.Name, wf.StrictTransitions, wfStates),
+            p.IsImplicit, p.Visibility, p.OwnerPrincipalId, p.OwnedTaskCount + p.MountedTaskCount,
+            p.CreatedAt, p.LabelSetId, wf.Id, effectiveLabelSet?.Id,
+            p.AgentInstructions, effectiveAgentInstructions, isStarred);
     }
 }

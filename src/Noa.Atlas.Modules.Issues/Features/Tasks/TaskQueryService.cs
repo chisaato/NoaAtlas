@@ -33,10 +33,11 @@ public sealed record TaskQueryResult<T>(
     T? Value = default,
     bool IsForbidden = false,
     bool IsNotFound = false,
+    bool IsConflict = false,
     ApiErrorResponse? Error = null,
     JqlErrorResponse? JqlError = null)
 {
-    public bool Succeeded => !IsForbidden && !IsNotFound && Error is null && JqlError is null;
+    public bool Succeeded => !IsForbidden && !IsNotFound && !IsConflict && Error is null && JqlError is null;
 }
 
 public sealed class TaskQueryService(
@@ -488,7 +489,15 @@ public sealed class TaskQueryService(
         }
 
         var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(actorPrincipalId, ct);
-        var task = await resolver.ResolveAsync(idOrKey, wsResult.Workspace?.Id, ct);
+        var resolved = await resolver.ResolveForPrincipalAsync(
+            idOrKey, wsResult.Workspace?.Id, actorPrincipalId, accessService, ct);
+        if (resolved.IsAmbiguous)
+        {
+            return new TaskQueryResult<TaskActivityPageResponse>(
+                IsConflict: true,
+                Error: new ApiErrorResponse("ambiguous_short_key", $"短 ID '{idOrKey}' 在多个可访问工作空间中均存在匹配，请指定工作空间或使用全局数字 ID。"));
+        }
+        var task = resolved.Task;
         if (task is null)
         {
             return new TaskQueryResult<TaskActivityPageResponse>(
@@ -548,7 +557,15 @@ public sealed class TaskQueryService(
         CancellationToken ct = default)
     {
         var wsResult = await workspaceContext.ResolveCurrentWorkspaceResultAsync(actorPrincipalId, ct);
-        var task = await resolver.ResolveAsync(idOrKey, wsResult.Workspace?.Id, ct);
+        var resolved = await resolver.ResolveForPrincipalAsync(
+            idOrKey, wsResult.Workspace?.Id, actorPrincipalId, accessService, ct);
+        if (resolved.IsAmbiguous)
+        {
+            return new TaskQueryResult<TaskDetailResponse>(
+                IsConflict: true,
+                Error: new ApiErrorResponse("ambiguous_short_key", $"短 ID '{idOrKey}' 在多个可访问工作空间中均存在匹配，请指定工作空间或使用全局数字 ID。"));
+        }
+        var task = resolved.Task;
         if (task is null)
         {
             return new TaskQueryResult<TaskDetailResponse>(IsNotFound: true);
@@ -579,7 +596,9 @@ public sealed class TaskQueryService(
 
         var children = await db.Tasks
             .AsNoTracking()
-            .Where(c => c.ParentTaskId == task.Id)
+            .Where(c => c.ParentTaskId == task.Id &&
+                        (accessibleProjectIds.Contains(c.ProjectId) ||
+                         c.ProjectLinks.Any(pl => accessibleProjectIds.Contains(pl.ProjectId))))
             .OrderBy(c => c.SortOrder)
             .Select(c => new TaskChildSummaryResponse(
                 c.Id,
@@ -622,11 +641,28 @@ public sealed class TaskQueryService(
             .ThenBy(l => l.LinkTypeKey)
             .ToListAsync(ct);
 
+        var counterpartTaskIds = rawLinks
+            .Select(l => l.SourceTaskId == task.Id ? l.TargetTaskId : l.SourceTaskId)
+            .Distinct()
+            .ToList();
+        var counterpartMountedByTask = counterpartTaskIds.Count == 0
+            ? new Dictionary<Guid, List<Guid>>()
+            : (await db.ProjectTasks
+                .AsNoTracking()
+                .Where(pt => counterpartTaskIds.Contains(pt.TaskId))
+                .Select(pt => new { pt.TaskId, pt.ProjectId })
+                .ToListAsync(ct))
+                .GroupBy(pt => pt.TaskId)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.ProjectId).ToList());
+
         var links = rawLinks
             .Where(l =>
             {
+                var counterpartId = l.SourceTaskId == task.Id ? l.TargetTaskId : l.SourceTaskId;
                 var counterpartProjectId = l.SourceTaskId == task.Id ? l.TargetProjectId : l.SourceProjectId;
-                return accessibleProjectIds.Contains(counterpartProjectId);
+                return accessibleProjectIds.Contains(counterpartProjectId) ||
+                       (counterpartMountedByTask.TryGetValue(counterpartId, out var mounted) &&
+                        mounted.Any(accessibleProjectIds.Contains));
             })
             .Select(l =>
             {
@@ -696,13 +732,13 @@ public sealed class TaskQueryService(
 
         var cycleIds = await db.CycleTasks
             .AsNoTracking()
-            .Where(ctItem => ctItem.TaskId == task.Id)
+            .Where(ctItem => ctItem.TaskId == task.Id && ctItem.Cycle!.WorkspaceId == task.WorkspaceId)
             .Select(ctItem => ctItem.CycleId)
             .ToListAsync(ct);
 
         var mountedProjectIds = await db.ProjectTasks
             .AsNoTracking()
-            .Where(pt => pt.TaskId == task.Id)
+            .Where(pt => pt.TaskId == task.Id && accessibleProjectIds.Contains(pt.ProjectId))
             .Select(pt => pt.ProjectId)
             .ToListAsync(ct);
 
@@ -713,6 +749,7 @@ public sealed class TaskQueryService(
             l.SourceCategory != StateCategory.Closed);
         var stateCategory = task.State?.Category;
 
+        Guid? visibleParentTaskId = null;
         string? parentKey = null;
         string? parentTitle = null;
         if (task.ParentTaskId.HasValue)
@@ -722,10 +759,17 @@ public sealed class TaskQueryService(
                 .Where(p => p.Id == task.ParentTaskId.Value)
                 .Select(p => new { p.ProjectId, Key = p.ShortKey ?? "#" + p.Number, p.Title })
                 .FirstOrDefaultAsync(ct);
-            if (parentInfo is not null && accessibleProjectIds.Contains(parentInfo.ProjectId))
+            if (parentInfo is not null)
             {
-                parentKey = parentInfo.Key;
-                parentTitle = parentInfo.Title;
+                var parentVisible = accessibleProjectIds.Contains(parentInfo.ProjectId) ||
+                    await db.ProjectTasks.AsNoTracking()
+                        .AnyAsync(pt => pt.TaskId == task.ParentTaskId.Value && accessibleProjectIds.Contains(pt.ProjectId), ct);
+                if (parentVisible)
+                {
+                    visibleParentTaskId = task.ParentTaskId;
+                    parentKey = parentInfo.Key;
+                    parentTitle = parentInfo.Title;
+                }
             }
         }
 
@@ -733,49 +777,19 @@ public sealed class TaskQueryService(
         var detailLabels = detailLabelsMap.GetValueOrDefault(task.Id, []);
 
         return new TaskDetailResponse(
-            task.Id,
-            task.Number,
-            task.ShortKey ?? $"#{task.Number}",
-            task.ProjectId,
-            task.Project?.Name,
-            task.Project?.KeyPrefix,
-            task.Project?.IsImplicit ?? false,
-            task.NamespaceProjectId,
-            task.SeqNum,
-            task.ShortKey,
-            aliases,
-            task.ParentTaskId,
-            parentKey,
-            parentTitle,
-            task.StateId,
-            task.State?.Name,
-            stateCategory,
-            task.State?.Color,
-            task.Resolution,
-            task.Title,
-            task.DescriptionMd,
-            task.Emoji,
-            task.Priority,
-            task.SortOrder,
-            task.AssigneePrincipalId,
-            task.AssigneePrincipal?.DisplayName,
-            task.AssigneePrincipal?.UserProfile?.Kind,
-            task.CreatorPrincipalId,
-            children.Count,
-            children.Count(c => c.StateCategory == StateCategory.Closed),
+            task.Id, task.WorkspaceId, task.Number, task.ShortKey ?? $"#{task.Number}",
+            task.ProjectId, task.Project?.Name, task.Project?.KeyPrefix, task.Project?.IsImplicit ?? false,
+            task.NamespaceProjectId, task.SeqNum, task.ShortKey, aliases,
+            visibleParentTaskId, parentKey, parentTitle,
+            task.StateId, task.State?.Name, stateCategory, task.State?.Color, task.Resolution,
+            task.Title, task.DescriptionMd, task.Emoji, task.Priority, task.SortOrder,
+            task.AssigneePrincipalId, task.AssigneePrincipal?.DisplayName, task.AssigneePrincipal?.UserProfile?.Kind,
+            task.CreatorPrincipalId, children.Count, children.Count(c => c.StateCategory == StateCategory.Closed),
             unresolvedBlockers,
             stateCategory.HasValue && stateCategory.Value != StateCategory.Closed && unresolvedBlockers == 0,
-            cycleIds,
-            mountedProjectIds,
-            children,
-            links,
-            activities,
-            task.CreatedAt,
-            task.UpdatedAt,
-            task.ClosedAt,
-            activitiesHasMore,
-            activitiesNextCursor,
-            detailLabels,
+            cycleIds, mountedProjectIds, children, links, activities,
+            task.CreatedAt, task.UpdatedAt, task.ClosedAt,
+            activitiesHasMore, activitiesNextCursor, detailLabels,
             TaskMetadataHelper.ToDictionary(task.MetadataJson));
     }
 }

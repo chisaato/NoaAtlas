@@ -1,5 +1,5 @@
 import { detectStandalone } from '~/composables/usePwa'
-import { isComposerDraftNonEmpty, readComposerDraft, readLastActiveRoute, readTaskDetailDraft, shouldRestorePwaRoute, writeLastActiveRoute } from '~/utils/pagePersistence'
+import { extractTaskRouteKeyFromPath, isComposerDraftNonEmpty, readComposerDraft, readLastActiveRoute, readTaskDetailDraft, shouldRestorePwaRoute, writeLastActiveRoute } from '~/utils/pagePersistence'
 
 const BOOT_MARKER_KEY = 'noa_atlas_runtime_booted'
 
@@ -19,8 +19,7 @@ export default defineNuxtPlugin(() => {
 
   function resolveTaskIdForPath(fullPath: string): string | undefined {
     const pathname = fullPath.split('?')[0]?.split('#')[0] ?? fullPath
-    if (!pathname.startsWith('/tasks/') || pathname === '/tasks/new') return undefined
-    const rawKey = decodeURIComponent(pathname.slice('/tasks/'.length).split('/')[0] ?? '')
+    const rawKey = extractTaskRouteKeyFromPath(pathname)
     if (!rawKey) return undefined
     return cache.getCachedTaskDetailSync(rawKey)?.id ?? cache.getCachedTaskEntitySync(rawKey)?.id
   }

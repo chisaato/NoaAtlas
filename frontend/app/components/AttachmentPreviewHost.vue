@@ -9,6 +9,7 @@ import {
   type AttachmentKind
 } from '~/utils/attachmentPreview'
 import { formatAttachmentMarkdown, isProtectedAttachmentUrl } from '~/utils/attachments'
+import { getWorkspaceTaskPath } from '~/utils/workspaceRoutes'
 
 const config = useRuntimeConfig()
 const api = useAtlasApi()
@@ -125,7 +126,12 @@ async function download() {
 
 function handleNavigateTask(idOrKey: string) {
   preview.close()
-  void navigateTo(`/tasks/${encodeURIComponent(idOrKey)}`)
+  const ws = useAtlasWorkspace()
+  const wsId = ws.activeWorkspaceId.value
+  const path = wsId
+    ? getWorkspaceTaskPath(wsId, idOrKey)
+    : `/tasks/${encodeURIComponent(idOrKey)}`
+  void navigateTo(path)
 }
 </script>
 
