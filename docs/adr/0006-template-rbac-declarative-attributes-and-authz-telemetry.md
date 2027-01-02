@@ -58,7 +58,7 @@ Workspace 级权限由 `WorkspaceRole` 与 `PermissionCatalog.GetWorkspaceRolePe
   - `[RequireInstanceAdmin]`
   - `[AllowAuthenticatedSelf]`（仅用于自作用域查询、或需按行级过滤的列表/复合接口，必须在方法内调用 `IPermissionEvaluator`）
 - 全局 `PermissionAuthorizationFilter` 在 `ApiSecurityConvention` 注册，统一执行判定并将已解析的上下文写入 `HttpContext.Items`（`AuthorizedRequestContext`）。
-- 配套自动化反射测试 `AuthorizationCoverageGuardrailTests` 与 `scripts/check-guardrails.sh` 静态规则，强制保证新增 API Action 必须携带声明式鉴权特性且禁止 Controller 散落裸 `WorkspaceRole.` 判断。
+- 配套自动化反射测试 `ControllerAuthorizationGuardrailTests` 强制保证新增 API Action 必须携带声明式鉴权特性且禁止绕开声明式边界（`scripts/check-guardrails.sh` 负责文件行数上限与 C# `partial class` 规范护栏）。
 
 ### 5. 内置遥测与审计
 
@@ -70,7 +70,7 @@ Workspace 级权限由 `WorkspaceRole` 与 `PermissionCatalog.GetWorkspaceRolePe
 
 - 拒绝 Jira 式“横轴权限 × 纵轴组/用户大棋盘”。
 - 拆分为两张专注视图：
-  - **工作区设置 → 权限方案**：左侧方案列表 + 右侧「主体优先（Subject-First）」规则编辑器（按角色 / 任务参与角色 / 用户组切换），配备实时搜索、状态筛选（全部 / 已允许 / 已拒绝 / 高风险）与可折叠分类，并支持只读角色对比总览。
+  - **工作区设置 → 权限方案**：左侧方案列表 + 右侧「主体优先（Subject-First）」规则编辑器（按角色 / 任务参与角色 / 用户组切换）与固定 3 角色列（`只读` / `协作` / `管理`）可现场编辑的「权限总览」矩阵（特例与用户组通过 `UPopover` 弹层现场配置），双视角默认折叠分类并配备实时搜索与筛选，仍避免无限横纵用户/组大棋盘；授权历史入口与文案统一称「变更记录」（底层权限键 `workspace.audit.view` 与 `/authz-audit` 路由保持不变）。
   - **项目设置 → 共享与授权**：顶部选择绑定的权限方案模板；协作者列表支持用户与用户组；点击单人打开 `USlideover` 抽屉展示继承来源 Trace 与个人三态覆盖（继承 / 强制允许 / 强制拒绝）。
 - 后端在 `WorkspaceResponse` 与 `ProjectResponse` 中下发 `MyPermissions` 能力列表，前端逐步通过 `usePermissions` 判定交互权限，不再散落裸角色硬编码。
 
