@@ -16,6 +16,7 @@ import {
   shouldPollStarMapSnapshot,
   STARMAP_SNAPSHOT_POLL_INTERVAL_MS
 } from '~/utils/starMapView'
+import { canLoadWorkspaceFeed, isScopeValidForWorkspace } from '~/utils/workspaceScope'
 import { isOfflineNow } from '~/composables/useOfflineSync'
 import { buildEffectiveTaskJql, filterTasksByLabelIdsOr } from '~/utils/labelFilterJql'
 import {
@@ -262,15 +263,23 @@ export function useWorkspaceTaskFeed(options: {
     })
   }
 
+  function clearFeedState() {
+    requestSeq++
+    stopStarMapPolling()
+    tasks.value = []
+    starMap.value = createEmptyStarMapGraph()
+    loading.value = false; jqlError.value = null; forceRenderLargeGraph.value = false
+    resetListPagination(); resetBoardPagination(); resetListPage()
+  }
+
   async function loadWorkspaceData(opts?: { force?: boolean; forceRefresh?: boolean }) {
     const focusRoot = starMapView.rootTask.value
-    if (!ws.scopeId.value && !(focusRoot && ws.displayMode.value === 'starmap')) {
-      tasks.value = []
-      starMap.value = createEmptyStarMapGraph()
-      resetListPagination()
-      resetBoardPagination()
-      return
-    }
+    const allowed = canLoadWorkspaceFeed({
+      loaded: ws.meta.value.loaded, metaWorkspaceId: ws.metaWorkspaceId.value, activeWorkspaceId: ws.activeWorkspaceId.value,
+      scopeKind: ws.scopeKind.value, scopeId: ws.scopeId.value, displayMode: ws.displayMode.value,
+      focusRoot, projects: ws.meta.value.projects, cycles: ws.meta.value.cycles
+    })
+    if (!allowed) { clearFeedState(); return }
 
     const seq = ++requestSeq
     const mode = ws.displayMode.value
@@ -625,9 +634,16 @@ export function useWorkspaceTaskFeed(options: {
     }
   }
 
+  function hasValidStarMapScope(): boolean {
+    return ws.isMetaSyncedForActiveWorkspace.value && isScopeValidForWorkspace({
+      scopeKind: ws.scopeKind.value, scopeId: ws.scopeId.value, workspaceId: ws.activeWorkspaceId.value,
+      projects: ws.meta.value.projects, cycles: ws.meta.value.cycles
+    })
+  }
+
   async function pollStarMapSnapshotOnce() {
     if (starMapPollInFlight) return
-    if (!ws.scopeId.value || !shouldPollStarMapSnapshot({
+    if (!hasValidStarMapScope() || !ws.scopeId.value || !shouldPollStarMapSnapshot({
       displayMode: ws.displayMode.value,
       rootTask: starMapView.rootTask.value,
       snapshotStatus: starMap.value.snapshotStatus
@@ -684,7 +700,7 @@ export function useWorkspaceTaskFeed(options: {
   }
 
   async function triggerOverviewRefresh() {
-    if (ws.displayMode.value !== 'starmap' || starMapView.rootTask.value || !ws.scopeId.value) return
+    if (ws.displayMode.value !== 'starmap' || starMapView.rootTask.value || !hasValidStarMapScope() || !ws.scopeId.value) return
     if (starMapView.refreshSubmitting.value) return
     starMapView.refreshSubmitting.value = true
     try {
@@ -755,6 +771,7 @@ export function useWorkspaceTaskFeed(options: {
     listTotalPages,
     boardColumnPagination,
     headerCountText,
+    clearFeedState,
     loadWorkspaceData,
     goToListPage,
     setListPageSize,

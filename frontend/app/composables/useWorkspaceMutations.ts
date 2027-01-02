@@ -329,11 +329,11 @@ export function useWorkspaceMutations(options: UseWorkspaceMutationsOptions = {}
 
   async function handleSwitchWorkspace(workspaceId: string) {
     try {
-      await ws.switchWorkspace(workspaceId)
-      if (options.onWorkspaceSwitched) {
+      const navigated = await ws.switchWorkspace(workspaceId)
+      if (!navigated && options.onWorkspaceSwitched) {
         await options.onWorkspaceSwitched()
       }
-      if (options.navigateHomeOnScopeChange) {
+      if (!navigated && options.navigateHomeOnScopeChange) {
         await router.push(getWorkspacePath(workspaceId))
       }
     } catch (err) {

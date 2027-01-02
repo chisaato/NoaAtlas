@@ -16,6 +16,7 @@ import { groupTasksByAxis } from '~/utils/taskGrouping'
 import { handleAuthPageError } from '~/utils/authError'
 import { isOfflineNow } from '~/composables/useOfflineSync'
 import { formatJqlValidationError } from '~/composables/useWorkspaceMutations'
+import { isSameWorkspaceId, isScopeValidForWorkspace } from '~/utils/workspaceScope'
 import { getWorkspaceTaskPath } from '~/utils/workspaceRoutes'
 import {
   readIndexSessionState,
@@ -115,6 +116,7 @@ const {
   listTotalPages,
   boardColumnPagination,
   headerCountText,
+  clearFeedState,
   loadWorkspaceData,
   goToListPage,
   setListPageSize,
@@ -205,17 +207,25 @@ function hydrateIndexSessionState() {
   if (!ns) return
   sessionStateHydrated.value = true
   const saved = readIndexSessionState(ns.userId, ns.workspaceId)
-  if (!saved) return
+  if (!saved) {
+    searchText.value = ''
+    mobileSearchOpen.value = false
+    showJqlEditor.value = false
+    jqlInput.value = ws.appliedJql.value
+    resetListPage()
+    return
+  }
   searchText.value = saved.searchText
   mobileSearchOpen.value = saved.mobileSearchOpen
   showJqlEditor.value = saved.showJqlEditor
-  if (saved.jqlInput) jqlInput.value = saved.jqlInput
+  jqlInput.value = saved.jqlInput || ws.appliedJql.value
   hydrateListPagination(saved)
 }
 
 watch(
   [searchText, mobileSearchOpen, showJqlEditor, jqlInput, listPage, listPageSize],
   () => {
+    if (!ws.isMetaSyncedForActiveWorkspace.value) return
     const ns = cache.resolveNamespace()
     if (!ns || !sessionStateHydrated.value) return
     writeIndexSessionState(ns.userId, ns.workspaceId, {
@@ -286,7 +296,15 @@ async function refreshAll(opts?: { force?: boolean }) {
     const rawScope = typeof route.query.scope === 'string' ? route.query.scope : null
     const rawScopeId = typeof route.query.scopeId === 'string' ? route.query.scopeId : null
     if ((rawScope === 'project' || rawScope === 'cycle') && rawScopeId) {
-      ws.selectScope(rawScope, rawScopeId, { resetDisplayToList: true })
+      if (isScopeValidForWorkspace({
+        scopeKind: rawScope,
+        scopeId: rawScopeId,
+        workspaceId: ws.activeWorkspaceId.value,
+        projects: ws.meta.value.projects,
+        cycles: ws.meta.value.cycles
+      })) {
+        ws.selectScope(rawScope, rawScopeId, { resetDisplayToList: true })
+      }
       const cleanedQuery = { ...route.query }
       delete cleanedQuery.scope
       delete cleanedQuery.scopeId
@@ -311,10 +329,13 @@ async function refreshAll(opts?: { force?: boolean }) {
 }
 
 watch(routeWsId, (nextWsId, prevWsId) => {
-  if (nextWsId && prevWsId && nextWsId !== prevWsId) {
+  if (nextWsId && prevWsId && !isSameWorkspaceId(nextWsId, prevWsId)) {
+    clearFeedState()
+    sessionStateHydrated.value = false
+    searchText.value = ''
+    mobileSearchOpen.value = false
+    showJqlEditor.value = false
     jqlInput.value = ''
-    jqlError.value = null
-    resetListPage()
     void refreshAll()
   }
 })
@@ -399,6 +420,7 @@ const bulk = useWorkspaceBulkActions({
 watch(
   [ws.scopeKind, ws.scopeId, ws.quickFilter, ws.readyOnly, ws.appliedJql, ws.selectedLabelIds, ws.displayMode, ws.sortField, ws.sortDir],
   () => {
+    if (!ws.isMetaSyncedForActiveWorkspace.value) return
     forceRenderLargeGraph.value = false
     resetListPage()
     void loadWorkspaceData()
@@ -424,6 +446,7 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null
 watch(searchText, () => {
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(() => {
+    if (!ws.isMetaSyncedForActiveWorkspace.value) return
     resetListPage()
     void loadWorkspaceData()
   }, 220)

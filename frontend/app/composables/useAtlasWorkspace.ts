@@ -1,5 +1,11 @@
 import type { ColumnAxis, SwimlaneAxis } from '~/components/TaskBoardView.vue'
 import { syncAtlasCacheOwner } from '~/composables/useAtlasCache'
+import { useStarMapView } from '~/composables/useStarMapView'
+import {
+  isSameWorkspaceId,
+  isScopeValidForWorkspace,
+  isWorkspaceMetaSynced
+} from '~/utils/workspaceScope'
 import {
   readPersistedViewState,
   readPersistedViewStateFromOfflineDb,
@@ -71,11 +77,6 @@ export function useAtlasWorkspace() {
   // 与 useAtlasApi 共享当前工作区 ID；若当前在 /w/[wsId]/... 路由下，URL 始终为唯一权威
   const activeWorkspaceId = api.activeWorkspaceId
   const routeWsId = extractWorkspaceIdFromParam(route.params.wsId)
-  if (routeWsId) {
-    activeWorkspaceId.value = routeWsId
-  } else if (!activeWorkspaceId.value) {
-    activeWorkspaceId.value = readStoredWorkspaceId()
-  }
 
   // 共享元数据（在工作台与详情页之间复用，避免切页反复空闪烁）
   const meta = useState<WorkspaceMetadata>('atlas-meta', () => ({
@@ -89,6 +90,7 @@ export function useAtlasWorkspace() {
     linkTypes: [],
     loaded: false
   }))
+  const metaWorkspaceId = useState<string | null>('atlas-meta-workspace-id', () => null)
   const starredProjects = useState<StarredProjectItem[]>('atlas-starred-projects', () => [])
   const workspaceAccessDenied = useState<string | null>('atlas-ws-access-denied', () => null)
   const usingCachedMeta = useState<boolean>('atlas-meta-using-cache', () => false)
@@ -116,6 +118,59 @@ export function useAtlasWorkspace() {
   const sortDir = useState<TaskSortDir>('atlas-sort-dir', () => DEFAULT_TASK_SORT.dir)
   const sortHydrated = useState<boolean>('atlas-sort-hydrated', () => false)
   const viewStateHydratedKey = useState<string>('atlas-view-state-hydrated-key', () => '')
+
+  const isMetaSyncedForActiveWorkspace = computed(() =>
+    isWorkspaceMetaSynced({
+      loaded: meta.value.loaded,
+      metaWorkspaceId: metaWorkspaceId.value,
+      activeWorkspaceId: activeWorkspaceId.value
+    })
+  )
+
+  function clearScopedWorkspaceState(nextWorkspaceId: string | null) {
+    // 先置 loaded = false 与清空 metaWorkspaceId，确保后续重置不会触发持久化 watch 或跨工作区请求
+    meta.value = {
+      ...meta.value,
+      principals: [],
+      workflows: [],
+      projects: [],
+      cycles: [],
+      savedViews: [],
+      loaded: false
+    }
+    metaWorkspaceId.value = null
+    usingCachedMeta.value = false
+    scopeId.value = undefined
+    activeViewId.value = undefined
+    appliedJql.value = ''
+    selectedLabelIds.value = []
+    availableLabels.value = []
+    quickFilter.value = 'all'
+    readyOnly.value = false
+    viewStateHydratedKey.value = ''
+    useStarMapView().backToOverview()
+    if (nextWorkspaceId !== null || activeWorkspaceId.value !== null) {
+      activeWorkspaceId.value = nextWorkspaceId
+      writeStoredWorkspaceId(nextWorkspaceId)
+    }
+  }
+
+  if (routeWsId) {
+    const activeMismatch = Boolean(activeWorkspaceId.value) && !isSameWorkspaceId(activeWorkspaceId.value, routeWsId)
+    const metaMismatch = Boolean(metaWorkspaceId.value) && !isSameWorkspaceId(metaWorkspaceId.value, routeWsId)
+    const hasStaleScoped = meta.value.loaded
+      || Boolean(metaWorkspaceId.value)
+      || meta.value.projects.length > 0
+      || meta.value.cycles.length > 0
+      || Boolean(scopeId.value)
+    if ((activeMismatch || metaMismatch) && hasStaleScoped) {
+      clearScopedWorkspaceState(routeWsId)
+    } else {
+      activeWorkspaceId.value = routeWsId
+    }
+  } else if (!activeWorkspaceId.value) {
+    activeWorkspaceId.value = readStoredWorkspaceId()
+  }
 
   function applyPersistedViewState(saved: NonNullable<ReturnType<typeof readPersistedViewState>>) {
     scopeKind.value = saved.scopeKind
@@ -145,6 +200,7 @@ export function useAtlasWorkspace() {
   }
 
   function persistCurrentViewState() {
+    if (!isMetaSyncedForActiveWorkspace.value) return
     const ns = cache.resolveNamespace()
     if (!ns) return
     writePersistedViewState(ns.userId, ns.workspaceId, {
@@ -187,7 +243,7 @@ export function useAtlasWorkspace() {
           selectedLabelIds
         ],
         () => {
-          if (!meta.value.loaded) return
+          if (!isMetaSyncedForActiveWorkspace.value) return
           persistCurrentViewState()
         }
       )
@@ -278,8 +334,15 @@ export function useAtlasWorkspace() {
     const targetWsId = workspaceIdOverride ?? activeWorkspaceId.value ?? readStoredWorkspaceId()
     const cached = await cache.readCachedMeta(targetWsId)
     if (!cached || !cached.loaded) return false
+    if (targetWsId && cached.projects.some(p => !isSameWorkspaceId(p.workspaceId, targetWsId))) {
+      return false
+    }
+    if (targetWsId && activeWorkspaceId.value && !isSameWorkspaceId(activeWorkspaceId.value, targetWsId)) {
+      return false
+    }
     if (!meta.value.loaded || workspaceIdOverride) {
       meta.value = cached
+      metaWorkspaceId.value = targetWsId ?? null
       usingCachedMeta.value = true
       restorePersistedViewState(targetWsId)
       const ns = cache.resolveNamespace(targetWsId)
@@ -304,28 +367,29 @@ export function useAtlasWorkspace() {
   }
 
   async function resetScopedViewState(workspaceId: string, opts?: { scopeKind?: ScopeKind; scopeId?: string }) {
-    activeWorkspaceId.value = workspaceId
-    writeStoredWorkspaceId(workspaceId)
-    scopeId.value = opts?.scopeId
+    clearScopedWorkspaceState(workspaceId)
     if (opts?.scopeKind) {
       scopeKind.value = opts.scopeKind
     }
-    activeViewId.value = undefined
-    appliedJql.value = ''
-    selectedLabelIds.value = []
-    availableLabels.value = []
-    quickFilter.value = 'all'
-    readyOnly.value = false
     const hydrated = await hydrateCachedMetadata(workspaceId)
-    if (!hydrated) {
-      meta.value = { ...meta.value, loaded: false }
+    if (!hydrated || !isSameWorkspaceId(activeWorkspaceId.value, workspaceId)) {
+      return
     }
-    viewStateHydratedKey.value = ''
-    restorePersistedViewState(workspaceId)
     if (opts?.scopeKind && opts?.scopeId) {
-      scopeKind.value = opts.scopeKind
-      scopeId.value = opts.scopeId
+      const valid = isScopeValidForWorkspace({
+        scopeKind: opts.scopeKind,
+        scopeId: opts.scopeId,
+        workspaceId,
+        projects: meta.value.projects,
+        cycles: meta.value.cycles
+      })
+      if (valid) {
+        scopeKind.value = opts.scopeKind
+        scopeId.value = opts.scopeId
+        return
+      }
     }
+    ensureValidScope()
   }
 
   async function refreshMetadata(opts?: { force?: boolean; expectedWorkspaceId?: string | null }) {
@@ -333,7 +397,13 @@ export function useAtlasWorkspace() {
     const explicitWsId = opts?.expectedWorkspaceId ?? routeTargetWsId
     const effectiveKeyWsId = explicitWsId ?? activeWorkspaceId.value ?? 'default'
     const metaKey = `meta:${effectiveKeyWsId}`
-    if (!opts?.force && meta.value.loaded && activeWorkspaceId.value === (explicitWsId ?? activeWorkspaceId.value) && !cache.shouldRevalidate(metaKey)) {
+    if (
+      !opts?.force
+      && meta.value.loaded
+      && isSameWorkspaceId(metaWorkspaceId.value, effectiveKeyWsId)
+      && isSameWorkspaceId(activeWorkspaceId.value, effectiveKeyWsId)
+      && !cache.shouldRevalidate(metaKey)
+    ) {
       return
     }
     const seq = ++refreshSeqState.value
@@ -360,8 +430,15 @@ export function useAtlasWorkspace() {
             ...meta.value,
             me: meRes,
             workspaces: workspaceList,
+            principals: [],
+            workflows: [],
+            projects: [],
+            cycles: [],
+            savedViews: [],
             loaded: true
           }
+          metaWorkspaceId.value = null
+          scopeId.value = undefined
           if (fallback) {
             activeWorkspaceId.value = fallback.id
             writeStoredWorkspaceId(fallback.id)
@@ -401,6 +478,7 @@ export function useAtlasWorkspace() {
         loaded: true
       }
       meta.value = nextMeta
+      metaWorkspaceId.value = activeWorkspaceId.value
       starredProjects.value = starredList
       usingCachedMeta.value = false
       restorePersistedViewState(activeWorkspaceId.value)
@@ -445,7 +523,8 @@ export function useAtlasWorkspace() {
 
   async function syncWorkspaceFromRoute(wsId: string) {
     if (!wsId) return
-    const changed = activeWorkspaceId.value?.toLowerCase() !== wsId.toLowerCase()
+    const changed = !isSameWorkspaceId(metaWorkspaceId.value, wsId)
+      || !isSameWorkspaceId(activeWorkspaceId.value, wsId)
     if (changed) {
       await resetScopedViewState(wsId)
       await refreshMetadata({ force: true, expectedWorkspaceId: wsId })
@@ -455,13 +534,21 @@ export function useAtlasWorkspace() {
   }
 
   async function refreshAvailableLabels() {
-    if (!api.activeWorkspaceId.value) {
+    if (!isMetaSyncedForActiveWorkspace.value) {
       availableLabels.value = []
       return
     }
     labelsLoading.value = true
     try {
-      const targetProjectId = scopeKind.value === 'project' ? scopeId.value : undefined
+      const hasValidProject = scopeKind.value === 'project'
+        && isScopeValidForWorkspace({
+          scopeKind: 'project',
+          scopeId: scopeId.value,
+          workspaceId: activeWorkspaceId.value,
+          projects: meta.value.projects,
+          cycles: meta.value.cycles
+        })
+      const targetProjectId = hasValidProject ? scopeId.value : undefined
       const list = await api.listLabels(targetProjectId || undefined)
       availableLabels.value = list
       if (selectedLabelIds.value.length > 0) {
@@ -520,8 +607,8 @@ export function useAtlasWorkspace() {
   async function switchWorkspace(
     workspaceId: string,
     opts?: { targetPath?: string; scopeKind?: ScopeKind; scopeId?: string }
-  ) {
-    if (!workspaceId) return
+  ): Promise<boolean> {
+    if (!workspaceId) return false
     const targetUrl = opts?.targetPath ?? getWorkspacePath(workspaceId)
     const query: Record<string, string> = {}
     if (opts?.scopeKind && opts?.scopeId) {
@@ -529,11 +616,15 @@ export function useAtlasWorkspace() {
       query.scopeId = opts.scopeId
     }
     if (route.path !== targetUrl || Object.keys(query).length > 0) {
+      if (!isSameWorkspaceId(activeWorkspaceId.value, workspaceId) || !isSameWorkspaceId(metaWorkspaceId.value, workspaceId)) {
+        clearScopedWorkspaceState(workspaceId)
+      }
       await router.push({ path: targetUrl, query })
-      return
+      return true
     }
     await resetScopedViewState(workspaceId, opts)
     await refreshMetadata({ force: true, expectedWorkspaceId: workspaceId })
+    return false
   }
 
   function selectScope(kind: ScopeKind, id: string, opts?: { resetDisplayToList?: boolean }) {
@@ -580,6 +671,8 @@ export function useAtlasWorkspace() {
 
   return {
     meta,
+    metaWorkspaceId,
+    isMetaSyncedForActiveWorkspace,
     starredProjects,
     workspaceAccessDenied,
     usingCachedMeta,
