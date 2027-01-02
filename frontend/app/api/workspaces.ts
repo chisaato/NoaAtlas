@@ -81,9 +81,12 @@ export function createWorkspacesApi(transport: AtlasTransport) {
     listPrincipals: () => request<PrincipalItem[]>('/api/principals'),
     lookupPrincipal: async (q: string): Promise<PrincipalLookupItem | null> => {
       const trimmed = q.trim()
-      if (!trimmed) return null
+      const normalized = trimmed.startsWith('@') && trimmed.indexOf('@', 1) === -1
+        ? trimmed.slice(1).trim()
+        : trimmed
+      if (!normalized) return null
       try {
-        return await request<PrincipalLookupItem>(`/api/principals/lookup?q=${encodeURIComponent(trimmed)}`)
+        return await request<PrincipalLookupItem>(`/api/principals/lookup?q=${encodeURIComponent(normalized)}`)
       } catch (err) {
         if (err instanceof AtlasApiError && err.status === 404) {
           return null

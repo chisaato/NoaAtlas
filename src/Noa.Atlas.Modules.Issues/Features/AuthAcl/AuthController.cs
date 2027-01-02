@@ -146,14 +146,24 @@ public sealed class AuthController(
         }
 
         var normalized = q.Trim().ToLowerInvariant();
+        var usernameCandidate = normalized.StartsWith('@') && normalized.IndexOf('@', 1) < 0
+            ? normalized[1..]
+            : normalized;
+        if (string.IsNullOrWhiteSpace(usernameCandidate))
+        {
+            return NotFound(new ApiErrorResponse("principal_not_found", "未找到匹配的活跃用户。"));
+        }
+
+        Guid? parsedId = Guid.TryParse(normalized, out var gid) ? gid : null;
         var match = await db.Principals
             .AsNoTracking()
             .Where(p => p.Type == PrincipalType.User &&
                         p.UserProfile != null &&
                         !p.UserProfile.IsDisabled &&
-                        p.UserProfile.Kind == PrincipalKind.Human &&
-                        (p.UserProfile.Username.ToLower() == normalized ||
-                         (p.UserProfile.Email != null && p.UserProfile.Email.ToLower() == normalized)))
+                        ((parsedId.HasValue && p.Id == parsedId.Value) ||
+                         (p.UserProfile.Kind == PrincipalKind.Human &&
+                          (p.UserProfile.Username.ToLower() == usernameCandidate ||
+                           (p.UserProfile.Email != null && p.UserProfile.Email.ToLower() == normalized)))))
             .Select(p => new PrincipalLookupResponse(
                 p.Id,
                 p.DisplayName,

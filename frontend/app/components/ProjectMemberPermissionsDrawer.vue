@@ -460,7 +460,7 @@ async function handleSave() {
                     v-if="!readonlyMode && drafts[item.permissionKey]?.effect"
                     :model-value="drafts[item.permissionKey]?.reason ?? ''"
                     size="xs"
-                    placeholder="填写原因备注（可选，会写入审计日志）"
+                    placeholder="填写原因备注（可选，会写入变更记录）"
                     class="w-full"
                     @update:model-value="(v) => setOverrideReason(item.permissionKey, String(v ?? ''))"
                   />

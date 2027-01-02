@@ -47,9 +47,27 @@ const saving = ref(false)
 const deleting = ref(false)
 const confirmDelete = ref(false)
 
-const overviewSearch = ref('')
-const overviewCategory = ref('__ALL__')
-const overviewOnlyHighRisk = ref(false)
+function serializeRuleMap(map: Record<string, PermissionEffect>): string {
+  return Object.keys(map)
+    .sort()
+    .map(k => `${k}=${map[k]}`)
+    .join('\n')
+}
+
+const baselineRuleSignature = computed(() => {
+  const map: Record<string, PermissionEffect> = {}
+  for (const r of props.scheme.rules ?? []) {
+    const sid = subjectIdOf(r.subjectType, r.subjectKey, r.subjectPrincipalId)
+    map[ruleEntryKey(sid, r.permissionKey)] = r.effect
+  }
+  return serializeRuleMap(map)
+})
+
+const isDirty = computed(() =>
+  nameDraft.value.trim() !== props.scheme.name.trim()
+  || descDraft.value.trim() !== (props.scheme.description ?? '').trim()
+  || serializeRuleMap(ruleMap.value) !== baselineRuleSignature.value
+)
 
 function subjectIdOf(
   subjectType: PermissionSubjectType,
@@ -144,59 +162,23 @@ function updateCurrentSubjectEffects(nextEffects: Record<string, PermissionEffec
   ruleMap.value = next
 }
 
+function resetDraft() {
+  hydrateFromScheme(props.scheme)
+}
+
+function setSingleRule(subjectId: string, permissionKey: string, effect: PermissionEffect | null) {
+  if (readonlyMode.value) return
+  const key = ruleEntryKey(subjectId, permissionKey)
+  const next: Record<string, PermissionEffect> = { ...ruleMap.value }
+  if (effect === null) {
+    delete next[key]
+  } else {
+    next[key] = effect
+  }
+  ruleMap.value = next
+}
+
 const totalRuleCount = computed(() => Object.keys(ruleMap.value).length)
-
-const overviewCategories = computed(() => {
-  const map = new Map<string, string>()
-  for (const d of props.definitions) {
-    if (!map.has(d.category)) map.set(d.category, d.categoryLabel)
-  }
-  return Array.from(map.entries()).map(([key, label]) => ({ key, label }))
-})
-
-const overviewGrouped = computed(() => {
-  const q = overviewSearch.value.trim().toLowerCase()
-  const groups = new Map<string, { key: string; label: string; items: PermissionDefinitionItem[] }>()
-  for (const d of props.definitions) {
-    if (overviewCategory.value !== '__ALL__' && d.category !== overviewCategory.value) continue
-    if (overviewOnlyHighRisk.value && d.riskLevel !== 'High') continue
-    if (q) {
-      const hay = `${d.label} ${d.description} ${d.key} ${d.categoryLabel}`.toLowerCase()
-      if (!hay.includes(q)) continue
-    }
-    let g = groups.get(d.category)
-    if (!g) {
-      g = { key: d.category, label: d.categoryLabel, items: [] }
-      groups.set(d.category, g)
-    }
-    g.items.push(d)
-  }
-  return Array.from(groups.values())
-})
-
-function getRoleEffect(role: 'Viewer' | 'Member' | 'Admin', permKey: string): PermissionEffect | null {
-  return ruleMap.value[ruleEntryKey(`ProjectRole:${role}`, permKey)] ?? null
-}
-
-function getSpecialSummary(permKey: string): string {
-  const parts: string[] = []
-  const creator = ruleMap.value[ruleEntryKey('TaskActor:Creator', permKey)]
-  if (creator) parts.push(`创建者:${creator === 'Allow' ? '允' : '拒'}`)
-  const assignee = ruleMap.value[ruleEntryKey('TaskActor:Assignee', permKey)]
-  if (assignee) parts.push(`负责人:${assignee === 'Allow' ? '允' : '拒'}`)
-  let groupAllow = 0
-  let groupDeny = 0
-  for (const [k, effect] of Object.entries(ruleMap.value)) {
-    if (k.startsWith('Group:') && k.endsWith(`||${permKey}`)) {
-      if (effect === 'Allow') groupAllow += 1
-      else groupDeny += 1
-    }
-  }
-  if (groupAllow > 0 || groupDeny > 0) {
-    parts.push(`组:+${groupAllow}/-${groupDeny}`)
-  }
-  return parts.length > 0 ? parts.join(' · ') : '—'
-}
 
 function serializeRules(): PermissionSchemeRuleInput[] {
   const list: PermissionSchemeRuleInput[] = []
@@ -327,7 +309,7 @@ async function handleDelete() {
             v-if="canManage && !scheme.isDefaultForWorkspace"
             size="xs"
             color="neutral"
-            variant="outline"
+            variant="soft"
             label="设为工作区默认"
             @click="emit('setDefault', scheme)"
           />
@@ -341,12 +323,23 @@ async function handleDelete() {
             @click="emit('clone', scheme)"
           />
           <UButton
+            v-if="!readonlyMode && isDirty"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            label="重置"
+            :disabled="saving"
+            @click="resetDraft"
+          />
+          <UButton
             v-if="!readonlyMode"
             size="xs"
             color="primary"
+            :variant="isDirty ? 'solid' : 'soft'"
             icon="i-lucide-save"
             label="保存变更"
             :loading="saving"
+            :disabled="!isDirty"
             @click="handleSave"
           />
           <template v-if="!readonlyMode">
@@ -405,7 +398,7 @@ async function handleDelete() {
           :class="viewMode === 'overview' ? 'bg-default text-default font-medium shadow-xs' : 'text-muted hover:text-default'"
           @click="viewMode = 'overview'"
         >
-          角色能力总览
+          权限总览
         </button>
       </div>
     </div>
@@ -476,90 +469,14 @@ async function handleDelete() {
       />
     </div>
 
-    <!-- 只读角色能力总览（固定 3 角色 + 特例摘要列） -->
-    <div v-else class="space-y-4">
-      <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <UInput
-          v-model="overviewSearch"
-          icon="i-lucide-search"
-          placeholder="搜索权限名称或键名"
-          size="sm"
-          class="min-w-0 flex-1"
-        />
-        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-          <UButton
-            size="xs"
-            :color="overviewOnlyHighRisk ? 'warning' : 'neutral'"
-            :variant="overviewOnlyHighRisk ? 'soft' : 'ghost'"
-            label="仅看高危"
-            @click="overviewOnlyHighRisk = !overviewOnlyHighRisk"
-          />
-          <UButton
-            size="xs"
-            :color="overviewCategory === '__ALL__' ? 'primary' : 'neutral'"
-            :variant="overviewCategory === '__ALL__' ? 'soft' : 'ghost'"
-            label="全部"
-            @click="overviewCategory = '__ALL__'"
-          />
-          <UButton
-            v-for="cat in overviewCategories"
-            :key="cat.key"
-            size="xs"
-            :color="overviewCategory === cat.key ? 'primary' : 'neutral'"
-            :variant="overviewCategory === cat.key ? 'soft' : 'ghost'"
-            :label="cat.label"
-            @click="overviewCategory = cat.key"
-          />
-        </div>
-      </div>
-
-      <div class="overflow-x-auto">
-        <table class="w-full min-w-[600px] border-collapse text-xs">
-          <thead>
-            <tr class="border-b border-default text-left text-muted">
-              <th class="py-2 pr-3 font-medium">权限项</th>
-              <th class="w-24 py-2 px-2 text-center font-medium">Viewer</th>
-              <th class="w-24 py-2 px-2 text-center font-medium">Member</th>
-              <th class="w-24 py-2 px-2 text-center font-medium">Admin</th>
-              <th class="w-40 py-2 pl-2 text-right font-medium">特例摘要</th>
-            </tr>
-          </thead>
-          <tbody>
-            <template v-for="group in overviewGrouped" :key="group.key">
-              <tr class="border-b border-default/60 bg-elevated/30">
-                <td colspan="5" class="py-1.5 px-2 font-semibold text-default">
-                  {{ group.label }}
-                </td>
-              </tr>
-              <tr
-                v-for="item in group.items"
-                :key="item.key"
-                class="border-b border-default/40"
-              >
-                <td class="py-2 pr-3">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="font-medium text-default">{{ item.label }}</span>
-                    <UBadge v-if="item.riskLevel === 'High'" color="warning" variant="subtle" size="xs">高危</UBadge>
-                  </div>
-                  <div class="font-mono text-xs text-muted/80">{{ item.key }}</div>
-                </td>
-                <td
-                  v-for="role in (['Viewer', 'Member', 'Admin'] as const)"
-                  :key="role"
-                  class="py-2 px-2 text-center"
-                >
-                  <UBadge v-if="getRoleEffect(role, item.key) === 'Allow'" color="success" variant="subtle" size="xs">允许</UBadge>
-                  <UBadge v-else-if="getRoleEffect(role, item.key) === 'Deny'" color="error" variant="subtle" size="xs">拒绝</UBadge>
-                  <span v-else class="text-muted">—</span>
-                </td>
-                <td class="py-2 pl-2 text-right text-muted">
-                  {{ getSpecialSummary(item.key) }}
-                </td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <!-- 可现场编辑的权限总览矩阵 -->
+    <PermissionSchemeMatrix
+      v-else
+      :definitions="definitions"
+      :rule-map="ruleMap"
+      :groups="groups"
+      :readonly="readonlyMode"
+      @set-rule="setSingleRule"
+    />
   </div>
 </template>

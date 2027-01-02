@@ -11,6 +11,7 @@ import {
   getAssignableWorkspaceRoles
 } from '~/utils/workspacePermissions'
 import { getWorkspacePath } from '~/utils/workspaceRoutes'
+import { isOfflineNow } from '~/composables/useOfflineSync'
 
 useHead({
   title: '成员与角色 · 设置 · Noa.Atlas'
@@ -26,13 +27,12 @@ const memberBusyId = ref<string | null>(null)
 const pendingRemoveId = ref<string | null>(null)
 const searchQuery = ref('')
 
-// 添加成员表单状态（USelect 未选态使用 undefined）
-const selectedPrincipalId = ref<string | undefined>(undefined)
-const manualPrincipalId = ref('')
-const lookupQuery = ref('')
+// 统一添加成员查询状态
+const memberQuery = ref('')
 const lookupLoading = ref(false)
 const lookupResult = ref<PrincipalLookupItem | null>(null)
 const lookupNotFound = ref(false)
+const lookupAlreadyMember = ref(false)
 const newMemberRole = ref<WorkspaceRole>('Member')
 const addingMember = ref(false)
 
@@ -44,31 +44,28 @@ const canManage = computed(() => canManageWorkspaceRole(myRole.value))
 
 const assignableRoleItems = computed<Array<{ label: string; value: WorkspaceRole }>>(() =>
   getAssignableWorkspaceRoles(myRole.value).map(role => ({
-    label: `${WORKSPACE_ROLE_META[role].label} (${role})`,
+    label: WORKSPACE_ROLE_META[role].label,
     value: role
   }))
 )
 
-const availablePrincipalItems = computed(() => {
-  const existingIds = new Set(members.value.map(m => m.principalId))
-  return ws.meta.value.principals
-    .filter(p => !existingIds.has(p.id))
-    .map(p => ({
-      label: p.kind === 'Agent' ? `${p.displayName} (Agent)` : p.displayName,
-      value: p.id
-    }))
+function resetLookupState() {
+  lookupResult.value = null
+  lookupNotFound.value = false
+  lookupAlreadyMember.value = false
+}
+
+watch(memberQuery, () => {
+  if (lookupResult.value || lookupNotFound.value || lookupAlreadyMember.value) {
+    resetLookupState()
+  }
 })
 
-const effectiveAddPrincipalId = computed(() =>
-  selectedPrincipalId.value || lookupResult.value?.principalId || manualPrincipalId.value.trim()
-)
-
 async function handleLookupMember() {
-  const q = lookupQuery.value.trim()
-  if (!q) return
+  const q = memberQuery.value.trim()
+  if (!q || lookupLoading.value) return
   lookupLoading.value = true
-  lookupNotFound.value = false
-  lookupResult.value = null
+  resetLookupState()
   try {
     const found = await api.lookupPrincipal(q)
     if (!found) {
@@ -76,8 +73,7 @@ async function handleLookupMember() {
       return
     }
     lookupResult.value = found
-    selectedPrincipalId.value = undefined
-    manualPrincipalId.value = ''
+    lookupAlreadyMember.value = members.value.some(m => m.principalId === found.principalId)
   } catch (err) {
     toast.add({
       title: '查找用户失败',
@@ -113,6 +109,9 @@ async function loadMembers(workspaceId: string) {
   pendingRemoveId.value = null
   try {
     members.value = await api.listWorkspaceMembers(workspaceId)
+    if (lookupResult.value) {
+      lookupAlreadyMember.value = members.value.some(m => m.principalId === lookupResult.value?.principalId)
+    }
   } catch (err) {
     members.value = []
     toast.add({
@@ -128,11 +127,8 @@ async function loadMembers(workspaceId: string) {
 watch(
   [() => activeWorkspace.value?.id, isGuestWorkspace],
   ([id]) => {
-    selectedPrincipalId.value = undefined
-    manualPrincipalId.value = ''
-    lookupQuery.value = ''
-    lookupResult.value = null
-    lookupNotFound.value = false
+    memberQuery.value = ''
+    resetLookupState()
     newMemberRole.value = 'Member'
     searchQuery.value = ''
     pendingRemoveId.value = null
@@ -145,17 +141,10 @@ watch(
   { immediate: true }
 )
 
-watch(selectedPrincipalId, (val) => {
-  if (val) {
-    manualPrincipalId.value = ''
-    lookupResult.value = null
-    lookupNotFound.value = false
-  }
-})
-
 async function handleAddMember() {
   const current = activeWorkspace.value
-  if (!current || !canManage.value || !effectiveAddPrincipalId.value) return
+  const target = lookupResult.value
+  if (!current || !canManage.value || !target || lookupAlreadyMember.value) return
   if (isOfflineNow()) {
     useOfflineSync().notifyOnlineRequired('添加工作区成员')
     return
@@ -163,17 +152,14 @@ async function handleAddMember() {
 
   addingMember.value = true
   try {
-    await api.upsertWorkspaceMember(current.id, effectiveAddPrincipalId.value, {
+    await api.upsertWorkspaceMember(current.id, target.principalId, {
       role: newMemberRole.value
     })
-    selectedPrincipalId.value = undefined
-    manualPrincipalId.value = ''
-    lookupQuery.value = ''
-    lookupResult.value = null
-    lookupNotFound.value = false
+    memberQuery.value = ''
+    resetLookupState()
     newMemberRole.value = 'Member'
     await Promise.all([loadMembers(current.id), ws.refreshMetadata()])
-    toast.add({ title: '成员已加入工作区', color: 'success' })
+    toast.add({ title: `已将 ${target.displayName} 加入工作区`, color: 'success' })
   } catch (err) {
     toast.add({
       title: '添加成员失败',
@@ -262,104 +248,105 @@ async function handleRemoveMember(member: WorkspaceMemberItem) {
 
     <template v-else>
       <!-- 添加成员 -->
-      <section v-if="canManage" class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
+      <section v-if="canManage" class="space-y-3 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
         <div>
           <h2 class="text-sm font-semibold text-default">添加成员</h2>
           <p class="mt-0.5 text-xs text-muted">
-            按用户名或邮箱精确查找用户，也可从已知成员中选择或直接输入 Principal ID (UUID)。
+            输入用户名（如 alice 或 @alice）、邮箱或 Principal ID 添加工作区成员。
           </p>
         </div>
 
-        <div class="space-y-2 rounded-lg bg-elevated/30 p-3">
+        <form class="space-y-3" @submit.prevent="handleAddMember">
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <UInput
-              v-model="lookupQuery"
+              v-model="memberQuery"
               icon="i-lucide-search"
-              placeholder="输入精确用户名或邮箱查找用户"
+              placeholder="输入用户名、邮箱或 Principal ID"
               autocorrect="off"
               autocapitalize="none"
               spellcheck="false"
               size="sm"
+              :ui="{ base: 'text-base sm:text-sm' }"
               class="min-w-0 flex-1"
               @keydown.enter.prevent="handleLookupMember"
             />
             <UButton
+              type="button"
               size="sm"
               color="neutral"
               variant="soft"
               label="查找"
               :loading="lookupLoading"
-              :disabled="!lookupQuery.trim()"
+              :disabled="!memberQuery.trim()"
+              class="justify-center sm:w-auto"
               @click="handleLookupMember"
             />
           </div>
+
           <p v-if="lookupNotFound" class="text-xs text-error">
-            未找到匹配的活跃用户，请确认用户名或邮箱完全一致。
+            未找到匹配的活跃用户，请确认用户名、邮箱或 Principal ID 完全一致。
           </p>
-          <div v-else-if="lookupResult" class="flex items-center justify-between rounded-md bg-primary/8 px-3 py-2 text-xs">
-            <div class="flex items-center gap-2 min-w-0">
-              <UIcon name="i-lucide-user-check" class="size-4 shrink-0 text-primary" />
-              <span class="font-medium text-default truncate">{{ lookupResult.displayName }}</span>
-              <span v-if="lookupResult.username" class="font-mono text-muted truncate">@{{ lookupResult.username }}</span>
+
+          <div
+            v-else-if="lookupResult && lookupAlreadyMember"
+            class="flex items-center justify-between gap-2 rounded-lg bg-elevated/50 px-3 py-2.5 text-xs"
+          >
+            <div class="flex min-w-0 items-center gap-2">
+              <UIcon name="i-lucide-info" class="size-4 shrink-0 text-muted" />
+              <span class="text-default break-words">
+                <strong class="font-medium">{{ lookupResult.displayName }}</strong> 已在当前工作区中，可直接在下方列表调整角色。
+              </span>
             </div>
             <UButton
+              type="button"
               size="xs"
               color="neutral"
               variant="ghost"
               icon="i-lucide-x"
               aria-label="清除查找结果"
-              @click="lookupResult = null"
+              @click="resetLookupState"
             />
           </div>
-        </div>
 
-        <form class="space-y-3" @submit.prevent="handleAddMember">
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <UFormField v-if="availablePrincipalItems.length > 0" label="或从已知成员/Agent 选择">
-              <USelect
-                v-model="selectedPrincipalId"
-                :items="availablePrincipalItems"
-                placeholder="从已知成员选择"
-                size="sm"
-                class="w-full"
-              />
-            </UFormField>
+          <div
+            v-else-if="lookupResult"
+            class="flex flex-col gap-3 rounded-lg bg-primary/8 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div class="flex min-w-0 items-center gap-2 text-xs">
+              <UIcon name="i-lucide-user-check" class="size-4 shrink-0 text-primary" />
+              <span class="truncate text-sm font-medium text-default">{{ lookupResult.displayName }}</span>
+              <UBadge v-if="lookupResult.kind === 'Agent'" color="primary" variant="subtle" size="xs" class="shrink-0">
+                Agent
+              </UBadge>
+              <span v-if="lookupResult.username" class="truncate font-mono text-muted">@{{ lookupResult.username }}</span>
+            </div>
 
-            <UFormField :label="availablePrincipalItems.length > 0 ? '或手动输入 Principal ID' : 'Principal ID (UUID)'">
-              <UInput
-                v-model="manualPrincipalId"
-                placeholder="输入 Principal ID (UUID)"
-                autocorrect="off"
-                autocapitalize="none"
-                spellcheck="false"
-                size="sm"
-                :ui="{ base: 'text-base sm:text-sm font-mono' }"
-                class="w-full"
-                @focus="selectedPrincipalId = undefined; lookupResult = null"
-              />
-            </UFormField>
-          </div>
-
-          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <UFormField label="分配角色" class="sm:w-56">
+            <div class="flex shrink-0 flex-wrap items-center gap-2">
               <USelect
                 v-model="newMemberRole"
                 :items="assignableRoleItems"
                 size="sm"
-                class="w-full"
+                class="w-28"
+                aria-label="选择分配角色"
               />
-            </UFormField>
-
-            <UButton
-              type="submit"
-              size="sm"
-              color="primary"
-              icon="i-lucide-user-plus"
-              label="添加成员"
-              :loading="addingMember"
-              :disabled="!effectiveAddPrincipalId"
-              class="justify-center sm:mt-5"
-            />
+              <UButton
+                type="submit"
+                size="sm"
+                color="primary"
+                icon="i-lucide-user-plus"
+                label="添加成员"
+                :loading="addingMember"
+              />
+              <UButton
+                type="button"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                icon="i-lucide-x"
+                aria-label="清除查找结果"
+                @click="resetLookupState"
+              />
+            </div>
           </div>
         </form>
       </section>
@@ -427,7 +414,7 @@ async function handleRemoveMember(member: WorkspaceMemberItem) {
                   :items="assignableRoleItems"
                   size="xs"
                   :disabled="memberBusyId === member.principalId"
-                  class="w-40"
+                  class="w-28"
                   aria-label="修改成员角色"
                   @update:model-value="(val) => handleUpdateMemberRole(member, val as WorkspaceRole)"
                 />

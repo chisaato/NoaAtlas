@@ -88,7 +88,7 @@ async function loadEvents() {
     })
   } catch (err) {
     events.value = []
-    loadError.value = err instanceof Error ? err.message : '加载审计日志失败'
+    loadError.value = err instanceof Error ? err.message : '加载变更记录失败'
   } finally {
     loading.value = false
   }
@@ -105,8 +105,8 @@ watch(
 <template>
   <USlideover
     :open="open"
-    :title="title || (projectId ? '项目授权审计日志' : '工作区授权审计日志')"
-    description="记录权限方案、用户组、成员角色与个人覆盖的变更轨迹（最多展示最近 80 条）。"
+    :title="title || (projectId ? '项目授权变更记录' : '工作区授权变更记录')"
+    description="记录权限方案、用户组、成员角色与个人覆盖的历史变更（最多展示最近 80 条）。"
     :ui="{ content: 'sm:max-w-xl' }"
     @update:open="(val) => emit('update:open', val)"
   >
@@ -138,7 +138,7 @@ watch(
         </div>
 
         <div v-else-if="filteredEvents.length === 0" class="rounded-lg bg-elevated/30 px-4 py-8 text-center text-xs text-muted">
-          暂无匹配的审计记录
+          暂无匹配的变更记录
         </div>
 
         <div v-else class="divide-y divide-default/60">

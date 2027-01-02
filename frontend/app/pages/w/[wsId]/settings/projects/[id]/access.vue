@@ -304,10 +304,10 @@ async function handleDeleteAcl(entry: ProjectAclItem) {
               color="neutral"
               variant="ghost"
               icon="i-lucide-history"
-              aria-label="审计"
+              aria-label="变更记录"
               @click="auditOpen = true"
             >
-              <span class="hidden sm:inline">审计</span>
+              <span class="hidden sm:inline">变更记录</span>
             </UButton>
             <UButton
               v-if="diagnoseMemberItems.length > 0"

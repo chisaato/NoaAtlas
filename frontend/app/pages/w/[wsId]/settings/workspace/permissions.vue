@@ -159,26 +159,6 @@ async function handleDeleted() {
 
 <template>
   <WorkspaceSettingsShell title="权限方案">
-    <template #actions>
-      <UButton
-        v-if="canView && canViewAudit"
-        size="xs"
-        color="neutral"
-        variant="outline"
-        icon="i-lucide-history"
-        label="审计日志"
-        @click="auditOpen = true"
-      />
-      <UButton
-        v-if="canView && canManage"
-        size="xs"
-        color="primary"
-        icon="i-lucide-plus"
-        label="新建方案"
-        @click="createModalOpen = true"
-      />
-    </template>
-
     <div v-if="!ws.meta.value.loaded" class="space-y-3">
       <USkeleton v-for="n in 4" :key="n" class="h-12 w-full rounded-lg" />
     </div>
@@ -201,6 +181,32 @@ async function handleDeleted() {
     </div>
 
     <div v-else class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="text-xs text-muted">
+          管理工作区可复用的权限方案模板，系统预设方案只读，可复制后按需调整。
+        </p>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <UButton
+            v-if="canViewAudit"
+            size="sm"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-history"
+            label="变更记录"
+            @click="auditOpen = true"
+          />
+          <UButton
+            v-if="canManage"
+            size="sm"
+            color="primary"
+            variant="soft"
+            icon="i-lucide-plus"
+            label="新建方案"
+            @click="createModalOpen = true"
+          />
+        </div>
+      </div>
+
       <UAlert
         v-if="!canManage"
         color="neutral"

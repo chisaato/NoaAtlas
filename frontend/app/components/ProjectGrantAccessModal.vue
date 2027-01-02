@@ -202,12 +202,12 @@ async function handleSubmit() {
         </template>
 
         <template v-else>
-          <UFormField label="用户名或邮箱">
+          <UFormField label="用户名、邮箱或 Principal ID">
             <form class="flex items-center gap-2" @submit.prevent="handleLookup">
               <UInput
                 v-model="externalQuery"
                 icon="i-lucide-search"
-                placeholder="输入精确用户名或邮箱"
+                placeholder="输入精确用户名（如 @alice）、邮箱或 Principal ID"
                 autocorrect="off"
                 autocapitalize="none"
                 spellcheck="false"
@@ -228,7 +228,7 @@ async function handleSubmit() {
           </UFormField>
 
           <p v-if="lookupNotFound" class="text-xs text-error">
-            未找到匹配的活跃用户，请确认用户名或邮箱完全一致
+            未找到匹配的活跃用户，请确认用户名、邮箱或 Principal ID 完全一致
           </p>
 
           <div v-else-if="lookupResult" class="space-y-2 rounded-lg bg-elevated/40 p-3">

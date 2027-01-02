@@ -55,6 +55,13 @@ describe('Phase 2 RBAC permissions & scalable UI', () => {
     const permPage = readAppFile('pages/w/[wsId]/settings/workspace/permissions.vue')
     expect(permPage).toContain('PermissionSchemeEditor')
     expect(permPage).toContain('AuthzAuditSlideover')
+    expect(permPage).toContain('变更记录')
+    expect(permPage).not.toContain('#actions')
+    expect(permPage).not.toContain('审计日志')
+
+    const auditSlideover = readAppFile('components/AuthzAuditSlideover.vue')
+    expect(auditSlideover).toContain('变更记录')
+    expect(auditSlideover).not.toContain('审计日志')
 
     const accessPage = readAppFile('pages/w/[wsId]/settings/projects/[id]/access.vue')
     expect(accessPage).toContain('ProjectPermissionSchemeSection')
@@ -64,6 +71,8 @@ describe('Phase 2 RBAC permissions & scalable UI', () => {
     expect(accessPage).toContain('用户组')
     expect(accessPage).toContain('权限诊断')
     expect(accessPage).toContain('工作区继承')
+    expect(accessPage).toContain('变更记录')
+    expect(accessPage).not.toContain('审计日志')
     expect(accessPage).not.toContain('#actions')
 
     const schemeSection = readAppFile('components/ProjectPermissionSchemeSection.vue')
@@ -79,8 +88,26 @@ describe('Phase 2 RBAC permissions & scalable UI', () => {
     const memberDrawer = readAppFile('components/ProjectMemberPermissionsDrawer.vue')
     expect(memberDrawer).toContain('切换成员')
     expect(memberDrawer).not.toContain('Specific Wins')
+    expect(memberDrawer).not.toContain('审计日志')
 
     const membersPage = readAppFile('pages/w/[wsId]/settings/workspace/members.vue')
     expect(membersPage).toContain('WorkspaceGroupsSection')
+    expect(membersPage).toContain('memberQuery')
+    expect(membersPage).not.toContain('manualPrincipalId')
+
+    const ruleList = readAppFile('components/PermissionRuleList.vue')
+    expect(ruleList).toContain('seenCategories')
+    expect(ruleList).toContain('isAutoExpanded')
+
+    const schemeEditor = readAppFile('components/PermissionSchemeEditor.vue')
+    expect(schemeEditor).toContain('PermissionSchemeMatrix')
+    expect(schemeEditor).toContain('权限总览')
+    expect(schemeEditor).toContain('isDirty')
+
+    const schemeMatrix = readAppFile('components/PermissionSchemeMatrix.vue')
+    expect(schemeMatrix).toContain('UPopover')
+    expect(schemeMatrix).toContain('全部展开')
+    expect(schemeMatrix).toContain('全部折叠')
+    expect(schemeMatrix).toContain('set-rule')
   })
 })

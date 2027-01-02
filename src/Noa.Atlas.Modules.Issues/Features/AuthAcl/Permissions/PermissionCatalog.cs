@@ -26,9 +26,9 @@ public static class PermissionCatalog
         new(AtlasPermissions.WorkspaceMembersManage, PermissionScope.Workspace, "workspace_people", "成员与用户组", "管理成员与角色", "邀请、移除工作空间成员或调整成员角色。", PermissionRiskLevel.High, [WorkspaceRole.Admin, WorkspaceRole.Owner], []),
         new(AtlasPermissions.WorkspaceGroupsManage, PermissionScope.Workspace, "workspace_people", "成员与用户组", "管理用户组", "创建、编辑、删除用户组并维护组成员关系。", PermissionRiskLevel.Medium, [WorkspaceRole.Admin, WorkspaceRole.Owner], []),
 
-        new(AtlasPermissions.WorkspaceSchemesView, PermissionScope.Workspace, "workspace_authz", "权限与审计", "查看权限方案", "查看系统预设与本空间的权限方案模板。", PermissionRiskLevel.Low, [WorkspaceRole.Member, WorkspaceRole.Admin, WorkspaceRole.Owner], []),
-        new(AtlasPermissions.WorkspaceSchemesManage, PermissionScope.Workspace, "workspace_authz", "权限与审计", "管理权限方案", "创建、复制、编辑、删除或设置默认权限方案。", PermissionRiskLevel.High, [WorkspaceRole.Admin, WorkspaceRole.Owner], []),
-        new(AtlasPermissions.WorkspaceAuditView, PermissionScope.Workspace, "workspace_authz", "权限与审计", "查看权限审计日志", "查阅空间内权限方案、用户组、ACL 与特例变更记录。", PermissionRiskLevel.Medium, [WorkspaceRole.Admin, WorkspaceRole.Owner], []),
+        new(AtlasPermissions.WorkspaceSchemesView, PermissionScope.Workspace, "workspace_authz", "权限管理", "查看权限方案", "查看系统预设与本空间的权限方案模板。", PermissionRiskLevel.Low, [WorkspaceRole.Member, WorkspaceRole.Admin, WorkspaceRole.Owner], []),
+        new(AtlasPermissions.WorkspaceSchemesManage, PermissionScope.Workspace, "workspace_authz", "权限管理", "管理权限方案", "创建、复制、编辑、删除或设置默认权限方案。", PermissionRiskLevel.High, [WorkspaceRole.Admin, WorkspaceRole.Owner], []),
+        new(AtlasPermissions.WorkspaceAuditView, PermissionScope.Workspace, "workspace_authz", "权限管理", "查看授权变更记录", "查阅空间内权限方案、用户组、ACL 与特例变更记录。", PermissionRiskLevel.Medium, [WorkspaceRole.Admin, WorkspaceRole.Owner], []),
 
         new(AtlasPermissions.WorkspaceWorkflowsManage, PermissionScope.Workspace, "workspace_resources", "空间资产与模板", "管理工作流模板", "维护本空间的工作流状态与流转规则。", PermissionRiskLevel.Medium, [WorkspaceRole.Admin, WorkspaceRole.Owner], []),
         new(AtlasPermissions.WorkspaceLabelsManage, PermissionScope.Workspace, "workspace_resources", "空间资产与模板", "管理标签集模板", "维护本空间的标签集与标签定义。", PermissionRiskLevel.Medium, [WorkspaceRole.Admin, WorkspaceRole.Owner], []),

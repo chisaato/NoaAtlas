@@ -297,10 +297,23 @@ public sealed class GuestIsolationAndSharingTests
         var lookupPayload = await byUsername.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(outsiderSession.PrincipalId, lookupPayload.GetProperty("principalId").GetGuid());
 
+        var byAtUsername = await ownerClient.GetAsync("/api/principals/lookup?q=@INVITEE_USER");
+        Assert.Equal(HttpStatusCode.OK, byAtUsername.StatusCode);
+        Assert.Equal(
+            outsiderSession.PrincipalId,
+            (await byAtUsername.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("principalId").GetGuid());
+
+        var byPrincipalId = await ownerClient.GetAsync($"/api/principals/lookup?q={outsiderSession.PrincipalId}");
+        Assert.Equal(HttpStatusCode.OK, byPrincipalId.StatusCode);
+        Assert.Equal(
+            outsiderSession.PrincipalId,
+            (await byPrincipalId.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("principalId").GetGuid());
+
         var byEmail = await ownerClient.GetAsync("/api/principals/lookup?q=invitee_user@noa.test");
         Assert.Equal(HttpStatusCode.OK, byEmail.StatusCode);
 
         Assert.Equal(HttpStatusCode.NotFound, (await ownerClient.GetAsync("/api/principals/lookup?q=invitee")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await ownerClient.GetAsync("/api/principals/lookup?q=@")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await ownerClient.GetAsync("/api/principals/lookup?q=%25")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await ownerClient.GetAsync("/api/principals/lookup?q=")).StatusCode);
 

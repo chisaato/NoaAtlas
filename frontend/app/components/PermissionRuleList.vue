@@ -18,6 +18,35 @@ const activeCategory = ref<string>('__ALL__')
 const onlyConfigured = ref(false)
 const onlyHighRisk = ref(false)
 const collapsedCategories = ref<Set<string>>(new Set())
+const seenCategories = new Set<string>()
+
+watch(
+  () => props.definitions,
+  (defs) => {
+    const next = new Set(collapsedCategories.value)
+    let changed = false
+    for (const def of defs) {
+      if (!seenCategories.has(def.category)) {
+        seenCategories.add(def.category)
+        next.add(def.category)
+        changed = true
+      }
+    }
+    if (changed) {
+      collapsedCategories.value = next
+    }
+  },
+  { immediate: true }
+)
+
+const isAutoExpanded = computed(() =>
+  Boolean(searchQuery.value.trim()) || activeCategory.value !== '__ALL__'
+)
+
+function isGroupCollapsed(categoryKey: string): boolean {
+  if (isAutoExpanded.value) return false
+  return collapsedCategories.value.has(categoryKey)
+}
 
 const categories = computed(() => {
   const map = new Map<string, { key: string; label: string; count: number }>()
@@ -69,7 +98,8 @@ const groupedSections = computed(() => {
 })
 
 const allCollapsed = computed(() =>
-  groupedSections.value.length > 0
+  !isAutoExpanded.value
+  && groupedSections.value.length > 0
   && groupedSections.value.every(g => collapsedCategories.value.has(g.key))
 )
 
@@ -157,7 +187,7 @@ const hasActiveFilters = computed(() =>
             variant="ghost"
             :icon="allCollapsed ? 'i-lucide-unfold-vertical' : 'i-lucide-fold-vertical'"
             :label="allCollapsed ? '全部展开' : '全部折叠'"
-            :disabled="groupedSections.length === 0"
+            :disabled="groupedSections.length === 0 || isAutoExpanded"
             @click="toggleAllGroups"
           />
         </div>
@@ -210,7 +240,7 @@ const hasActiveFilters = computed(() =>
             @click="toggleGroup(group.key)"
           >
             <UIcon
-              :name="collapsedCategories.has(group.key) ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'"
+              :name="isGroupCollapsed(group.key) ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'"
               class="size-4 shrink-0 text-muted"
             />
             <span class="text-sm font-semibold text-default">{{ group.label }}</span>
@@ -237,7 +267,7 @@ const hasActiveFilters = computed(() =>
           </div>
         </div>
 
-        <div v-show="!collapsedCategories.has(group.key)" class="divide-y divide-default/40 pl-1 sm:pl-6">
+        <div v-show="!isGroupCollapsed(group.key)" class="divide-y divide-default/40 pl-1 sm:pl-6">
           <div
             v-for="item in group.items"
             :key="item.key"
