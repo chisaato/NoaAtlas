@@ -58,9 +58,27 @@ describe('Phase 2 RBAC permissions & scalable UI', () => {
 
     const accessPage = readAppFile('pages/w/[wsId]/settings/projects/[id]/access.vue')
     expect(accessPage).toContain('ProjectPermissionSchemeSection')
+    expect(accessPage).toContain('ProjectGrantAccessModal')
     expect(accessPage).toContain('ProjectMemberPermissionsDrawer')
     expect(accessPage).toContain('AuthzAuditSlideover')
     expect(accessPage).toContain('用户组')
+    expect(accessPage).toContain('权限诊断')
+    expect(accessPage).toContain('工作区继承')
+    expect(accessPage).not.toContain('#actions')
+
+    const schemeSection = readAppFile('components/ProjectPermissionSchemeSection.vue')
+    expect(schemeSection).toContain('PROJECT_VISIBILITY_OPTIONS')
+    expect(schemeSection).toContain('api.updateProject')
+    expect(schemeSection).toContain('保存策略')
+
+    const projectGeneralPage = readAppFile('pages/w/[wsId]/settings/projects/[id]/index.vue')
+    expect(projectGeneralPage).toContain('getProjectAccessSettingsPath')
+    expect(projectGeneralPage).toContain('前往共享与授权修改')
+    expect(projectGeneralPage).not.toContain('PROJECT_VISIBILITY_OPTIONS')
+
+    const memberDrawer = readAppFile('components/ProjectMemberPermissionsDrawer.vue')
+    expect(memberDrawer).toContain('切换成员')
+    expect(memberDrawer).not.toContain('Specific Wins')
 
     const membersPage = readAppFile('pages/w/[wsId]/settings/workspace/members.vue')
     expect(membersPage).toContain('WorkspaceGroupsSection')

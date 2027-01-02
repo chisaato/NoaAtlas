@@ -1,14 +1,22 @@
 <script setup lang="ts">
-import type {
-  PermissionEffect,
-  ProjectPermissionExplain,
-  ProjectPermissionExplainItem,
-  ProjectPermissionOverrideInput
+import {
+  ACL_ROLE_LABELS,
+  type AclRole,
+  type PermissionEffect,
+  type ProjectPermissionExplain,
+  type ProjectPermissionExplainItem,
+  type ProjectPermissionOverrideInput
 } from '~/types/atlas'
 
 interface OverrideDraft {
   effect: PermissionEffect | null
   reason: string
+}
+
+export interface DrawerMemberOption {
+  id: string
+  displayName: string
+  kind?: 'Human' | 'Agent' | null
 }
 
 const props = defineProps<{
@@ -17,11 +25,13 @@ const props = defineProps<{
   projectName: string
   principalId: string | null
   principalName: string
+  members?: DrawerMemberOption[]
   canManage: boolean
 }>()
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
+  'update:principalId': [value: string]
   updated: []
 }>()
 
@@ -40,6 +50,27 @@ const onlyOverridden = ref(false)
 const onlyDenied = ref(false)
 const onlyHighRisk = ref(false)
 const collapsedCategories = ref<Set<string>>(new Set())
+
+const memberSelectItems = computed(() =>
+  (props.members ?? []).map(m => ({
+    label: m.kind === 'Agent' ? `${m.displayName} (Agent)` : m.displayName,
+    value: m.id
+  }))
+)
+
+const displayPrincipalName = computed(() => {
+  if (props.principalId && props.members?.length) {
+    const matched = props.members.find(m => m.id === props.principalId)
+    if (matched) return matched.displayName
+  }
+  return props.principalName
+})
+
+const effectiveRoleLabel = computed(() => {
+  const role = explain.value?.effectiveProjectRole
+  if (!role) return '无显式角色'
+  return ACL_ROLE_LABELS[role as AclRole] ?? role
+})
 
 const readonlyMode = computed(() =>
   !props.canManage
@@ -76,13 +107,16 @@ async function loadExplain() {
 
 watch(
   () => [props.open, props.projectId, props.principalId],
-  ([isOpen, projId, pid]) => {
+  ([isOpen, projId, pid], prev) => {
     if (isOpen && projId && pid) {
-      searchQuery.value = ''
-      activeCategory.value = '__ALL__'
-      onlyOverridden.value = false
-      onlyDenied.value = false
-      onlyHighRisk.value = false
+      const openedFresh = !prev?.[0] || prev?.[1] !== projId
+      if (openedFresh) {
+        searchQuery.value = ''
+        activeCategory.value = '__ALL__'
+        onlyOverridden.value = false
+        onlyDenied.value = false
+        onlyHighRisk.value = false
+      }
       void loadExplain()
     }
   }
@@ -172,6 +206,11 @@ function toggleGroup(categoryKey: string) {
   collapsedCategories.value = next
 }
 
+function handleSwitchMember(nextId: string) {
+  if (!nextId || nextId === props.principalId) return
+  emit('update:principalId', nextId)
+}
+
 async function handleSave() {
   if (readonlyMode.value || !props.principalId || saving.value) return
   saving.value = true
@@ -187,7 +226,7 @@ async function handleSave() {
       }
     }
     await api.replaceProjectUserOverrides(props.projectId, props.principalId, payload)
-    toast.add({ title: `已保存 ${props.principalName} 的个人权限覆盖`, color: 'success' })
+    toast.add({ title: `已保存 ${displayPrincipalName.value} 的个人权限覆盖`, color: 'success' })
     await loadExplain()
     emit('updated')
   } catch (err) {
@@ -205,13 +244,27 @@ async function handleSave() {
 <template>
   <USlideover
     :open="open"
-    :title="`细粒度权限 · ${principalName}`"
-    :description="`项目「${projectName}」的继承链路诊断与个人特例覆盖（Specific Wins）`"
+    :title="`细粒度权限 · ${displayPrincipalName}`"
+    :description="`项目「${projectName}」的继承链路诊断与个人特例覆盖`"
     :ui="{ content: 'sm:max-w-2xl' }"
     @update:open="(val) => emit('update:open', val)"
   >
     <template #body>
       <div class="space-y-4 pb-6">
+        <div
+          v-if="memberSelectItems.length > 1"
+          class="flex items-center gap-2 border-b border-default/60 pb-3"
+        >
+          <span class="shrink-0 text-xs text-muted">切换成员</span>
+          <USelect
+            :model-value="principalId ?? undefined"
+            :items="memberSelectItems"
+            size="sm"
+            class="min-w-0 flex-1 sm:max-w-xs"
+            @update:model-value="(val) => handleSwitchMember(String(val ?? ''))"
+          />
+        </div>
+
         <UAlert v-if="loadError" color="error" variant="subtle" icon="i-lucide-alert-circle" :title="loadError" />
 
         <div v-if="loading && !explain" class="space-y-2.5">
@@ -220,23 +273,26 @@ async function handleSave() {
         </div>
 
         <template v-else-if="explain">
-          <!-- 上下文摘要 -->
-          <div class="flex flex-wrap items-center gap-2 border-b border-default/60 pb-3 text-xs">
-            <UBadge color="neutral" variant="subtle" size="xs">
-              生效方案：{{ explain.effectiveSchemeName }}
-            </UBadge>
-            <UBadge color="info" variant="subtle" size="xs">
-              项目角色：{{ explain.effectiveProjectRole || '无显式角色' }}
-            </UBadge>
-            <UBadge
-              v-for="gName in explain.memberGroupNames"
-              :key="gName"
-              color="primary"
-              variant="subtle"
-              size="xs"
-            >
-              组：{{ gName }}
-            </UBadge>
+          <!-- 上下文元信息 -->
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-default/60 pb-3 text-xs text-muted">
+            <span>
+              生效方案：<strong class="font-medium text-default">{{ explain.effectiveSchemeName }}</strong>
+            </span>
+            <span>
+              项目角色：<strong class="font-medium text-default">{{ effectiveRoleLabel }}</strong>
+            </span>
+            <div v-if="explain.memberGroupNames.length > 0" class="flex flex-wrap items-center gap-1.5">
+              <span>所属组：</span>
+              <UBadge
+                v-for="gName in explain.memberGroupNames"
+                :key="gName"
+                color="primary"
+                variant="subtle"
+                size="xs"
+              >
+                {{ gName }}
+              </UBadge>
+            </div>
           </div>
 
           <UAlert
@@ -244,7 +300,7 @@ async function handleSave() {
             color="warning"
             variant="subtle"
             icon="i-lucide-shield-alert"
-            title="当前项目为「仅自己可见 (Private)」，隐私硬护栏已生效：除项目所有者外一律不可访问，且无法通过个人覆盖绕过。"
+            title="当前项目为「仅自己可见」，隐私硬护栏已生效：除项目所有者外一律不可访问，且无法通过个人覆盖绕过。"
           />
           <UAlert
             v-else-if="explain.isProjectOwner"
@@ -351,7 +407,7 @@ async function handleSave() {
                       <p class="text-xs text-muted break-words">
                         继承：{{ item.inheritedAllowed ? '允许' : '拒绝' }} · {{ item.inheritedReason }}
                       </p>
-                      <div v-if="item.matchedGroups.length > 0" class="flex flex-wrap items-center gap-1">
+                      <div v-if="item.matchedGroups.length > 0" class="flex flex-wrap items-center gap-1.5">
                         <UBadge
                           v-for="gn in item.matchedGroups"
                           :key="gn"

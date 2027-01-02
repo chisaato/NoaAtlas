@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import {
   PROJECT_PERMISSION_SCHEME_INHERIT_VALUE,
+  PROJECT_VISIBILITY_META,
+  PROJECT_VISIBILITY_OPTIONS,
   type PermissionSchemeItem,
-  type ProjectItem
+  type ProjectItem,
+  type ProjectVisibility
 } from '~/types/atlas'
+import { isOfflineNow } from '~/composables/useOfflineSync'
 
 const props = defineProps<{
   project: ProjectItem
@@ -18,16 +22,20 @@ const emit = defineEmits<{
 const api = useAtlasApi()
 const toast = useToast()
 
-const selectedSchemeValue = ref<string>(PROJECT_PERMISSION_SCHEME_INHERIT_VALUE)
+const selectedVisibility = ref<ProjectVisibility>(props.project.visibility)
+const selectedSchemeValue = ref<string>(props.project.permissionSchemeId ?? PROJECT_PERMISSION_SCHEME_INHERIT_VALUE)
 const saving = ref(false)
 
 watch(
-  () => props.project.permissionSchemeId,
-  (val) => {
-    selectedSchemeValue.value = val ?? PROJECT_PERMISSION_SCHEME_INHERIT_VALUE
+  () => [props.project.id, props.project.visibility, props.project.permissionSchemeId] as const,
+  ([, visibility, schemeId]) => {
+    selectedVisibility.value = visibility
+    selectedSchemeValue.value = schemeId ?? PROJECT_PERMISSION_SCHEME_INHERIT_VALUE
   },
   { immediate: true }
 )
+
+const visibilityMeta = PROJECT_VISIBILITY_META
 
 const schemeOptions = computed(() => [
   {
@@ -44,27 +52,47 @@ const schemeOptions = computed(() => [
   }))
 ])
 
-const isDirty = computed(() => {
+const visibilityDirty = computed(() => selectedVisibility.value !== props.project.visibility)
+
+const schemeDirty = computed(() => {
   const current = props.project.permissionSchemeId ?? PROJECT_PERMISSION_SCHEME_INHERIT_VALUE
   return selectedSchemeValue.value !== current
 })
 
-async function handleSaveScheme() {
-  if (!props.canEdit || saving.value) return
+const isDirty = computed(() => visibilityDirty.value || schemeDirty.value)
+
+function resetPolicy() {
+  selectedVisibility.value = props.project.visibility
+  selectedSchemeValue.value = props.project.permissionSchemeId ?? PROJECT_PERMISSION_SCHEME_INHERIT_VALUE
+}
+
+async function handleSavePolicy() {
+  if (!props.canEdit || !isDirty.value || saving.value) return
+  if (isOfflineNow()) {
+    useOfflineSync().notifyOnlineRequired('修改访问策略')
+    return
+  }
   saving.value = true
   try {
-    const targetId = selectedSchemeValue.value === PROJECT_PERMISSION_SCHEME_INHERIT_VALUE
-      ? null
-      : selectedSchemeValue.value
-    const res = await api.setProjectPermissionScheme(props.project.id, targetId)
+    if (visibilityDirty.value) {
+      await api.updateProject(props.project.id, {
+        visibility: selectedVisibility.value
+      })
+    }
+    if (schemeDirty.value) {
+      const targetId = selectedSchemeValue.value === PROJECT_PERMISSION_SCHEME_INHERIT_VALUE
+        ? null
+        : selectedSchemeValue.value
+      await api.setProjectPermissionScheme(props.project.id, targetId)
+    }
     toast.add({
-      title: `已更新权限方案，当前生效：${res.effectivePermissionSchemeName}`,
+      title: '已保存访问策略',
       color: 'success'
     })
     emit('updated')
   } catch (err) {
     toast.add({
-      title: '更新项目权限方案失败',
+      title: '保存访问策略失败',
       description: err instanceof Error ? err.message : '请稍后重试',
       color: 'error'
     })
@@ -75,45 +103,68 @@ async function handleSaveScheme() {
 </script>
 
 <template>
-  <section class="space-y-3 border-b border-default/60 pb-5">
-    <div class="min-w-0 space-y-1">
-      <div class="flex flex-wrap items-center gap-2">
-        <h2 class="text-sm font-semibold text-default">项目权限方案</h2>
-        <UBadge color="info" variant="subtle" size="xs">
+  <section class="space-y-4 border-b border-default/60 pb-6">
+    <div class="flex flex-wrap items-center gap-2">
+      <h2 class="text-sm font-semibold text-default">访问策略</h2>
+      <UBadge :color="visibilityMeta[project.visibility].color" variant="subtle" size="xs">
+        {{ visibilityMeta[project.visibility].shortLabel }}
+      </UBadge>
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <UFormField label="可见范围">
+        <USelect
+          v-model="selectedVisibility"
+          :items="PROJECT_VISIBILITY_OPTIONS"
+          size="sm"
+          :disabled="!canEdit || saving"
+          class="w-full"
+        />
+        <p class="mt-1.5 text-xs text-muted">
+          {{ visibilityMeta[selectedVisibility].desc }}
+        </p>
+      </UFormField>
+
+      <UFormField label="权限方案">
+        <USelect
+          v-model="selectedSchemeValue"
+          :items="schemeOptions"
+          size="sm"
+          :disabled="!canEdit || saving"
+          class="w-full"
+        />
+        <p class="mt-1.5 text-xs text-muted">
           当前生效：{{ project.effectivePermissionSchemeName || '标准团队方案' }}
-        </UBadge>
-      </div>
-      <p class="text-xs text-muted">
-        项目可显式绑定一套工作区权限方案，或自动沿父项目 / 工作区默认方案继承。
-      </p>
+        </p>
+      </UFormField>
     </div>
 
     <UAlert
-      v-if="project.visibility === 'Private'"
+      v-if="selectedVisibility === 'Private'"
       color="warning"
       variant="subtle"
       icon="i-lucide-shield-alert"
-      title="当前项目为「仅自己可见 (Private)」，隐私硬护栏优先生效：除所有者外任何权限方案与个人覆盖均不会放行。"
+      title="仅自己可见时，除项目所有者外，所有权限方案与个人特例均不会生效。"
     />
 
-    <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-      <USelect
-        v-model="selectedSchemeValue"
-        :items="schemeOptions"
+    <div v-if="canEdit" class="flex items-center justify-end gap-2 pt-1">
+      <UButton
+        v-if="isDirty"
         size="sm"
-        :disabled="!canEdit || saving"
-        class="w-full sm:max-w-md"
+        color="neutral"
+        variant="ghost"
+        label="重置"
+        :disabled="saving"
+        @click="resetPolicy"
       />
       <UButton
-        v-if="canEdit"
         size="sm"
         color="primary"
-        variant="soft"
-        label="保存方案"
+        :variant="isDirty ? 'solid' : 'soft'"
+        label="保存策略"
         :loading="saving"
         :disabled="!isDirty"
-        class="shrink-0 justify-center"
-        @click="handleSaveScheme"
+        @click="handleSavePolicy"
       />
     </div>
   </section>

@@ -226,19 +226,22 @@ export const PROJECT_LABEL_SET_INHERIT_VALUE = '__AUTO__' as const
 export const PROJECT_PERMISSION_SCHEME_INHERIT_VALUE = '__AUTO__' as const
 export const PROJECT_PARENT_ROOT_VALUE = '__ROOT__' as const
 
-export const PROJECT_VISIBILITY_META: Record<ProjectVisibility, { label: string; desc: string; color: 'neutral' | 'info' | 'primary' }> = {
+export const PROJECT_VISIBILITY_META: Record<ProjectVisibility, { label: string; shortLabel: string; desc: string; color: 'neutral' | 'info' | 'primary' }> = {
   Private: {
     label: '仅自己可见 (Private)',
+    shortLabel: '仅自己可见',
     desc: '仅项目所有者本人可见（既有 ACL 不生效）；添加 ACL 授权后会自动切换为「按授权树共享」。',
     color: 'neutral'
   },
   Shared: {
     label: '按授权树共享 (Shared)',
+    shortLabel: '授权树共享',
     desc: '项目所有者与命中授权树的成员可访问，授权会沿子项目向下继承。',
     color: 'info'
   },
   Workspace: {
     label: '工作区成员可见 (Workspace)',
+    shortLabel: '工作区可见',
     desc: '工作区正式成员（Owner / Admin / Member）默认可见；访客（Guest）默认无权，需显式授权。',
     color: 'primary'
   }
@@ -248,6 +251,18 @@ export const PROJECT_VISIBILITY_OPTIONS: Array<{ label: string; value: ProjectVi
   { label: PROJECT_VISIBILITY_META.Private.label, value: 'Private' },
   { label: PROJECT_VISIBILITY_META.Shared.label, value: 'Shared' },
   { label: PROJECT_VISIBILITY_META.Workspace.label, value: 'Workspace' }
+]
+
+export const ACL_ROLE_LABELS: Record<AclRole, string> = {
+  Viewer: '只读',
+  Member: '协作',
+  Admin: '管理'
+}
+
+export const ACL_ROLE_OPTIONS: Array<{ label: string; value: AclRole }> = [
+  { label: ACL_ROLE_LABELS.Viewer, value: 'Viewer' },
+  { label: ACL_ROLE_LABELS.Member, value: 'Member' },
+  { label: ACL_ROLE_LABELS.Admin, value: 'Admin' }
 ]
 
 export const WORKSPACE_ROLE_META: Record<WorkspaceRole, { label: string; color: 'primary' | 'warning' | 'info' | 'neutral' }> = {

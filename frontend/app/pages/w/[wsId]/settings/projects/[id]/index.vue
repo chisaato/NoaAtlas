@@ -1,10 +1,7 @@
 <script setup lang="ts">
+import { PROJECT_VISIBILITY_META } from '~/types/atlas'
 import {
-  PROJECT_VISIBILITY_META,
-  PROJECT_VISIBILITY_OPTIONS,
-  type ProjectVisibility
-} from '~/types/atlas'
-import {
+  getProjectAccessSettingsPath,
   getProjectSettingsPath,
   getProjectWorkflowSettingsPath,
   isProjectPrefixOverridden,
@@ -37,8 +34,7 @@ const form = reactive({
   keyPrefix: '',
   description: '',
   agentInstructions: '',
-  isImplicit: false,
-  visibility: 'Private' as ProjectVisibility
+  isImplicit: false
 })
 
 const saving = ref(false)
@@ -61,7 +57,6 @@ function syncFormFromProject(restoreDraft = false) {
       form.description = typeof saved.fields.description === 'string' ? saved.fields.description : (current.description ?? '')
       form.agentInstructions = typeof saved.fields.agentInstructions === 'string' ? saved.fields.agentInstructions : (current.agentInstructions ?? '')
       form.isImplicit = typeof saved.fields.isImplicit === 'boolean' ? saved.fields.isImplicit : current.isImplicit
-      form.visibility = (saved.fields.visibility as ProjectVisibility) ?? current.visibility
       return
     }
   }
@@ -70,7 +65,6 @@ function syncFormFromProject(restoreDraft = false) {
   form.description = current.description ?? ''
   form.agentInstructions = current.agentInstructions ?? ''
   form.isImplicit = current.isImplicit
-  form.visibility = current.visibility
 }
 
 watch(
@@ -94,11 +88,10 @@ const isDirty = computed(() => {
     || form.description.trim() !== (current.description ?? '')
     || form.agentInstructions.trim() !== (current.agentInstructions ?? '')
     || form.isImplicit !== current.isImplicit
-    || form.visibility !== current.visibility
 })
 
 watch(
-  [() => form.name, () => form.keyPrefix, () => form.description, () => form.agentInstructions, () => form.isImplicit, () => form.visibility],
+  [() => form.name, () => form.keyPrefix, () => form.description, () => form.agentInstructions, () => form.isImplicit],
   () => {
     const current = project.value
     const ns = cache.resolveNamespace()
@@ -110,8 +103,7 @@ watch(
         keyPrefix: form.keyPrefix,
         description: form.description,
         agentInstructions: form.agentInstructions,
-        isImplicit: form.isImplicit,
-        visibility: form.visibility
+        isImplicit: form.isImplicit
       })
     } else {
       clearSettingsDraft(ns.userId, ns.workspaceId, key)
@@ -129,9 +121,9 @@ const workflowIsOverridden = computed(() =>
 
 const effectivePreviewWorkflow = computed(() => project.value?.effectiveWorkflow ?? null)
 
-const visibilityItems = PROJECT_VISIBILITY_OPTIONS
-
-const visibilityHint = computed(() => PROJECT_VISIBILITY_META[form.visibility].desc)
+const visibilityMeta = computed(() =>
+  project.value ? PROJECT_VISIBILITY_META[project.value.visibility] : null
+)
 
 function resetForm() {
   const current = project.value
@@ -161,8 +153,7 @@ async function handleSave() {
       clearKeyPrefix: !trimmedPrefix,
       agentInstructions: trimmedInstructions || undefined,
       clearAgentInstructions: !trimmedInstructions,
-      isImplicit: form.isImplicit,
-      visibility: form.visibility
+      isImplicit: form.isImplicit
     })
     const ns = cache.resolveNamespace()
     if (ns) {
@@ -291,11 +282,27 @@ async function handleSave() {
         </div>
       </section>
 
-      <!-- 可见范围与当前工作流指引 -->
-      <section class="space-y-4 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
-        <UFormField label="可见范围" :help="visibilityHint">
-          <USelect v-model="form.visibility" :items="visibilityItems" class="w-full sm:max-w-md" />
-        </UFormField>
+      <!-- 可见范围摘要与当前工作流指引 -->
+      <section class="space-y-3 border-t border-default/60 pt-5 first:border-t-0 first:pt-0">
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-elevated/30 px-3.5 py-2.5">
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
+            <span class="text-xs font-medium text-default">可见范围</span>
+            <UBadge v-if="visibilityMeta" :color="visibilityMeta.color" variant="subtle" size="xs">
+              {{ visibilityMeta.shortLabel }}
+            </UBadge>
+            <span v-if="visibilityMeta" class="text-xs text-muted">
+              {{ visibilityMeta.desc }}
+            </span>
+          </div>
+          <UButton
+            size="xs"
+            color="neutral"
+            variant="soft"
+            icon="i-lucide-shield"
+            label="前往共享与授权修改"
+            :to="getProjectAccessSettingsPath(project.id, ws.activeWorkspaceId.value)"
+          />
+        </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-elevated/30 px-3.5 py-2.5">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
@@ -312,7 +319,7 @@ async function handleSave() {
           <UButton
             size="xs"
             color="neutral"
-            variant="outline"
+            variant="soft"
             icon="i-lucide-git-branch"
             label="切换工作流模板"
             :to="getProjectWorkflowSettingsPath(project.id)"

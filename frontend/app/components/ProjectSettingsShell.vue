@@ -102,13 +102,15 @@ function openProjectTasks() {
     <template v-if="project" #actions>
       <slot name="actions" />
       <UButton
-        size="xs"
+        size="sm"
         color="neutral"
-        variant="outline"
+        variant="ghost"
         icon="i-lucide-arrow-up-right"
-        label="查看任务"
+        aria-label="查看任务"
         @click="openProjectTasks"
-      />
+      >
+        <span class="hidden sm:inline">查看任务</span>
+      </UButton>
     </template>
 
     <div v-if="!ws.meta.value.loaded" class="space-y-4">

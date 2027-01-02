@@ -9,13 +9,13 @@ export default defineAppConfig({
       variants: {
         size: {
           xs: {
-            base: 'text-xs/4 px-1.5 py-0.5 gap-1 rounded'
-          },
-          sm: {
             base: 'text-xs/4 px-2 py-0.5 gap-1 rounded'
           },
-          md: {
+          sm: {
             base: 'text-xs/5 px-2.5 py-1 gap-1.5 rounded-md'
+          },
+          md: {
+            base: 'text-sm/5 px-3 py-1 gap-1.5 rounded-md'
           }
         }
       }
