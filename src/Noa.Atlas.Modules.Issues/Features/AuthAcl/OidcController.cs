@@ -2,12 +2,14 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 
 namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 
 [ApiController]
 [Route("api/auth")]
+[AllowAuthenticatedSelf]
 public sealed class OidcController(
     OidcAuthFlowService oidcFlowService,
     ICurrentPrincipalAccessor principalAccessor) : ControllerBase

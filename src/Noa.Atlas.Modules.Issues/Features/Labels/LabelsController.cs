@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
@@ -17,6 +19,7 @@ public sealed class LabelsController(
 {
     [HttpGet]
     [EndpointName("listLabels")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(typeof(IReadOnlyList<TaskLabelResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -44,6 +47,7 @@ public sealed class LabelsController(
 
     [HttpPost]
     [EndpointName("createLabel")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceLabelsManage)]
     [ProducesResponseType(typeof(TaskLabelResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -69,6 +73,7 @@ public sealed class LabelsController(
 
     [HttpPatch("{id:guid}")]
     [EndpointName("updateLabel")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(typeof(TaskLabelResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -84,6 +89,7 @@ public sealed class LabelsController(
 
     [HttpDelete("{id:guid}")]
     [EndpointName("deleteLabel")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]

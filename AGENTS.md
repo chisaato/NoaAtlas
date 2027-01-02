@@ -23,6 +23,7 @@
 - **Issue tracker**（本地 Markdown + `atlas` CLI 双写适配）：见 [docs/agents/issue-tracker.md](./docs/agents/issue-tracker.md)
 - **Triage labels**（5 状态标签 + 2 分类标签）：见 [docs/agents/triage-labels.md](./docs/agents/triage-labels.md)
 - **Domain model & ADRs**：见 [docs/agents/domain.md](./docs/agents/domain.md)
+- **Authorization & RBAC**（声明式特性、三层覆盖规则、遥测与审计）：见 [.agents/skills/atlas-authorization/SKILL.md](./.agents/skills/atlas-authorization/SKILL.md)
 
 ## 基本约束
 

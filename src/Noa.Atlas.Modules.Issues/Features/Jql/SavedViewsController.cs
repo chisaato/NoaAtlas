@@ -6,6 +6,7 @@ using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
@@ -13,6 +14,7 @@ namespace Noa.Atlas.Modules.Issues.Features.Jql;
 
 [ApiController]
 [Route("api")]
+[AllowAuthenticatedSelf]
 public sealed class SavedViewsController(
     IssuesDbContext db,
     ICurrentPrincipalAccessor principalAccessor,

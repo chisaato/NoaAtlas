@@ -10,6 +10,7 @@ using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 
 namespace Noa.Atlas.Modules.Issues.Features.Attachments;
@@ -19,7 +20,7 @@ namespace Noa.Atlas.Modules.Issues.Features.Attachments;
 public sealed class AttachmentsController(
     IssuesDbContext db,
     ICurrentPrincipalAccessor principalAccessor,
-    ProjectAccessService accessService,
+    IPermissionEvaluator permissionEvaluator,
     IObjectStorageService objectStorage,
     IOptions<StorageOptions> storageOptions,
     TimeProvider timeProvider,
@@ -49,6 +50,7 @@ public sealed class AttachmentsController(
 
     [HttpPost]
     [EndpointName("uploadAttachment")]
+    [AllowAuthenticatedSelf]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(FormRequestLimitBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = FormRequestLimitBytes)]
@@ -106,7 +108,7 @@ public sealed class AttachmentsController(
             }
 
             if (!current.IsInstanceAdmin &&
-                !await accessService.HasTaskAccessAsync(current.PrincipalId, task, AclRole.Member, ct))
+                !(await permissionEvaluator.EvaluateTaskAsync(current.PrincipalId, task, AtlasPermissions.AttachmentUpload, ct)).Allowed)
             {
                 return Forbid();
             }
@@ -124,7 +126,7 @@ public sealed class AttachmentsController(
             }
 
             if (!current.IsInstanceAdmin &&
-                !await accessService.HasProjectAccessAsync(current.PrincipalId, resolvedProjectId.Value, AclRole.Member, ct))
+                !(await permissionEvaluator.EvaluateProjectAsync(current.PrincipalId, resolvedProjectId.Value, AtlasPermissions.AttachmentUpload, taskActor: null, ct)).Allowed)
             {
                 return Forbid();
             }
@@ -200,6 +202,7 @@ public sealed class AttachmentsController(
 
     [HttpGet("{id:guid}")]
     [EndpointName("downloadAttachment")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status304NotModified)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
@@ -259,6 +262,7 @@ public sealed class AttachmentsController(
 
     [HttpGet]
     [EndpointName("listAttachments")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType<IReadOnlyList<AttachmentResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
@@ -288,7 +292,7 @@ public sealed class AttachmentsController(
             }
 
             if (!current.IsInstanceAdmin &&
-                !await accessService.HasTaskAccessAsync(current.PrincipalId, task, AclRole.Viewer, ct))
+                !(await permissionEvaluator.EvaluateTaskAsync(current.PrincipalId, task, AtlasPermissions.AttachmentView, ct)).Allowed)
             {
                 return Forbid();
             }
@@ -306,7 +310,7 @@ public sealed class AttachmentsController(
             }
 
             if (!current.IsInstanceAdmin &&
-                !await accessService.HasProjectAccessAsync(current.PrincipalId, projectId.Value, AclRole.Viewer, ct))
+                !(await permissionEvaluator.EvaluateProjectAsync(current.PrincipalId, projectId.Value, AtlasPermissions.AttachmentView, taskActor: null, ct)).Allowed)
             {
                 return Forbid();
             }
@@ -327,6 +331,7 @@ public sealed class AttachmentsController(
 
     [HttpDelete("{id:guid}")]
     [EndpointName("deleteAttachment")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
@@ -381,14 +386,14 @@ public sealed class AttachmentsController(
                 .FirstOrDefaultAsync(t => t.Id == attachment.TaskId.Value, ct);
             if (task is not null)
             {
-                return await accessService.HasTaskAccessAsync(current.PrincipalId, task, AclRole.Viewer, ct);
+                return (await permissionEvaluator.EvaluateTaskAsync(current.PrincipalId, task, AtlasPermissions.AttachmentView, ct)).Allowed;
             }
         }
 
         if (attachment.ProjectId.HasValue)
         {
-            return await accessService.HasProjectAccessAsync(
-                current.PrincipalId, attachment.ProjectId.Value, AclRole.Viewer, ct);
+            return (await permissionEvaluator.EvaluateProjectAsync(
+                current.PrincipalId, attachment.ProjectId.Value, AtlasPermissions.AttachmentView, taskActor: null, ct)).Allowed;
         }
 
         return attachment.UploadedByPrincipalId == current.PrincipalId;
@@ -406,8 +411,8 @@ public sealed class AttachmentsController(
 
         if (attachment.ProjectId.HasValue)
         {
-            return await accessService.HasProjectAccessAsync(
-                current.PrincipalId, attachment.ProjectId.Value, AclRole.Admin, ct);
+            return (await permissionEvaluator.EvaluateProjectAsync(
+                current.PrincipalId, attachment.ProjectId.Value, AtlasPermissions.AttachmentDelete, taskActor: null, ct)).Allowed;
         }
 
         if (attachment.TaskId.HasValue)
@@ -417,8 +422,8 @@ public sealed class AttachmentsController(
                 .FirstOrDefaultAsync(t => t.Id == attachment.TaskId.Value, ct);
             if (task is not null)
             {
-                return await accessService.HasProjectAccessAsync(
-                    current.PrincipalId, task.ProjectId, AclRole.Admin, ct);
+                return (await permissionEvaluator.EvaluateTaskAsync(
+                    current.PrincipalId, task, AtlasPermissions.AttachmentDelete, ct)).Allowed;
             }
         }
 

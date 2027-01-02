@@ -21,6 +21,7 @@ export interface ScopedNavGroup {
 
 export const SETTINGS_WORKSPACE_PATH = '/settings/workspace'
 export const SETTINGS_WORKSPACE_MEMBERS_PATH = '/settings/workspace/members'
+export const SETTINGS_WORKSPACE_PERMISSIONS_PATH = '/settings/workspace/permissions'
 export const SETTINGS_WORKSPACE_WORKFLOWS_PATH = '/settings/workspace/workflows'
 export const SETTINGS_WORKSPACE_LABELS_PATH = '/settings/workspace/labels'
 export const SETTINGS_PROJECTS_PATH = '/settings/projects'
@@ -68,12 +69,13 @@ export function getProjectLabelsSettingsPath(projectId: string, workspaceId?: st
 
 export function getWorkspaceSettingsNavPath(
   workspaceId?: string | null,
-  sub?: 'members' | 'workflows' | 'labels'
+  sub?: 'members' | 'permissions' | 'workflows' | 'labels'
 ): string {
   if (workspaceId) {
     return getWorkspaceSettingsPath(workspaceId, sub)
   }
   if (sub === 'members') return SETTINGS_WORKSPACE_MEMBERS_PATH
+  if (sub === 'permissions') return SETTINGS_WORKSPACE_PERMISSIONS_PATH
   if (sub === 'workflows') return SETTINGS_WORKSPACE_WORKFLOWS_PATH
   if (sub === 'labels') return SETTINGS_WORKSPACE_LABELS_PATH
   return SETTINGS_WORKSPACE_PATH

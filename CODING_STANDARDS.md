@@ -8,6 +8,7 @@
 - **薄 HTTP Adapter，深领域模块**：Controller 仅负责路由、参数绑定与 HTTP 响应映射；复杂聚合读模型、多步事务与协议状态机下沉到独立深模块（如 `TaskQueryService`、`OidcAuthFlowService`），供 Controller、MCP 与测试复用同一 Seam。
 - **契约同步**：任何 API 路由、参数、DTO 或枚举变更后，必须执行 `just sync-contract` 更新 `docs/api/openapi.json` 及下游生成客户端；并行分支合并引发契约文件冲突时，先合并 `cli/internal/api/oapi-codegen.yaml` 再执行 `just sync-contract`。
 - **认证与会话安全**：遵循 [ADR-0001](./docs/adr/0001-dual-token-bearer-auth-and-explicit-oidc-linking.md)。严禁隐式邮箱自动绑定、严禁生产环境兜底默认用户；一次性交换码与授权状态必须在数据库内通过行锁原子单次消费。
+- **声明式授权与 RBAC**：遵循 [ADR-0006](./docs/adr/0006-template-rbac-declarative-attributes-and-authz-telemetry.md) 与 [.agents/skills/atlas-authorization/SKILL.md](./.agents/skills/atlas-authorization/SKILL.md)。每个 `[ApiController]` Action 必须声明 `[RequireWorkspacePermission]` / `[RequireProjectPermission]` / `[RequireTaskPermission]` / `[RequireInstanceAdmin]` / `[AllowAuthenticatedSelf]` / `[AllowAnonymous]`；禁止在 Controller 中散落裸 `WorkspaceRole` 比较或新增 `WorkspaceAdminGuard` 调用。
 
 ## Go CLI（`cli/`）
 
@@ -24,3 +25,4 @@
 - **中文字号下限（≥ 12px）**：中文界面严禁在业务代码或 `app.config.ts` 主题覆写中使用小于 `12px` 的字号（如 `text-[11px]`、`text-[10px]`、`text-[8px]`），统一以 `text-xs`（12px）起步；对 `@nuxt/ui` 默认小于 12px 的尺寸变体（如 `UBadge`、`USelect` 分组标题）在 `frontend/app/app.config.ts` 集中抬升，并由 `frontend/tests/typography-guard.test.ts` 静态扫描守卫。
 - **设置类侧栏页布局一致性**：`ScopedSettingsLayout` 子页使用扁平 `border-b border-default` 分节，不套多层独立边框卡片；移动端 flex 行项带 `min-w-0` 与 `break-words` 防止水平溢出。
 - **富文本初始化与真实编辑隔离**：接入 TipTap Markdown 序列化时必须以首次序列化输出作为基线，禁止对未聚焦/未编辑实例主动调用 `getMarkdown()`，避免列表补空行等规范化差异产生幽灵草稿或误发 `PATCH`。
+- **能力驱动权限 UI**：前端功能显隐优先通过 `usePermissions()` 读取后端下发的 `myPermissions` 能力键，避免散落裸 `myRole === 'Guest'` 判断；权限管理保持主体优先模板编辑器 + 单人特例抽屉，避免 XY 轴大棋盘。

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
@@ -18,6 +19,7 @@ public sealed class WorkflowsController(
 {
     [HttpGet]
     [EndpointName("listWorkflows")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(typeof(IReadOnlyList<WorkflowResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -38,6 +40,7 @@ public sealed class WorkflowsController(
 
     [HttpPost]
     [EndpointName("createWorkflow")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceWorkflowsManage)]
     [ProducesResponseType(typeof(WorkflowResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -57,6 +60,7 @@ public sealed class WorkflowsController(
 
     [HttpPost("{id:guid}/clone")]
     [EndpointName("cloneWorkflow")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceWorkflowsManage)]
     [ProducesResponseType(typeof(WorkflowResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -77,6 +81,7 @@ public sealed class WorkflowsController(
 
     [HttpPatch("{id:guid}")]
     [EndpointName("updateWorkflow")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceWorkflowsManage)]
     [ProducesResponseType(typeof(WorkflowResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -97,6 +102,7 @@ public sealed class WorkflowsController(
 
     [HttpDelete("{id:guid}")]
     [EndpointName("deleteWorkflow")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceWorkflowsManage)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
@@ -118,6 +124,7 @@ public sealed class WorkflowsController(
 
     [HttpPost("{id:guid}/set-default")]
     [EndpointName("setDefaultWorkflow")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceWorkflowsManage)]
     [ProducesResponseType(typeof(WorkflowResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]

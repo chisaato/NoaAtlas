@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
@@ -13,6 +14,7 @@ namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 
 [ApiController]
 [Route("api")]
+[AllowAuthenticatedSelf]
 public sealed class AuthController(
     IssuesDbContext db,
     ICurrentPrincipalAccessor principalAccessor,

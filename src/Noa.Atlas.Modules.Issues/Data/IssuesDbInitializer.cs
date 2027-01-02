@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Labels;
 using Noa.Atlas.Modules.Issues.Features.StarMap;
 
@@ -113,6 +114,7 @@ public static class IssuesDbInitializer
 
         // 1.6 为所有已有工作空间幂等补齐默认标签集与种子标签
         var now = DateTimeOffset.UtcNow;
+        SystemPermissionSchemeSeeder.EnsureSeeded(db, now);
         var existingWorkspaceIds = db.Workspaces.AsNoTracking().Select(w => w.Id).ToList();
         var seededExistingLabels = false;
         foreach (var wsId in existingWorkspaceIds)

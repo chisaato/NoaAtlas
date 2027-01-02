@@ -4,6 +4,7 @@ import { readStorageString } from '../utils/storage'
 import { createAttachmentsApi } from '../api/attachments'
 import { createAuthApi } from '../api/auth'
 import { createLabelsApi } from '../api/labels'
+import { createPermissionsApi } from '../api/permissions'
 import { buildStarMapQuery, createStarMapApi, type StarMapParams } from '../api/starmap'
 import { buildListTasksQuery, buildTaskActivitiesQuery, createTasksApi, type ListTasksParams } from '../api/tasks'
 import type { AtlasTransport } from '../api/transport'
@@ -95,6 +96,7 @@ export function useAtlasApi() {
     ...createWorkflowsApi(transport),
     ...createTasksApi(transport),
     ...createLabelsApi(transport),
+    ...createPermissionsApi(transport),
     ...createStarMapApi(transport),
     ...createAttachmentsApi(transport)
   }

@@ -12,6 +12,10 @@ public sealed class IssuesDbContext(DbContextOptions<IssuesDbContext> options) :
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<AclEntry> AclEntries => Set<AclEntry>();
+    public DbSet<PermissionScheme> PermissionSchemes => Set<PermissionScheme>();
+    public DbSet<PermissionSchemeRule> PermissionSchemeRules => Set<PermissionSchemeRule>();
+    public DbSet<ProjectPermissionOverride> ProjectPermissionOverrides => Set<ProjectPermissionOverride>();
+    public DbSet<AuthzAuditEvent> AuthzAuditEvents => Set<AuthzAuditEvent>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<InstanceSettings> InstanceSettings => Set<InstanceSettings>();
     public DbSet<InviteCode> InviteCodes => Set<InviteCode>();

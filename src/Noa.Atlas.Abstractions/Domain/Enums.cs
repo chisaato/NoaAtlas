@@ -103,3 +103,47 @@ public enum StarMapSnapshotStatus
     Ready = 2,
     Failed = 3
 }
+
+public enum PermissionScope
+{
+    Workspace = 0,
+    Project = 1
+}
+
+public enum PermissionSubjectType
+{
+    ProjectRole = 0,
+    Group = 1,
+    TaskActor = 2
+}
+
+public enum PermissionEffect
+{
+    Allow = 1,
+    Deny = 2
+}
+
+public enum PermissionRiskLevel
+{
+    Low = 0,
+    Medium = 1,
+    High = 2
+}
+
+public enum PermissionDecisionSource
+{
+    NotWorkspaceMember = 0,
+    PrivateProjectGuard = 1,
+    ProjectOwner = 2,
+    UserOverrideAllow = 3,
+    UserOverrideDeny = 4,
+    SchemeGroupDeny = 5,
+    SchemeGroupAllow = 6,
+    SchemeActorDeny = 7,
+    SchemeActorAllow = 8,
+    SchemeRoleDeny = 9,
+    SchemeRoleAllow = 10,
+    WorkspaceRoleAllow = 11,
+    WorkspaceRoleDeny = 12,
+    DefaultDeny = 13
+}

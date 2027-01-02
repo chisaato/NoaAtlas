@@ -2,9 +2,13 @@
 import {
   PROJECT_VISIBILITY_META,
   type AclRole,
+  type PermissionSchemeItem,
   type PrincipalLookupItem,
-  type ProjectAclItem
+  type ProjectAclItem,
+  type ProjectPermissionOverrideItem,
+  type WorkspaceGroupItem
 } from '~/types/atlas'
+import { ATLAS_PERMISSIONS, hasProjectPermission, hasWorkspacePermission } from '~/composables/usePermissions'
 import {
   getProjectAccessSettingsPath,
   getProjectSettingsPath,
@@ -31,6 +35,15 @@ const aclError = ref<string | null>(null)
 const aclBusyPrincipalId = ref<string | null>(null)
 const pendingDeleteAclPrincipalId = ref<string | null>(null)
 
+const schemes = ref<PermissionSchemeItem[]>([])
+const workspaceGroups = ref<WorkspaceGroupItem[]>([])
+const overrides = ref<ProjectPermissionOverrideItem[]>([])
+
+const auditOpen = ref(false)
+const drawerOpen = ref(false)
+const drawerTarget = ref<{ principalId: string; displayName: string } | null>(null)
+const diagnoseMemberId = ref<string | undefined>(undefined)
+
 const aclPrincipalId = ref<string | undefined>(undefined)
 const aclRole = ref<AclRole>('Member')
 const addingAcl = ref(false)
@@ -42,9 +55,27 @@ const externalLookupNotFound = ref(false)
 const externalAclRole = ref<AclRole>('Member')
 const addingExternalAcl = ref(false)
 
+const activeWorkspaceId = computed(() => ws.activeWorkspace.value?.id ?? '')
 const canAutoAddWorkspaceGuest = computed(() =>
   canManageWorkspaceRole(ws.activeWorkspace.value?.myRole ?? 'Guest')
 )
+const canEditProjectScheme = computed(() =>
+  hasProjectPermission(project.value, ATLAS_PERMISSIONS.projectEdit)
+)
+const canManageProjectAccess = computed(() =>
+  hasProjectPermission(project.value, ATLAS_PERMISSIONS.projectAccessManage)
+)
+const canViewAudit = computed(() =>
+  hasWorkspacePermission(ws.activeWorkspace.value, ATLAS_PERMISSIONS.workspaceAuditView)
+)
+
+const overrideCountByPrincipal = computed(() => {
+  const map = new Map<string, number>()
+  for (const ov of overrides.value) {
+    map.set(ov.principalId, (map.get(ov.principalId) ?? 0) + 1)
+  }
+  return map
+})
 
 const isExternalLookupInWorkspace = computed(() => {
   const match = externalLookupResult.value
@@ -54,18 +85,49 @@ const isExternalLookupInWorkspace = computed(() => {
 
 const visibilityMeta = PROJECT_VISIBILITY_META
 
+async function loadRbacContext(projectId: string) {
+  const wsId = activeWorkspaceId.value
+  const [schemeList, groupList, overrideList] = await Promise.all([
+    wsId ? api.listPermissionSchemes(wsId).catch(() => [] as PermissionSchemeItem[]) : Promise.resolve([]),
+    wsId ? api.listWorkspaceGroups(wsId).catch(() => [] as WorkspaceGroupItem[]) : Promise.resolve([]),
+    api.listProjectPermissionOverrides(projectId).catch(() => [] as ProjectPermissionOverrideItem[])
+  ])
+  schemes.value = schemeList
+  workspaceGroups.value = groupList
+  overrides.value = overrideList
+}
+
 async function loadAcl(projectId: string) {
   loadingAcl.value = true
   aclError.value = null
   pendingDeleteAclPrincipalId.value = null
   try {
     aclEntries.value = await api.listProjectAcl(projectId)
+    await loadRbacContext(projectId)
   } catch (err) {
     aclEntries.value = []
     aclError.value = err instanceof Error ? err.message : '读取项目授权失败'
   } finally {
     loadingAcl.value = false
   }
+}
+
+function openPermissionDrawer(principalId: string, displayName: string) {
+  drawerTarget.value = { principalId, displayName }
+  drawerOpen.value = true
+}
+
+function openDiagnoseSelectedMember() {
+  const pid = diagnoseMemberId.value
+  if (!pid) return
+  const found = ws.meta.value.principals.find(p => p.id === pid)
+  openPermissionDrawer(pid, found?.displayName ?? pid)
+}
+
+async function handleRbacUpdated() {
+  const current = project.value
+  if (!current) return
+  await Promise.all([loadRbacContext(current.id), ws.refreshMetadata({ force: true })])
 }
 
 watch(
@@ -96,13 +158,27 @@ const availablePrincipalItems = computed(() => {
   if (!current) return []
   const existingIds = new Set(aclEntries.value.map(e => e.principalId))
   existingIds.add(current.ownerPrincipalId)
-  return ws.meta.value.principals
+  const members = ws.meta.value.principals
     .filter(p => !existingIds.has(p.id))
     .map(p => ({
       label: p.kind === 'Agent' ? `${p.displayName} (Agent)` : p.displayName,
       value: p.id
     }))
+  const groups = workspaceGroups.value
+    .filter(g => !existingIds.has(g.id))
+    .map(g => ({
+      label: `${g.name}（用户组 · ${g.memberCount} 人）`,
+      value: g.id
+    }))
+  return [...groups, ...members]
 })
+
+const diagnoseMemberItems = computed(() =>
+  ws.meta.value.principals.map(p => ({
+    label: p.kind === 'Agent' ? `${p.displayName} (Agent)` : p.displayName,
+    value: p.id
+  }))
+)
 
 const roleItems: Array<{ label: string; value: AclRole }> = [
   { label: '只读 (Viewer)', value: 'Viewer' },
@@ -257,7 +333,26 @@ async function handleDeleteAcl(entry: ProjectAclItem) {
 
 <template>
   <ProjectSettingsShell :project="project" title="共享与授权">
+    <template v-if="project && activeWorkspaceId && canViewAudit" #actions>
+      <UButton
+        size="xs"
+        color="neutral"
+        variant="outline"
+        icon="i-lucide-history"
+        label="项目授权审计"
+        @click="auditOpen = true"
+      />
+    </template>
+
     <template v-if="project">
+      <!-- 项目权限方案绑定 -->
+      <ProjectPermissionSchemeSection
+        :project="project"
+        :schemes="schemes"
+        :can-edit="canEditProjectScheme"
+        @updated="handleRbacUpdated"
+      />
+
       <!-- 当前可见范围摘要 -->
       <section class="flex flex-col gap-3 pb-5 border-b border-default/60 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0 space-y-1">
@@ -313,14 +408,35 @@ async function handleDeleteAcl(entry: ProjectAclItem) {
               :key="entry.id"
               class="flex flex-col gap-2.5 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
             >
-              <div class="flex min-w-0 items-center gap-2">
+              <div class="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span class="truncate text-sm font-medium text-default">{{ entry.displayName }}</span>
-                <UBadge v-if="entry.kind === 'Agent'" color="primary" variant="subtle" size="xs" class="shrink-0">
+                <UBadge v-if="entry.principalType === 'Group'" color="info" variant="subtle" size="xs" class="shrink-0">
+                  用户组
+                </UBadge>
+                <UBadge v-else-if="entry.kind === 'Agent'" color="primary" variant="subtle" size="xs" class="shrink-0">
                   Agent
+                </UBadge>
+                <UBadge
+                  v-if="entry.principalType !== 'Group' && (overrideCountByPrincipal.get(entry.principalId) ?? 0) > 0"
+                  color="warning"
+                  variant="subtle"
+                  size="xs"
+                  class="shrink-0 tabular-nums"
+                >
+                  {{ overrideCountByPrincipal.get(entry.principalId) }} 项特例
                 </UBadge>
               </div>
 
               <div class="flex shrink-0 flex-wrap items-center gap-2">
+                <UButton
+                  v-if="entry.principalType !== 'Group'"
+                  size="xs"
+                  color="neutral"
+                  variant="ghost"
+                  icon="i-lucide-sliders-horizontal"
+                  label="细粒度权限"
+                  @click="openPermissionDrawer(entry.principalId, entry.displayName)"
+                />
                 <USelect
                   :model-value="entry.role"
                   :items="roleItems"
@@ -368,7 +484,7 @@ async function handleDeleteAcl(entry: ProjectAclItem) {
             <USelect
               v-model="aclPrincipalId"
               :items="availablePrincipalItems"
-              placeholder="选择工作区内成员或 Agent"
+              placeholder="选择用户组、工作区内成员或 Agent"
               size="sm"
               class="w-full sm:flex-1"
             />
@@ -386,6 +502,35 @@ async function handleDeleteAcl(entry: ProjectAclItem) {
               />
             </div>
           </form>
+
+          <!-- 诊断 / 设置任意工作区成员个人特例 -->
+          <div class="space-y-2 border-t border-default/60 pt-4">
+            <div>
+              <h3 class="text-xs font-semibold text-default">诊断 / 设置任意工作区成员个人特例</h3>
+              <p class="mt-0.5 text-xs text-muted">
+                对「工作区成员可见」项目的非显式 ACL 成员，也可在此查看权限来源链路或配置个人覆盖。
+              </p>
+            </div>
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <USelect
+                v-model="diagnoseMemberId"
+                :items="diagnoseMemberItems"
+                placeholder="选择工作区成员或 Agent"
+                size="sm"
+                class="w-full sm:max-w-sm"
+              />
+              <UButton
+                size="sm"
+                color="neutral"
+                variant="soft"
+                icon="i-lucide-scan-search"
+                label="查看 / 覆盖"
+                :disabled="!diagnoseMemberId"
+                class="shrink-0 justify-center"
+                @click="openDiagnoseSelectedMember"
+              />
+            </div>
+          </div>
 
           <!-- 精确查找并一步拉入外部协作者 -->
           <div class="space-y-3 border-t border-default/60 pt-4">
@@ -464,6 +609,24 @@ async function handleDeleteAcl(entry: ProjectAclItem) {
           </div>
         </template>
       </section>
+
+      <ProjectMemberPermissionsDrawer
+        v-if="drawerTarget"
+        v-model:open="drawerOpen"
+        :project-id="project.id"
+        :project-name="project.name"
+        :principal-id="drawerTarget.principalId"
+        :principal-name="drawerTarget.displayName"
+        :can-manage="canManageProjectAccess"
+        @updated="handleRbacUpdated"
+      />
+
+      <AuthzAuditSlideover
+        v-if="activeWorkspaceId && canViewAudit"
+        v-model:open="auditOpen"
+        :workspace-id="activeWorkspaceId"
+        :project-id="project.id"
+      />
     </template>
   </ProjectSettingsShell>
 </template>

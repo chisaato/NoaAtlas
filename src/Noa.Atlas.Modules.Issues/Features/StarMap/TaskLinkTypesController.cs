@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 
 namespace Noa.Atlas.Modules.Issues.Features.StarMap;
@@ -39,6 +40,7 @@ public sealed class TaskLinkTypesController(
 
     [HttpGet("link-types")]
     [EndpointName("listLinkTypes")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType<IReadOnlyList<TaskLinkTypeResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<IReadOnlyList<TaskLinkTypeResponse>>> List(
@@ -54,7 +56,7 @@ public sealed class TaskLinkTypesController(
     }
 
     [HttpGet("admin/link-types/templates")]
-    [Authorize(Policy = AuthPolicies.InstanceAdmin)]
+    [RequireInstanceAdmin]
     [EndpointName("listAdminLinkTypeTemplates")]
     [ProducesResponseType<IReadOnlyList<TaskLinkTypeTemplateResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
@@ -65,7 +67,7 @@ public sealed class TaskLinkTypesController(
     }
 
     [HttpPost("admin/link-types/apply-template")]
-    [Authorize(Policy = AuthPolicies.InstanceAdmin)]
+    [RequireInstanceAdmin]
     [EndpointName("applyAdminLinkTypeTemplate")]
     [ProducesResponseType<IReadOnlyList<TaskLinkTypeResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
@@ -94,7 +96,7 @@ public sealed class TaskLinkTypesController(
     }
 
     [HttpPost("admin/link-types")]
-    [Authorize(Policy = AuthPolicies.InstanceAdmin)]
+    [RequireInstanceAdmin]
     [EndpointName("createAdminLinkType")]
     [ProducesResponseType<TaskLinkTypeResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
@@ -131,7 +133,7 @@ public sealed class TaskLinkTypesController(
     }
 
     [HttpPatch("admin/link-types/{id:guid}")]
-    [Authorize(Policy = AuthPolicies.InstanceAdmin)]
+    [RequireInstanceAdmin]
     [EndpointName("updateAdminLinkType")]
     [ProducesResponseType<TaskLinkTypeResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
@@ -172,7 +174,7 @@ public sealed class TaskLinkTypesController(
     }
 
     [HttpDelete("admin/link-types/{id:guid}")]
-    [Authorize(Policy = AuthPolicies.InstanceAdmin)]
+    [RequireInstanceAdmin]
     [EndpointName("deleteAdminLinkType")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]

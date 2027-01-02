@@ -26,6 +26,9 @@ public sealed class Project
     // 可空：留空时沿 ltree 向上继承最近祖先或工作区默认标签集
     public Guid? LabelSetId { get; set; }
 
+    // 可空：留空时沿 ltree 向上继承最近祖先或工作区默认权限方案
+    public Guid? PermissionSchemeId { get; set; }
+
     // 隐性轻量项目：用于个人杂事、速记板默认落点
     public bool IsImplicit { get; set; }
     public ProjectVisibility Visibility { get; set; } = ProjectVisibility.Private;
@@ -37,9 +40,11 @@ public sealed class Project
     public List<Project> Children { get; set; } = [];
     public Workflow? Workflow { get; set; }
     public LabelSet? LabelSet { get; set; }
+    public PermissionScheme? PermissionScheme { get; set; }
     public Principal? OwnerPrincipal { get; set; }
     public List<TaskItem> OwnedTasks { get; set; } = [];
     public List<ProjectTask> MountedTasks { get; set; } = [];
+    public List<ProjectPermissionOverride> PermissionOverrides { get; set; } = [];
 
     public static string ToLTreeLabel(Guid id) => $"p{id:N}";
 }

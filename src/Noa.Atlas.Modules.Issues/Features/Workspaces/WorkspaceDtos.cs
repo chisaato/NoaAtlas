@@ -22,7 +22,9 @@ public sealed record WorkspaceResponse(
     int MemberCount,
     int ProjectCount,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    Guid? DefaultPermissionSchemeId = null,
+    IReadOnlyList<string>? MyPermissions = null);
 
 public sealed record WorkspaceMemberResponse(
     Guid WorkspaceId,

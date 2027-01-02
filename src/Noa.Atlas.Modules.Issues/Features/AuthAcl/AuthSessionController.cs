@@ -11,6 +11,7 @@ using Microsoft.Extensions.Options;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Labels;
 
@@ -18,6 +19,7 @@ namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 
 [ApiController]
 [Route("api/auth")]
+[AllowAuthenticatedSelf]
 public sealed class AuthSessionController(
     IssuesDbContext db,
     PasswordService passwordService,

@@ -19,6 +19,7 @@ using OrchardCore.Modules;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Features.Attachments;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Jql;
 using Noa.Atlas.Modules.Issues.Features.Labels;
@@ -87,6 +88,12 @@ public sealed class Startup : StartupBase
         services.AddScoped<WorkspaceAccessService>();
         services.AddScoped<WorkspaceContextAccessor>();
         services.AddScoped<WorkspaceAdminGuard>();
+        services.AddSingleton<AuthzTelemetry>();
+        services.AddScoped<AuthzAuditWriter>();
+        services.AddScoped<IPermissionEvaluator, PermissionEvaluator>();
+        services.AddScoped<PermissionSchemeService>();
+        services.AddScoped<WorkspaceGroupService>();
+        services.AddScoped<PermissionAuthorizationFilter>();
         services.AddScoped<ProjectAccessService>();
         services.AddScoped<WorkflowService>();
         services.AddScoped<WorkflowTemplateService>();
@@ -229,6 +236,7 @@ public sealed class Startup : StartupBase
                 {
                     controller.Filters.Add(new IgnoreAntiforgeryTokenAttribute());
                     controller.Filters.Add(new AuthorizeFilter(authorizePolicy));
+                    controller.Filters.Add(new ServiceFilterAttribute<PermissionAuthorizationFilter>());
                 }
             }
         }

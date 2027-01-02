@@ -1,4 +1,4 @@
-export type WorkspaceSettingsSubPage = 'members' | 'workflows' | 'labels'
+export type WorkspaceSettingsSubPage = 'members' | 'permissions' | 'workflows' | 'labels'
 export type ProjectSettingsSubPage = 'access' | 'workflow' | 'labels'
 
 export function extractWorkspaceIdFromParam(raw: unknown): string | null {

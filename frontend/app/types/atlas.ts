@@ -202,8 +202,28 @@ export type AttachmentItem = Schemas['AttachmentResponse']
 export type WorkspaceItem = Schemas['WorkspaceResponse']
 export type WorkspaceMemberItem = Schemas['WorkspaceMemberResponse']
 
+export type PermissionScope = Schemas['PermissionScope']
+export type PermissionRiskLevel = Schemas['PermissionRiskLevel']
+export type PermissionSubjectType = Schemas['PermissionSubjectType']
+export type PermissionEffect = Schemas['PermissionEffect']
+export type PermissionDecisionSource = Schemas['PermissionDecisionSource']
+export type PermissionDefinitionItem = Schemas['PermissionDefinitionResponse']
+export type PermissionCatalog = Schemas['PermissionCatalogResponse']
+export type PermissionSchemeRuleItem = Schemas['PermissionSchemeRuleResponse']
+export type PermissionSchemeRuleInput = Schemas['PermissionSchemeRuleInput']
+export type PermissionSchemeItem = Schemas['PermissionSchemeResponse']
+export type WorkspaceGroupMemberItem = Schemas['WorkspaceGroupMemberResponse']
+export type WorkspaceGroupItem = Schemas['WorkspaceGroupResponse']
+export type ProjectPermissionSchemeBinding = Schemas['ProjectPermissionSchemeBindingResponse']
+export type ProjectPermissionOverrideItem = Schemas['ProjectPermissionOverrideItemResponse']
+export type ProjectPermissionOverrideInput = Schemas['ProjectPermissionOverrideInput']
+export type ProjectPermissionExplainItem = Schemas['ProjectPermissionExplainItemResponse']
+export type ProjectPermissionExplain = Schemas['ProjectPermissionExplainResponse']
+export type AuthzAuditEventItem = Schemas['AuthzAuditEventResponse']
+
 export const PROJECT_WORKFLOW_INHERIT_VALUE = '__AUTO__' as const
 export const PROJECT_LABEL_SET_INHERIT_VALUE = '__AUTO__' as const
+export const PROJECT_PERMISSION_SCHEME_INHERIT_VALUE = '__AUTO__' as const
 export const PROJECT_PARENT_ROOT_VALUE = '__ROOT__' as const
 
 export const PROJECT_VISIBILITY_META: Record<ProjectVisibility, { label: string; desc: string; color: 'neutral' | 'info' | 'primary' }> = {

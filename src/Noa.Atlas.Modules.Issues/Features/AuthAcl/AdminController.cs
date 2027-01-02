@@ -8,13 +8,14 @@ using Microsoft.Extensions.Options;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 
 namespace Noa.Atlas.Modules.Issues.Features.AuthAcl;
 
 [ApiController]
 [Route("api/admin")]
-[Authorize(Policy = AuthPolicies.InstanceAdmin)]
+[RequireInstanceAdmin]
 public sealed class AdminController(
     IssuesDbContext db,
     InstanceSettingsService settingsService,

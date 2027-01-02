@@ -3,6 +3,7 @@ using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Jql;
 using Noa.Atlas.Modules.Issues.Features.Labels;
@@ -43,6 +44,7 @@ public sealed record TaskQueryResult<T>(
 public sealed class TaskQueryService(
     IssuesDbContext db,
     ProjectAccessService accessService,
+    IPermissionEvaluator permissionEvaluator,
     WorkspaceContextAccessor workspaceContext,
     TaskIdentifierResolver resolver,
     TaskLabelsService taskLabelsService,
@@ -680,28 +682,11 @@ public sealed class TaskQueryService(
                 var counterpartCategory = isOutward ? l.TargetCategory : l.SourceCategory;
 
                 return new TaskLinkDetailResponse(
-                    l.SourceTaskId,
-                    l.SourceKey,
-                    l.SourceTitle,
-                    l.SourceCategory,
-                    l.TargetTaskId,
-                    l.TargetKey,
-                    l.TargetTitle,
-                    l.TargetCategory,
-                    l.LinkType,
-                    l.LinkTypeDefinitionId,
-                    l.LinkTypeKey,
-                    l.LinkTypeName,
-                    l.Semantics,
-                    l.OutwardLabel,
-                    l.InwardLabel,
-                    l.Color,
-                    direction,
-                    perspectiveLabel,
-                    counterpartId,
-                    counterpartKey,
-                    counterpartTitle,
-                    counterpartCategory);
+                    l.SourceTaskId, l.SourceKey, l.SourceTitle, l.SourceCategory,
+                    l.TargetTaskId, l.TargetKey, l.TargetTitle, l.TargetCategory,
+                    l.LinkType, l.LinkTypeDefinitionId, l.LinkTypeKey, l.LinkTypeName,
+                    l.Semantics, l.OutwardLabel, l.InwardLabel, l.Color,
+                    direction, perspectiveLabel, counterpartId, counterpartKey, counterpartTitle, counterpartCategory);
             })
             .ToList();
 
@@ -775,6 +760,8 @@ public sealed class TaskQueryService(
 
         var detailLabelsMap = await taskLabelsService.LoadBadgesForTasksAsync([task.Id], ct);
         var detailLabels = detailLabelsMap.GetValueOrDefault(task.Id, []);
+        var effectiveTaskPermissions = await permissionEvaluator.GetEffectiveProjectPermissionsAsync(
+            actorPrincipalId, task.ProjectId, ct);
 
         return new TaskDetailResponse(
             task.Id, task.WorkspaceId, task.Number, task.ShortKey ?? $"#{task.Number}",
@@ -790,6 +777,7 @@ public sealed class TaskQueryService(
             cycleIds, mountedProjectIds, children, links, activities,
             task.CreatedAt, task.UpdatedAt, task.ClosedAt,
             activitiesHasMore, activitiesNextCursor, detailLabels,
-            TaskMetadataHelper.ToDictionary(task.MetadataJson));
+            TaskMetadataHelper.ToDictionary(task.MetadataJson),
+            effectiveTaskPermissions);
     }
 }

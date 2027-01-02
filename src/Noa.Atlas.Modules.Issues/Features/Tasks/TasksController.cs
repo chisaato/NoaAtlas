@@ -6,6 +6,7 @@ using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
@@ -18,7 +19,7 @@ public sealed class TasksController(
     ICurrentPrincipalAccessor principalAccessor,
     WorkspaceContextAccessor workspaceContext,
     ProjectAccessService accessService,
-    TaskIdentifierResolver resolver,
+    IPermissionEvaluator permissionEvaluator,
     TaskService taskService,
     TaskQueryService taskQueryService,
     TaskSuggestService taskSuggestService,
@@ -26,6 +27,7 @@ public sealed class TasksController(
 {
     [HttpGet]
     [EndpointName("listTasks")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(typeof(TaskListPageResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(JqlErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -87,6 +89,7 @@ public sealed class TasksController(
 
     [HttpGet("{idOrKey}/activities")]
     [EndpointName("listTaskActivities")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(typeof(TaskActivityPageResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -106,6 +109,7 @@ public sealed class TasksController(
 
     [HttpGet("suggest")]
     [EndpointName("suggestTasks")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(typeof(IReadOnlyList<TaskSuggestItemResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
@@ -138,6 +142,7 @@ public sealed class TasksController(
 
     [HttpGet("{idOrKey}")]
     [EndpointName("getTask")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(typeof(TaskDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
@@ -152,6 +157,7 @@ public sealed class TasksController(
 
     [HttpPost]
     [EndpointName("createTask")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(typeof(TaskDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -188,7 +194,7 @@ public sealed class TasksController(
             {
                 if (req.ProjectId.HasValue)
                 {
-                    if (!await accessService.HasProjectAccessAsync(current.PrincipalId, req.ProjectId.Value, AclRole.Member, innerCt))
+                    if (!(await permissionEvaluator.EvaluateProjectAsync(current.PrincipalId, req.ProjectId.Value, AtlasPermissions.TaskCreate, taskActor: null, innerCt)).Allowed)
                     {
                         return Forbid();
                     }
@@ -208,7 +214,7 @@ public sealed class TasksController(
                             .FirstOrDefaultAsync(innerCt);
 
                     if (targetProjectId.HasValue &&
-                        !await accessService.HasProjectAccessAsync(current.PrincipalId, targetProjectId.Value, AclRole.Member, innerCt))
+                        !(await permissionEvaluator.EvaluateProjectAsync(current.PrincipalId, targetProjectId.Value, AtlasPermissions.TaskCreate, taskActor: null, innerCt)).Allowed)
                     {
                         return Forbid();
                     }
@@ -224,7 +230,7 @@ public sealed class TasksController(
                         .FirstOrDefaultAsync(innerCt);
 
                     if (fallbackProjectId.HasValue &&
-                        !await accessService.HasProjectAccessAsync(current.PrincipalId, fallbackProjectId.Value, AclRole.Member, innerCt))
+                        !(await permissionEvaluator.EvaluateProjectAsync(current.PrincipalId, fallbackProjectId.Value, AtlasPermissions.TaskCreate, taskActor: null, innerCt)).Allowed)
                     {
                         return Forbid();
                     }
@@ -236,7 +242,7 @@ public sealed class TasksController(
                         .AsNoTracking()
                         .FirstOrDefaultAsync(t => t.Id == req.ParentTaskId.Value, innerCt);
                     if (parentTask is not null &&
-                        !await accessService.HasTaskAccessAsync(current.PrincipalId, parentTask, AclRole.Viewer, innerCt))
+                        !(await permissionEvaluator.EvaluateTaskAsync(current.PrincipalId, parentTask, AtlasPermissions.ProjectView, innerCt)).Allowed)
                     {
                         return Forbid();
                     }
@@ -273,6 +279,7 @@ public sealed class TasksController(
 
     [HttpPatch("{idOrKey}")]
     [EndpointName("updateTask")]
+    [RequireTaskPermission(AtlasPermissions.TaskEdit)]
     [ProducesResponseType(typeof(TaskDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -281,18 +288,9 @@ public sealed class TasksController(
     [ProducesResponseType(typeof(TaskContentConflictResponse), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<TaskDetailResponse>> Update(string idOrKey, [FromBody] UpdateTaskRequest req, CancellationToken ct)
     {
-        var current = await principalAccessor.GetCurrentAsync(ct);
-        var wsForResolve = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
-        var task = await resolver.ResolveAsync(idOrKey, wsForResolve.Workspace?.Id, ct);
-        if (task is null)
-        {
-            return NotFound();
-        }
-
-        if (!await accessService.HasTaskAccessAsync(current.PrincipalId, task, AclRole.Member, ct))
-        {
-            return Forbid();
-        }
+        var authCtx = HttpContext.GetAuthorizedContext()!;
+        var current = authCtx.Principal;
+        var task = authCtx.Task!;
 
         // 仅当传入 ExpectedUpdatedAt 且修改标题或正文时执行轻乐观锁冲突检测；单标量字段继续字段级合并
         if (req.ExpectedUpdatedAt.HasValue && (req.Title is not null || req.DescriptionMd is not null))
@@ -313,7 +311,7 @@ public sealed class TasksController(
         }
 
         if (req.MoveToProjectId.HasValue &&
-            !await accessService.HasProjectAccessAsync(current.PrincipalId, req.MoveToProjectId.Value, AclRole.Member, ct))
+            !(await permissionEvaluator.EvaluateProjectAsync(current.PrincipalId, req.MoveToProjectId.Value, AtlasPermissions.TaskCreate, taskActor: null, ct)).Allowed)
         {
             return Forbid();
         }
@@ -367,6 +365,7 @@ public sealed class TasksController(
 
     [HttpPost("{idOrKey}/activities")]
     [EndpointName("addTaskComment")]
+    [RequireTaskPermission(AtlasPermissions.TaskComment)]
     [ProducesResponseType(typeof(TaskCommentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -384,18 +383,9 @@ public sealed class TasksController(
             return BadRequest(new ApiErrorResponse("invalid_request", "评论内容不能为空。"));
         }
 
-        var current = await principalAccessor.GetCurrentAsync(ct);
-        var wsForResolve = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
-        var task = await resolver.ResolveAsync(idOrKey, wsForResolve.Workspace?.Id, ct);
-        if (task is null)
-        {
-            return NotFound();
-        }
-
-        if (!await accessService.HasTaskAccessAsync(current.PrincipalId, task, AclRole.Member, ct))
-        {
-            return Forbid();
-        }
+        var authCtx = HttpContext.GetAuthorizedContext()!;
+        var current = authCtx.Principal;
+        var task = authCtx.Task!;
 
         var routeKey = $"POST:/api/tasks/{task.Id}/activities";
         var idemWorkspaceId = task.Project?.WorkspaceId ?? Guid.Empty;
@@ -451,6 +441,7 @@ public sealed class TasksController(
 
     [HttpPost("{idOrKey}/projects/{projectId:guid}")]
     [EndpointName("mountTaskProject")]
+    [RequireTaskPermission(AtlasPermissions.TaskMount)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -458,16 +449,11 @@ public sealed class TasksController(
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> MountProject(string idOrKey, Guid projectId, CancellationToken ct)
     {
-        var current = await principalAccessor.GetCurrentAsync(ct);
-        var wsForResolve = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
-        var task = await resolver.ResolveAsync(idOrKey, wsForResolve.Workspace?.Id, ct);
-        if (task is null)
-        {
-            return NotFound();
-        }
+        var authCtx = HttpContext.GetAuthorizedContext()!;
+        var current = authCtx.Principal;
+        var task = authCtx.Task!;
 
-        if (!await accessService.HasTaskAccessAsync(current.PrincipalId, task, AclRole.Member, ct) ||
-            !await accessService.HasProjectAccessAsync(current.PrincipalId, projectId, AclRole.Member, ct))
+        if (!(await permissionEvaluator.EvaluateProjectAsync(current.PrincipalId, projectId, AtlasPermissions.TaskMount, taskActor: null, ct)).Allowed)
         {
             return Forbid();
         }
@@ -513,24 +499,16 @@ public sealed class TasksController(
 
     [HttpDelete("{idOrKey}/projects/{projectId:guid}")]
     [EndpointName("unmountTaskProject")]
+    [RequireTaskPermission(AtlasPermissions.TaskMount)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UnmountProject(string idOrKey, Guid projectId, CancellationToken ct)
     {
-        var current = await principalAccessor.GetCurrentAsync(ct);
-        var wsForResolve = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
-        var task = await resolver.ResolveAsync(idOrKey, wsForResolve.Workspace?.Id, ct);
-        if (task is null)
-        {
-            return NotFound();
-        }
-
-        if (!await accessService.HasTaskAccessAsync(current.PrincipalId, task, AclRole.Member, ct))
-        {
-            return Forbid();
-        }
+        var authCtx = HttpContext.GetAuthorizedContext()!;
+        var current = authCtx.Principal;
+        var task = authCtx.Task!;
 
         var link = await db.ProjectTasks.FirstOrDefaultAsync(pt => pt.ProjectId == projectId && pt.TaskId == task.Id, ct);
         if (link is not null)
@@ -557,24 +535,15 @@ public sealed class TasksController(
 
     [HttpDelete("{idOrKey}")]
     [EndpointName("deleteTask")]
+    [RequireTaskPermission(AtlasPermissions.TaskDelete)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(string idOrKey, CancellationToken ct)
     {
-        var current = await principalAccessor.GetCurrentAsync(ct);
-        var wsForResolve = await workspaceContext.ResolveCurrentWorkspaceResultAsync(current.PrincipalId, ct);
-        var task = await resolver.ResolveAsync(idOrKey, wsForResolve.Workspace?.Id, ct);
-        if (task is null)
-        {
-            return NotFound();
-        }
-
-        if (!await accessService.HasTaskAccessAsync(current.PrincipalId, task, AclRole.Admin, ct))
-        {
-            return Forbid();
-        }
+        var authCtx = HttpContext.GetAuthorizedContext()!;
+        var task = authCtx.Task!;
 
         db.Tasks.Remove(task);
         await db.SaveChangesAsync(ct);

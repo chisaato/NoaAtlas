@@ -199,7 +199,8 @@ public sealed record TaskDetailResponse(
     bool ActivitiesHasMore = false,
     string? ActivitiesNextCursor = null,
     IReadOnlyList<TaskLabelBadgeDto>? Labels = null,
-    Dictionary<string, JsonElement>? Metadata = null);
+    Dictionary<string, JsonElement>? Metadata = null,
+    IReadOnlyList<string>? MyPermissions = null);
 
 public sealed record TaskListPageResponse(
     IReadOnlyList<TaskListItemResponse> Items,

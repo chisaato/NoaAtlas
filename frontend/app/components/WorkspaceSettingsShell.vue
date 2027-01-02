@@ -6,7 +6,8 @@ import {
   type ScopedNavGroup,
   type SettingsContentWidth
 } from '~/utils/settingsNav'
-import { getWorkspaceSettingsPath } from '~/utils/workspaceRoutes'
+import { getWorkspaceSettingsPath, type WorkspaceSettingsSubPage } from '~/utils/workspaceRoutes'
+import { ATLAS_PERMISSIONS, hasWorkspacePermission } from '~/composables/usePermissions'
 
 withDefaults(defineProps<{
   title: string
@@ -56,8 +57,9 @@ async function handleSwitchWorkspace(workspaceId: string) {
   switchingWorkspace.value = true
   try {
     const targetWs = ws.meta.value.workspaces.find(w => w.id === workspaceId)
-    let sub: 'members' | 'workflows' | 'labels' | undefined
+    let sub: WorkspaceSettingsSubPage | undefined
     if (route.path.endsWith('/members') && targetWs?.myRole !== 'Guest') sub = 'members'
+    else if (route.path.endsWith('/permissions') && hasWorkspacePermission(targetWs, ATLAS_PERMISSIONS.workspaceSchemesView)) sub = 'permissions'
     else if (route.path.endsWith('/workflows')) sub = 'workflows'
     else if (route.path.endsWith('/labels')) sub = 'labels'
     await ws.switchWorkspace(workspaceId, {
@@ -85,6 +87,16 @@ const navGroups = computed<ScopedNavGroup[]>(() => {
       to: getWorkspaceSettingsNavPath(wsId, 'members'),
       icon: 'i-lucide-users',
       badge: activeWorkspace.value?.memberCount
+    })
+  }
+  if (
+    !isGuestWorkspace.value
+    && hasWorkspacePermission(activeWorkspace.value, ATLAS_PERMISSIONS.workspaceSchemesView)
+  ) {
+    items.push({
+      label: '权限方案',
+      to: getWorkspaceSettingsNavPath(wsId, 'permissions'),
+      icon: 'i-lucide-shield-check'
     })
   }
   items.push(

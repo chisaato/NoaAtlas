@@ -7,6 +7,7 @@ using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Labels;
 
@@ -20,10 +21,12 @@ public sealed class WorkspacesController(
     WorkspaceAccessService workspaceAccess,
     ProjectAccessService accessService,
     UserProvisioningService userProvisioningService,
+    AuthzAuditWriter auditWriter,
     TimeProvider timeProvider) : ControllerBase
 {
     [HttpGet]
     [EndpointName("listWorkspaces")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(typeof(IReadOnlyList<WorkspaceResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<IReadOnlyList<WorkspaceResponse>>> List(CancellationToken ct)
@@ -53,6 +56,7 @@ public sealed class WorkspacesController(
                 w.Name,
                 w.Description,
                 w.OwnerPrincipalId,
+                w.DefaultPermissionSchemeId,
                 MemberCount = w.Members.Count,
                 w.CreatedAt,
                 w.UpdatedAt
@@ -88,7 +92,9 @@ public sealed class WorkspacesController(
                     role == WorkspaceRole.Guest ? 0 : w.MemberCount,
                     visibleProjectCountByWs.GetValueOrDefault(w.Id, 0),
                     w.CreatedAt,
-                    w.UpdatedAt);
+                    w.UpdatedAt,
+                    w.DefaultPermissionSchemeId,
+                    PermissionCatalog.GetWorkspaceRolePermissions(role));
             })
             .OrderByDescending(w => w.IsDefault)
             .ThenBy(w => w.CreatedAt)
@@ -99,6 +105,7 @@ public sealed class WorkspacesController(
 
     [HttpPost]
     [EndpointName("createWorkspace")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(typeof(WorkspaceResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -144,6 +151,7 @@ public sealed class WorkspacesController(
 
     [HttpGet("{id:guid}")]
     [EndpointName("getWorkspace")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceView, AuthzResourceSource.RouteId)]
     [ProducesResponseType(typeof(WorkspaceResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
@@ -168,6 +176,7 @@ public sealed class WorkspacesController(
 
     [HttpPut("{id:guid}/default")]
     [EndpointName("setDefaultWorkspace")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceView, AuthzResourceSource.RouteId)]
     [ProducesResponseType(typeof(WorkspaceResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -222,6 +231,7 @@ public sealed class WorkspacesController(
 
     [HttpPatch("{id:guid}")]
     [EndpointName("updateWorkspace")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceEdit, AuthzResourceSource.RouteId)]
     [ProducesResponseType(typeof(WorkspaceResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -267,6 +277,7 @@ public sealed class WorkspacesController(
 
     [HttpDelete("{id:guid}")]
     [EndpointName("deleteWorkspace")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceDelete, AuthzResourceSource.RouteId)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -349,6 +360,7 @@ public sealed class WorkspacesController(
 
     [HttpGet("{id:guid}/members")]
     [EndpointName("listWorkspaceMembers")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceMembersView, AuthzResourceSource.RouteId)]
     [ProducesResponseType(typeof(IReadOnlyList<WorkspaceMemberResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
@@ -394,6 +406,7 @@ public sealed class WorkspacesController(
 
     [HttpPut("{id:guid}/members/{principalId:guid}")]
     [EndpointName("upsertWorkspaceMember")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceMembersManage, AuthzResourceSource.RouteId)]
     [ProducesResponseType(typeof(WorkspaceMemberResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -473,6 +486,15 @@ public sealed class WorkspacesController(
 
         await db.SaveChangesAsync(ct);
 
+        await auditWriter.RecordAsync(
+            workspace.Id,
+            current.PrincipalId,
+            "WorkspaceMember",
+            principalId,
+            "workspace.member_upserted",
+            new { DisplayName = targetPrincipal.DisplayName, Role = req.Role.ToString() },
+            ct);
+
         return Ok(new WorkspaceMemberResponse(
             existing.WorkspaceId,
             existing.PrincipalId,
@@ -489,6 +511,7 @@ public sealed class WorkspacesController(
 
     [HttpDelete("{id:guid}/members/{principalId:guid}")]
     [EndpointName("removeWorkspaceMember")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -553,11 +576,29 @@ public sealed class WorkspacesController(
             {
                 db.AclEntries.RemoveRange(staleAcls);
             }
+
+            var staleOverrides = await db.ProjectPermissionOverrides
+                .Where(o => o.PrincipalId == principalId && nonOwnedProjectIds.Contains(o.ProjectId))
+                .ToListAsync(ct);
+            if (staleOverrides.Count > 0)
+            {
+                db.ProjectPermissionOverrides.RemoveRange(staleOverrides);
+            }
         }
 
         var wasDefault = existing.IsDefault;
+        var removedRole = existing.Role;
         db.WorkspaceMembers.Remove(existing);
         await db.SaveChangesAsync(ct);
+
+        await auditWriter.RecordAsync(
+            workspace.Id,
+            current.PrincipalId,
+            "WorkspaceMember",
+            principalId,
+            isSelfLeave ? "workspace.member_left" : "workspace.member_removed",
+            new { PreviousRole = removedRole.ToString(), IsSelfLeave = isSelfLeave },
+            ct);
 
         if (wasDefault)
         {
@@ -624,6 +665,7 @@ public sealed class WorkspacesController(
                 x.Name,
                 x.Description,
                 x.OwnerPrincipalId,
+                x.DefaultPermissionSchemeId,
                 IsDefault = x.Members.Any(m => m.PrincipalId == currentPrincipalId && m.IsDefault),
                 MemberCount = x.Members.Count,
                 x.CreatedAt,
@@ -641,6 +683,8 @@ public sealed class WorkspacesController(
             myRole == WorkspaceRole.Guest ? 0 : w.MemberCount,
             visibleProjectCount,
             w.CreatedAt,
-            w.UpdatedAt);
+            w.UpdatedAt,
+            w.DefaultPermissionSchemeId,
+            PermissionCatalog.GetWorkspaceRolePermissions(myRole));
     }
 }

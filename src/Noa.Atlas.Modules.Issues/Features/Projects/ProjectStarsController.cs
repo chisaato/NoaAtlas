@@ -6,6 +6,7 @@ using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Workspaces;
 using Npgsql;
@@ -34,6 +35,7 @@ public sealed class ProjectStarsController(
 
     [HttpGet("starred")]
     [EndpointName("listStarredProjects")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(typeof(IReadOnlyList<StarredProjectItemResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<IReadOnlyList<StarredProjectItemResponse>>> ListStarred(CancellationToken ct)
@@ -89,23 +91,14 @@ public sealed class ProjectStarsController(
 
     [HttpPut("{id:guid}/star")]
     [EndpointName("starProject")]
+    [RequireProjectPermission(AtlasPermissions.ProjectView)]
     [ProducesResponseType(typeof(ProjectStarStatusResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ProjectStarStatusResponse>> Star(Guid id, CancellationToken ct)
     {
-        var current = await principalAccessor.GetCurrentAsync(ct);
-        var exists = await db.Projects.AsNoTracking().AnyAsync(p => p.Id == id, ct);
-        if (!exists)
-        {
-            return NotFound(new ApiErrorResponse("project_not_found", "未找到指定的项目。"));
-        }
-
-        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Viewer, ct))
-        {
-            return Forbid();
-        }
+        var current = HttpContext.GetAuthorizedContext()!.Principal;
 
         var alreadyStarred = await db.ProjectStars
             .AsNoTracking()
@@ -133,23 +126,14 @@ public sealed class ProjectStarsController(
 
     [HttpDelete("{id:guid}/star")]
     [EndpointName("unstarProject")]
+    [RequireProjectPermission(AtlasPermissions.ProjectView)]
     [ProducesResponseType(typeof(ProjectStarStatusResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ProjectStarStatusResponse>> Unstar(Guid id, CancellationToken ct)
     {
-        var current = await principalAccessor.GetCurrentAsync(ct);
-        var exists = await db.Projects.AsNoTracking().AnyAsync(p => p.Id == id, ct);
-        if (!exists)
-        {
-            return NotFound(new ApiErrorResponse("project_not_found", "未找到指定的项目。"));
-        }
-
-        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Viewer, ct))
-        {
-            return Forbid();
-        }
+        var current = HttpContext.GetAuthorizedContext()!.Principal;
 
         var star = await db.ProjectStars
             .FirstOrDefaultAsync(s => s.PrincipalId == current.PrincipalId && s.ProjectId == id, ct);

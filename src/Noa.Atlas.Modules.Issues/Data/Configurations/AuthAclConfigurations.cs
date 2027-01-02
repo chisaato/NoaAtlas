@@ -46,9 +46,19 @@ public sealed class GroupProfileConfiguration : IEntityTypeConfiguration<GroupPr
         e.ToTable("groups");
         e.HasKey(x => x.PrincipalId);
         e.Property(x => x.Name).HasMaxLength(128).IsRequired();
+        e.Property(x => x.Description).HasMaxLength(512);
+        e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+        e.HasIndex(x => new { x.WorkspaceId, x.Name })
+            .IsUnique()
+            .HasFilter("workspace_id IS NOT NULL")
+            .HasDatabaseName("ix_groups_workspace_id_name");
         e.HasOne(x => x.Principal)
             .WithOne(x => x.GroupProfile)
             .HasForeignKey<GroupProfile>(x => x.PrincipalId)
+            .OnDelete(DeleteBehavior.Cascade);
+        e.HasOne(x => x.Workspace)
+            .WithMany(x => x.Groups)
+            .HasForeignKey(x => x.WorkspaceId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }

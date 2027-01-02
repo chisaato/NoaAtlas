@@ -6,6 +6,7 @@ using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Tasks;
 using Noa.Atlas.Modules.Issues.Features.Workspaces;
@@ -18,8 +19,8 @@ public sealed class CyclesController(
     IssuesDbContext db,
     ICurrentPrincipalAccessor principalAccessor,
     WorkspaceContextAccessor workspaceContext,
-    WorkspaceAccessService workspaceAccess,
     ProjectAccessService accessService,
+    IPermissionEvaluator permissionEvaluator,
     TaskIdentifierResolver resolver) : ControllerBase
 {
     public sealed record CreateCycleRequest(string Name, string? Goal, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, bool IsActive = true);
@@ -40,6 +41,7 @@ public sealed class CyclesController(
 
     [HttpGet]
     [EndpointName("listCycles")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(typeof(IReadOnlyList<CycleResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -96,6 +98,7 @@ public sealed class CyclesController(
 
     [HttpPost]
     [EndpointName("createCycle")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceCyclesManage)]
     [ProducesResponseType(typeof(CycleResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -150,6 +153,7 @@ public sealed class CyclesController(
 
     [HttpPost("{cycleId:guid}/tasks")]
     [EndpointName("addTaskToCycle")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -165,8 +169,8 @@ public sealed class CyclesController(
             return NotFound();
         }
 
-        if (!await workspaceAccess.HasWorkspaceAccessAsync(current.PrincipalId, cycle.WorkspaceId, WorkspaceRole.Member, ct) ||
-            !await accessService.HasTaskAccessAsync(current.PrincipalId, task, AclRole.Member, ct))
+        if (!(await permissionEvaluator.EvaluateWorkspaceAsync(current.PrincipalId, cycle.WorkspaceId, AtlasPermissions.WorkspaceCyclesManage, ct)).Allowed ||
+            !(await permissionEvaluator.EvaluateTaskAsync(current.PrincipalId, task, AtlasPermissions.TaskEdit, ct)).Allowed)
         {
             return Forbid();
         }
@@ -195,6 +199,7 @@ public sealed class CyclesController(
 
     [HttpDelete("{cycleId:guid}/tasks/{idOrKey}")]
     [EndpointName("removeTaskFromCycle")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -210,8 +215,8 @@ public sealed class CyclesController(
             return NotFound();
         }
 
-        if (!await workspaceAccess.HasWorkspaceAccessAsync(current.PrincipalId, cycle.WorkspaceId, WorkspaceRole.Member, ct) ||
-            !await accessService.HasTaskAccessAsync(current.PrincipalId, task, AclRole.Member, ct))
+        if (!(await permissionEvaluator.EvaluateWorkspaceAsync(current.PrincipalId, cycle.WorkspaceId, AtlasPermissions.WorkspaceCyclesManage, ct)).Allowed ||
+            !(await permissionEvaluator.EvaluateTaskAsync(current.PrincipalId, task, AtlasPermissions.TaskEdit, ct)).Allowed)
         {
             return Forbid();
         }

@@ -662,29 +662,33 @@ type ProjectLabelSetMigrationPreviewResponse struct {
 
 // ProjectResponse defines model for ProjectResponse.
 type ProjectResponse struct {
-	AgentInstructions          *string                        `json:"agentInstructions"`
-	CreatedAt                  time.Time                      `json:"createdAt"`
-	Description                *string                        `json:"description"`
-	EffectiveAgentInstructions *string                        `json:"effectiveAgentInstructions"`
-	EffectiveLabelSetId        *openapi_types.UUID            `json:"effectiveLabelSetId"`
-	EffectivePrefix            *string                        `json:"effectivePrefix"`
-	EffectiveWorkflow          ProjectWorkflowSummaryResponse `json:"effectiveWorkflow"`
-	EffectiveWorkflowId        *openapi_types.UUID            `json:"effectiveWorkflowId"`
-	Id                         openapi_types.UUID             `json:"id"`
-	IsImplicit                 bool                           `json:"isImplicit"`
-	IsStarred                  *bool                          `json:"isStarred,omitempty"`
-	KeyPrefix                  *string                        `json:"keyPrefix"`
-	LabelSetId                 *openapi_types.UUID            `json:"labelSetId"`
-	Name                       string                         `json:"name"`
-	NamespaceProjectId         *openapi_types.UUID            `json:"namespaceProjectId"`
-	OwnerPrincipalId           openapi_types.UUID             `json:"ownerPrincipalId"`
-	ParentId                   *openapi_types.UUID            `json:"parentId"`
-	Path                       string                         `json:"path"`
-	SeqCounter                 int32                          `json:"seqCounter"`
-	TaskCount                  int32                          `json:"taskCount"`
-	Visibility                 ProjectVisibility              `json:"visibility"`
-	WorkflowId                 *openapi_types.UUID            `json:"workflowId"`
-	WorkspaceId                openapi_types.UUID             `json:"workspaceId"`
+	AgentInstructions             *string                        `json:"agentInstructions"`
+	CreatedAt                     time.Time                      `json:"createdAt"`
+	Description                   *string                        `json:"description"`
+	EffectiveAgentInstructions    *string                        `json:"effectiveAgentInstructions"`
+	EffectiveLabelSetId           *openapi_types.UUID            `json:"effectiveLabelSetId"`
+	EffectivePermissionSchemeId   *openapi_types.UUID            `json:"effectivePermissionSchemeId"`
+	EffectivePermissionSchemeName *string                        `json:"effectivePermissionSchemeName"`
+	EffectivePrefix               *string                        `json:"effectivePrefix"`
+	EffectiveWorkflow             ProjectWorkflowSummaryResponse `json:"effectiveWorkflow"`
+	EffectiveWorkflowId           *openapi_types.UUID            `json:"effectiveWorkflowId"`
+	Id                            openapi_types.UUID             `json:"id"`
+	IsImplicit                    bool                           `json:"isImplicit"`
+	IsStarred                     *bool                          `json:"isStarred,omitempty"`
+	KeyPrefix                     *string                        `json:"keyPrefix"`
+	LabelSetId                    *openapi_types.UUID            `json:"labelSetId"`
+	MyPermissions                 *[]string                      `json:"myPermissions"`
+	Name                          string                         `json:"name"`
+	NamespaceProjectId            *openapi_types.UUID            `json:"namespaceProjectId"`
+	OwnerPrincipalId              openapi_types.UUID             `json:"ownerPrincipalId"`
+	ParentId                      *openapi_types.UUID            `json:"parentId"`
+	Path                          string                         `json:"path"`
+	PermissionSchemeId            *openapi_types.UUID            `json:"permissionSchemeId"`
+	SeqCounter                    int32                          `json:"seqCounter"`
+	TaskCount                     int32                          `json:"taskCount"`
+	Visibility                    ProjectVisibility              `json:"visibility"`
+	WorkflowId                    *openapi_types.UUID            `json:"workflowId"`
+	WorkspaceId                   openapi_types.UUID             `json:"workspaceId"`
 }
 
 // ProjectVisibility defines model for ProjectVisibility.
@@ -927,6 +931,7 @@ type TaskDetailResponse struct {
 	Links                  []TaskLinkDetailResponse         `json:"links"`
 	Metadata               *map[string]any                  `json:"metadata"`
 	MountedProjectIds      []openapi_types.UUID             `json:"mountedProjectIds"`
+	MyPermissions          *[]string                        `json:"myPermissions"`
 	NamespaceProjectId     openapi_types.UUID               `json:"namespaceProjectId"`
 	Number                 int64                            `json:"number"`
 	ParentKey              *string                          `json:"parentKey"`
@@ -1359,16 +1364,18 @@ type WorkspaceMemberResponse_Kind struct {
 
 // WorkspaceResponse defines model for WorkspaceResponse.
 type WorkspaceResponse struct {
-	CreatedAt        time.Time          `json:"createdAt"`
-	Description      *string            `json:"description"`
-	Id               openapi_types.UUID `json:"id"`
-	IsDefault        bool               `json:"isDefault"`
-	MemberCount      int32              `json:"memberCount"`
-	MyRole           WorkspaceRole      `json:"myRole"`
-	Name             string             `json:"name"`
-	OwnerPrincipalId openapi_types.UUID `json:"ownerPrincipalId"`
-	ProjectCount     int32              `json:"projectCount"`
-	UpdatedAt        time.Time          `json:"updatedAt"`
+	CreatedAt                 time.Time           `json:"createdAt"`
+	DefaultPermissionSchemeId *openapi_types.UUID `json:"defaultPermissionSchemeId"`
+	Description               *string             `json:"description"`
+	Id                        openapi_types.UUID  `json:"id"`
+	IsDefault                 bool                `json:"isDefault"`
+	MemberCount               int32               `json:"memberCount"`
+	MyPermissions             *[]string           `json:"myPermissions"`
+	MyRole                    WorkspaceRole       `json:"myRole"`
+	Name                      string              `json:"name"`
+	OwnerPrincipalId          openapi_types.UUID  `json:"ownerPrincipalId"`
+	ProjectCount              int32               `json:"projectCount"`
+	UpdatedAt                 time.Time           `json:"updatedAt"`
 }
 
 // WorkspaceRole defines model for WorkspaceRole.

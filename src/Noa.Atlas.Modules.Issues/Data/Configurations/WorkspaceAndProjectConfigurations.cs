@@ -15,6 +15,7 @@ public sealed class WorkspaceConfiguration : IEntityTypeConfiguration<Workspace>
         e.Property(x => x.Description).HasMaxLength(512);
         e.HasIndex(x => x.OwnerPrincipalId);
         e.HasIndex(x => x.DefaultWorkflowId);
+        e.HasIndex(x => x.DefaultPermissionSchemeId);
         e.HasOne(x => x.OwnerPrincipal)
             .WithMany()
             .HasForeignKey(x => x.OwnerPrincipalId)
@@ -22,6 +23,10 @@ public sealed class WorkspaceConfiguration : IEntityTypeConfiguration<Workspace>
         e.HasOne(x => x.DefaultWorkflow)
             .WithMany()
             .HasForeignKey(x => x.DefaultWorkflowId)
+            .OnDelete(DeleteBehavior.SetNull);
+        e.HasOne(x => x.DefaultPermissionScheme)
+            .WithMany()
+            .HasForeignKey(x => x.DefaultPermissionSchemeId)
             .OnDelete(DeleteBehavior.SetNull);
     }
 }
@@ -138,6 +143,7 @@ public sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
         e.HasIndex(x => x.OwnerPrincipalId);
         e.HasIndex(x => x.WorkspaceId);
         e.HasIndex(x => x.LabelSetId);
+        e.HasIndex(x => x.PermissionSchemeId);
 
         e.HasOne(x => x.Workspace)
             .WithMany(x => x.Projects)
@@ -157,6 +163,11 @@ public sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
         e.HasOne(x => x.LabelSet)
             .WithMany()
             .HasForeignKey(x => x.LabelSetId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        e.HasOne(x => x.PermissionScheme)
+            .WithMany()
+            .HasForeignKey(x => x.PermissionSchemeId)
             .OnDelete(DeleteBehavior.SetNull);
 
         e.HasOne(x => x.OwnerPrincipal)

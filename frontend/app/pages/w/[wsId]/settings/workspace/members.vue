@@ -475,6 +475,13 @@ async function handleRemoveMember(member: WorkspaceMemberItem) {
           </div>
         </div>
       </section>
+
+      <WorkspaceGroupsSection
+        v-if="activeWorkspace"
+        :workspace-id="activeWorkspace.id"
+        :members="members"
+        :can-manage="canManage"
+      />
     </template>
   </WorkspaceSettingsShell>
 </template>

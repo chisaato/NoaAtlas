@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Tasks;
 using Noa.Atlas.Modules.Issues.Features.Workspaces;
@@ -18,6 +19,7 @@ public sealed class StarMapController(
     ICurrentPrincipalAccessor principalAccessor,
     WorkspaceContextAccessor workspaceContext,
     ProjectAccessService accessService,
+    IPermissionEvaluator permissionEvaluator,
     TaskIdentifierResolver resolver,
     TaskLinkService taskLinkService,
     StarMapConstellationService constellationService,
@@ -42,6 +44,7 @@ public sealed class StarMapController(
 
     [HttpGet("starmap")]
     [EndpointName("getStarMapConstellation")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType<StarMapConstellationResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
@@ -178,6 +181,7 @@ public sealed class StarMapController(
 
     [HttpPost("starmap/overview/refresh")]
     [EndpointName("refreshStarMapOverview")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType<StarMapSnapshotStatusResponse>(StatusCodes.Status202Accepted)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
@@ -243,6 +247,7 @@ public sealed class StarMapController(
 
     [HttpPost("tasks/{idOrKey}/links")]
     [EndpointName("addTaskLink")]
+    [RequireTaskPermission(AtlasPermissions.TaskLinksManage)]
     [ProducesResponseType(typeof(TaskLinkResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -250,16 +255,16 @@ public sealed class StarMapController(
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<TaskLinkResponse>> AddLink(string idOrKey, [FromBody] CreateLinkRequest req, CancellationToken ct)
     {
-        var current = await principalAccessor.GetCurrentAsync(ct);
-        var source = await resolver.ResolveAsync(idOrKey, ct);
-        var target = await resolver.ResolveAsync(req.TargetIdOrKey, ct);
-        if (source is null || target is null)
+        var authCtx = HttpContext.GetAuthorizedContext()!;
+        var current = authCtx.Principal;
+        var source = authCtx.Task!;
+        var target = await resolver.ResolveAsync(req.TargetIdOrKey, source.WorkspaceId, ct);
+        if (target is null)
         {
             return NotFound(new ApiErrorResponse("task_not_found", "未找到源任务或目标任务。"));
         }
 
-        if (!await accessService.HasTaskAccessAsync(current.PrincipalId, source, AclRole.Member, ct) ||
-            !await accessService.HasTaskAccessAsync(current.PrincipalId, target, AclRole.Member, ct))
+        if (!(await permissionEvaluator.EvaluateTaskAsync(current.PrincipalId, target, AtlasPermissions.TaskLinksManage, ct)).Allowed)
         {
             return Forbid();
         }
@@ -297,6 +302,7 @@ public sealed class StarMapController(
 
     [HttpDelete("tasks/{idOrKey}/links")]
     [EndpointName("removeTaskLink")]
+    [RequireTaskPermission(AtlasPermissions.TaskLinksManage)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
@@ -309,16 +315,16 @@ public sealed class StarMapController(
         [FromQuery] TaskLinkDirection? direction = null,
         CancellationToken ct = default)
     {
-        var current = await principalAccessor.GetCurrentAsync(ct);
-        var source = await resolver.ResolveAsync(idOrKey, ct);
-        var target = await resolver.ResolveAsync(targetIdOrKey, ct);
-        if (source is null || target is null)
+        var authCtx = HttpContext.GetAuthorizedContext()!;
+        var current = authCtx.Principal;
+        var source = authCtx.Task!;
+        var target = await resolver.ResolveAsync(targetIdOrKey, source.WorkspaceId, ct);
+        if (target is null)
         {
             return NotFound(new ApiErrorResponse("task_not_found", "未找到源任务或目标任务。"));
         }
 
-        if (!await accessService.HasTaskAccessAsync(current.PrincipalId, source, AclRole.Member, ct) ||
-            !await accessService.HasTaskAccessAsync(current.PrincipalId, target, AclRole.Member, ct))
+        if (!(await permissionEvaluator.EvaluateTaskAsync(current.PrincipalId, target, AtlasPermissions.TaskLinksManage, ct)).Allowed)
         {
             return Forbid();
         }

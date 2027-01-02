@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Workspaces;
 
@@ -18,6 +19,7 @@ public sealed class LabelSetsController(
 {
     [HttpGet]
     [EndpointName("listLabelSets")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(typeof(IReadOnlyList<LabelSetResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -42,6 +44,7 @@ public sealed class LabelSetsController(
 
     [HttpPost]
     [EndpointName("createLabelSet")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceLabelsManage)]
     [ProducesResponseType(typeof(LabelSetResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -61,6 +64,7 @@ public sealed class LabelSetsController(
 
     [HttpPost("{id:guid}/clone")]
     [EndpointName("cloneLabelSet")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceLabelsManage)]
     [ProducesResponseType(typeof(LabelSetResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -80,6 +84,7 @@ public sealed class LabelSetsController(
 
     [HttpPatch("{id:guid}")]
     [EndpointName("updateLabelSet")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceLabelsManage)]
     [ProducesResponseType(typeof(LabelSetResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -100,6 +105,7 @@ public sealed class LabelSetsController(
 
     [HttpDelete("{id:guid}")]
     [EndpointName("deleteLabelSet")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceLabelsManage)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
@@ -121,6 +127,7 @@ public sealed class LabelSetsController(
 
     [HttpPost("{id:guid}/set-default")]
     [EndpointName("setDefaultLabelSet")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceLabelsManage)]
     [ProducesResponseType(typeof(LabelSetResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]

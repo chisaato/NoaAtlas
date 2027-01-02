@@ -6,6 +6,7 @@ using Noa.Atlas.Abstractions.Domain;
 using Noa.Atlas.Modules.Issues.Data;
 using Noa.Atlas.Modules.Issues.Domain;
 using Noa.Atlas.Modules.Issues.Features.AuthAcl;
+using Noa.Atlas.Modules.Issues.Features.AuthAcl.Permissions;
 using Noa.Atlas.Modules.Issues.Features.Common;
 using Noa.Atlas.Modules.Issues.Features.Labels;
 using Noa.Atlas.Modules.Issues.Features.Workflows;
@@ -21,92 +22,16 @@ public sealed class ProjectsController(
     WorkspaceContextAccessor workspaceContext,
     WorkspaceAccessService workspaceAccess,
     ProjectAccessService accessService,
+    IPermissionEvaluator permissionEvaluator,
+    AuthzAuditWriter auditWriter,
     ProjectsService projectsService,
     WorkflowService workflowService,
     LabelSetService labelSetService,
     ProjectTemplateMigrationService migrationService) : ControllerBase
 {
-    public sealed record CreateProjectRequest(
-        string Name,
-        string? KeyPrefix,
-        string? Description,
-        Guid? ParentId,
-        Guid? WorkflowId,
-        bool IsImplicit = false,
-        ProjectVisibility Visibility = ProjectVisibility.Private,
-        Guid? LabelSetId = null,
-        string? AgentInstructions = null);
-
-    public sealed record UpdateProjectRequest(
-        string? Name,
-        string? Description,
-        string? KeyPrefix,
-        bool ClearKeyPrefix = false,
-        bool? IsImplicit = null,
-        ProjectVisibility? Visibility = null,
-        Guid? WorkflowId = null,
-        bool ClearWorkflowId = false,
-        string? AgentInstructions = null,
-        bool ClearAgentInstructions = false);
-
-    public sealed record UpsertAclRequest(Guid PrincipalId, AclRole Role, bool AutoAddWorkspaceGuest = false);
-
-    public sealed record ProjectAclItemResponse(
-        Guid Id,
-        Guid PrincipalId,
-        string DisplayName,
-        PrincipalKind? Kind,
-        AclRole Role,
-        DateTimeOffset CreatedAt);
-
-    public sealed record ProjectAclUpsertResponse(
-        Guid Id,
-        Guid PrincipalId,
-        Guid ResourceId,
-        AclRole Role);
-
-    public sealed record ProjectWorkflowStateResponse(
-        Guid Id,
-        string Name,
-        StateCategory Category,
-        string Color,
-        int SortOrder,
-        bool IsDefault);
-
-    public sealed record ProjectWorkflowSummaryResponse(
-        Guid Id,
-        string Key,
-        string Name,
-        bool StrictTransitions,
-        IReadOnlyList<ProjectWorkflowStateResponse> States);
-
-    public sealed record ProjectResponse(
-        Guid Id,
-        Guid WorkspaceId,
-        Guid? ParentId,
-        string Path,
-        string Name,
-        string? Description,
-        string? KeyPrefix,
-        string? EffectivePrefix,
-        Guid? NamespaceProjectId,
-        int SeqCounter,
-        Guid? WorkflowId,
-        ProjectWorkflowSummaryResponse EffectiveWorkflow,
-        bool IsImplicit,
-        ProjectVisibility Visibility,
-        Guid OwnerPrincipalId,
-        int TaskCount,
-        DateTimeOffset CreatedAt,
-        Guid? LabelSetId = null,
-        Guid? EffectiveWorkflowId = null,
-        Guid? EffectiveLabelSetId = null,
-        string? AgentInstructions = null,
-        string? EffectiveAgentInstructions = null,
-        bool IsStarred = false);
-
     [HttpGet]
     [EndpointName("listProjects")]
+    [AllowAuthenticatedSelf]
     [ProducesResponseType(typeof(IReadOnlyList<ProjectResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -147,6 +72,7 @@ public sealed class ProjectsController(
                 p.SeqCounter,
                 p.WorkflowId,
                 p.LabelSetId,
+                p.PermissionSchemeId,
                 p.IsImplicit,
                 p.Visibility,
                 p.OwnerPrincipalId,
@@ -168,6 +94,8 @@ public sealed class ProjectsController(
             .Where(s => s.PrincipalId == current.PrincipalId && projectIds.Contains(s.ProjectId))
             .Select(s => s.ProjectId)
             .ToHashSetAsync(ct);
+        var schemesByProject = await permissionEvaluator.GetEffectiveProjectSchemesBatchAsync(projectIds, ct);
+        var permsByProject = await permissionEvaluator.GetEffectiveProjectPermissionsBatchAsync(current.PrincipalId, projectIds, ct);
 
         var result = new List<ProjectResponse>(projects.Count);
         foreach (var p in projects)
@@ -176,6 +104,8 @@ public sealed class ProjectsController(
             var wf = workflowsByProject[p.Id];
             var effectiveLabelSetId = labelSetsByProject.GetValueOrDefault(p.Id);
             var effectiveAgentInstructions = instructionsByProject.GetValueOrDefault(p.Id);
+            var (effSchemeId, effSchemeName) = schemesByProject.GetValueOrDefault(p.Id, (null, "标准团队方案"));
+            var myPerms = permsByProject.GetValueOrDefault(p.Id, []);
             result.Add(new ProjectResponse(
                 p.Id,
                 p.WorkspaceId,
@@ -212,7 +142,11 @@ public sealed class ProjectsController(
                 effectiveLabelSetId,
                 p.AgentInstructions,
                 effectiveAgentInstructions,
-                starredIds.Contains(p.Id)));
+                starredIds.Contains(p.Id),
+                p.PermissionSchemeId,
+                effSchemeId,
+                effSchemeName,
+                myPerms));
         }
 
         return Ok(result);
@@ -220,6 +154,7 @@ public sealed class ProjectsController(
 
     [HttpPost]
     [EndpointName("createProject")]
+    [RequireWorkspacePermission(AtlasPermissions.WorkspaceProjectsCreate)]
     [ProducesResponseType(typeof(ProjectResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -348,6 +283,7 @@ public sealed class ProjectsController(
 
     [HttpPatch("{id:guid}")]
     [EndpointName("updateProject")]
+    [RequireProjectPermission(AtlasPermissions.ProjectEdit)]
     [ProducesResponseType(typeof(ProjectResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status401Unauthorized)]
@@ -357,11 +293,6 @@ public sealed class ProjectsController(
     public async Task<ActionResult<ProjectResponse>> Update(Guid id, [FromBody] UpdateProjectRequest req, CancellationToken ct)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
-        {
-            return Forbid();
-        }
-
         var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (project is null)
         {
@@ -481,17 +412,12 @@ public sealed class ProjectsController(
 
     [HttpGet("{id:guid}/acl")]
     [EndpointName("listProjectAcl")]
+    [RequireProjectPermission(AtlasPermissions.ProjectView)]
     [ProducesResponseType<IReadOnlyList<ProjectAclItemResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<IReadOnlyList<ProjectAclItemResponse>>> ListAcl(Guid id, CancellationToken ct)
     {
-        var current = await principalAccessor.GetCurrentAsync(ct);
-        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Viewer, ct))
-        {
-            return Forbid();
-        }
-
         var entries = await db.AclEntries
             .AsNoTracking()
             .Include(a => a.Principal)
@@ -504,7 +430,8 @@ public sealed class ProjectsController(
                 a.Principal!.DisplayName,
                 a.Principal.UserProfile != null ? a.Principal.UserProfile.Kind : null,
                 a.Role,
-                a.CreatedAt))
+                a.CreatedAt,
+                a.Principal.Type))
             .ToListAsync(ct);
 
         return Ok(entries);
@@ -512,6 +439,7 @@ public sealed class ProjectsController(
 
     [HttpPut("{id:guid}/acl")]
     [EndpointName("upsertProjectAcl")]
+    [RequireProjectPermission(AtlasPermissions.ProjectAccessManage)]
     [ProducesResponseType<ProjectAclUpsertResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
@@ -526,17 +454,23 @@ public sealed class ProjectsController(
             return NotFound(new ApiErrorResponse("project_not_found", "未找到指定的项目。"));
         }
 
-        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
-        {
-            return Forbid();
-        }
-
-        if (!await db.Principals.AnyAsync(p => p.Id == req.PrincipalId, ct))
+        var targetPrincipal = await db.Principals
+            .AsNoTracking()
+            .Include(p => p.GroupProfile)
+            .FirstOrDefaultAsync(p => p.Id == req.PrincipalId, ct);
+        if (targetPrincipal is null)
         {
             return NotFound(new ApiErrorResponse("principal_not_found", "未找到授权主体。"));
         }
 
-        if (!await workspaceAccess.HasWorkspaceAccessAsync(req.PrincipalId, project.WorkspaceId, WorkspaceRole.Guest, ct))
+        if (targetPrincipal.Type == PrincipalType.Group)
+        {
+            if (targetPrincipal.GroupProfile?.WorkspaceId != project.WorkspaceId)
+            {
+                return BadRequest(new ApiErrorResponse("group_not_in_workspace", "目标用户组不属于当前工作空间。"));
+            }
+        }
+        else if (!await workspaceAccess.HasWorkspaceAccessAsync(req.PrincipalId, project.WorkspaceId, WorkspaceRole.Guest, ct))
         {
             if (!req.AutoAddWorkspaceGuest)
             {
@@ -584,23 +518,29 @@ public sealed class ProjectsController(
         }
 
         await db.SaveChangesAsync(ct);
+
+        await auditWriter.RecordAsync(
+            project.WorkspaceId,
+            current.PrincipalId,
+            "Project",
+            id,
+            "project.acl_upserted",
+            new { TargetPrincipalId = req.PrincipalId, Role = req.Role.ToString(), req.AutoAddWorkspaceGuest },
+            ct);
+
         return Ok(new ProjectAclUpsertResponse(entry.Id, entry.PrincipalId, entry.ResourceId, entry.Role));
     }
 
     [HttpDelete("{id:guid}/acl/{principalId:guid}")]
     [EndpointName("deleteProjectAcl")]
+    [RequireProjectPermission(AtlasPermissions.ProjectAccessManage)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteAcl(Guid id, Guid principalId, CancellationToken ct)
     {
-        var current = await principalAccessor.GetCurrentAsync(ct);
-        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
-        {
-            return Forbid();
-        }
-
+        var authCtx = HttpContext.GetAuthorizedContext()!;
         var entry = await db.AclEntries
             .FirstOrDefaultAsync(a => a.ResourceType == "Project" && a.ResourceId == id && a.PrincipalId == principalId, ct);
 
@@ -609,13 +549,28 @@ public sealed class ProjectsController(
             return NotFound();
         }
 
+        var prevRole = entry.Role;
         db.AclEntries.Remove(entry);
         await db.SaveChangesAsync(ct);
+
+        if (authCtx.WorkspaceId.HasValue)
+        {
+            await auditWriter.RecordAsync(
+                authCtx.WorkspaceId.Value,
+                authCtx.Principal.PrincipalId,
+                "Project",
+                id,
+                "project.acl_deleted",
+                new { TargetPrincipalId = principalId, PreviousRole = prevRole.ToString() },
+                ct);
+        }
+
         return NoContent();
     }
 
     [HttpGet("{id:guid}/workflow-migration-preview")]
     [EndpointName("previewProjectWorkflowMigration")]
+    [RequireProjectPermission(AtlasPermissions.ProjectEdit)]
     [ProducesResponseType<ProjectWorkflowMigrationPreviewResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
@@ -625,12 +580,6 @@ public sealed class ProjectsController(
         [FromQuery] Guid? targetWorkflowId = null,
         CancellationToken ct = default)
     {
-        var current = await principalAccessor.GetCurrentAsync(ct);
-        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
-        {
-            return Forbid();
-        }
-
         var result = await migrationService.PreviewWorkflowMigrationAsync(id, targetWorkflowId, ct);
         return result.Succeeded
             ? Ok(result.Value)
@@ -639,6 +588,7 @@ public sealed class ProjectsController(
 
     [HttpPost("{id:guid}/workflow")]
     [EndpointName("applyProjectWorkflow")]
+    [RequireProjectPermission(AtlasPermissions.ProjectEdit)]
     [ProducesResponseType<ProjectResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
@@ -650,11 +600,6 @@ public sealed class ProjectsController(
         CancellationToken ct = default)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
-        {
-            return Forbid();
-        }
-
         var result = await migrationService.ApplyWorkflowAsync(id, req, ct);
         if (!result.Succeeded)
         {
@@ -666,6 +611,7 @@ public sealed class ProjectsController(
 
     [HttpGet("{id:guid}/label-set-migration-preview")]
     [EndpointName("previewProjectLabelSetMigration")]
+    [RequireProjectPermission(AtlasPermissions.ProjectEdit)]
     [ProducesResponseType<ProjectLabelSetMigrationPreviewResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
@@ -675,12 +621,6 @@ public sealed class ProjectsController(
         [FromQuery] Guid? targetLabelSetId = null,
         CancellationToken ct = default)
     {
-        var current = await principalAccessor.GetCurrentAsync(ct);
-        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
-        {
-            return Forbid();
-        }
-
         var result = await migrationService.PreviewLabelSetMigrationAsync(id, targetLabelSetId, ct);
         return result.Succeeded
             ? Ok(result.Value)
@@ -689,6 +629,7 @@ public sealed class ProjectsController(
 
     [HttpPost("{id:guid}/label-set")]
     [EndpointName("applyProjectLabelSet")]
+    [RequireProjectPermission(AtlasPermissions.ProjectEdit)]
     [ProducesResponseType<ProjectResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
@@ -700,11 +641,6 @@ public sealed class ProjectsController(
         CancellationToken ct = default)
     {
         var current = await principalAccessor.GetCurrentAsync(ct);
-        if (!await accessService.HasProjectAccessAsync(current.PrincipalId, id, AclRole.Admin, ct))
-        {
-            return Forbid();
-        }
-
         var result = await migrationService.ApplyLabelSetAsync(id, req, ct);
         if (!result.Succeeded)
         {
@@ -724,7 +660,7 @@ public sealed class ProjectsController(
             {
                 x.Id, x.WorkspaceId, x.ParentId, Path = x.Path.ToString(),
                 x.Name, x.Description, x.AgentInstructions, x.KeyPrefix,
-                x.SeqCounter, x.WorkflowId, x.LabelSetId, x.IsImplicit,
+                x.SeqCounter, x.WorkflowId, x.LabelSetId, x.PermissionSchemeId, x.IsImplicit,
                 x.Visibility, x.OwnerPrincipalId, x.CreatedAt,
                 OwnedTaskCount = x.OwnedTasks.Count,
                 MountedTaskCount = x.MountedTasks.Count
@@ -738,6 +674,9 @@ public sealed class ProjectsController(
         var isStarred = await db.ProjectStars
             .AsNoTracking()
             .AnyAsync(s => s.PrincipalId == actorPrincipalId && s.ProjectId == p.Id, ct);
+        var schemesByProject = await permissionEvaluator.GetEffectiveProjectSchemesBatchAsync([p.Id], ct);
+        var (effSchemeId, effSchemeName) = schemesByProject.GetValueOrDefault(p.Id, (null, "标准团队方案"));
+        var myPerms = await permissionEvaluator.GetEffectiveProjectPermissionsAsync(actorPrincipalId, p.Id, ct);
 
         var wfStates = wf.States.OrderBy(s => s.SortOrder)
             .Select(s => new ProjectWorkflowStateResponse(s.Id, s.Name, s.Category, s.Color, s.SortOrder, s.IsDefault))
@@ -749,6 +688,7 @@ public sealed class ProjectsController(
             new ProjectWorkflowSummaryResponse(wf.Id, wf.Key, wf.Name, wf.StrictTransitions, wfStates),
             p.IsImplicit, p.Visibility, p.OwnerPrincipalId, p.OwnedTaskCount + p.MountedTaskCount,
             p.CreatedAt, p.LabelSetId, wf.Id, effectiveLabelSet?.Id,
-            p.AgentInstructions, effectiveAgentInstructions, isStarred);
+            p.AgentInstructions, effectiveAgentInstructions, isStarred,
+            p.PermissionSchemeId, effSchemeId, effSchemeName, myPerms);
     }
 }

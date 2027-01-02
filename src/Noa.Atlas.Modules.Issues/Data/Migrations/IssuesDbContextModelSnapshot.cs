@@ -192,6 +192,60 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.ToTable("attachments", "issues");
                 });
 
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.AuthzAuditEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid?>("ActorPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_principal_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("SummaryJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("{}")
+                        .HasColumnName("summary_json");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("target_type");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_authz_audit_events");
+
+                    b.HasIndex("ActorPrincipalId")
+                        .HasDatabaseName("ix_authz_audit_events_actor_principal_id");
+
+                    b.HasIndex("WorkspaceId", "CreatedAt")
+                        .HasDatabaseName("ix_authz_audit_events_workspace_id_created_at");
+
+                    b.ToTable("authz_audit_events", "issues");
+                });
+
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.CliAuthRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -465,14 +519,34 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("principal_id");
 
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("description");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")
                         .HasColumnName("name");
 
+                    b.Property<Guid?>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.HasKey("PrincipalId")
                         .HasName("pk_groups");
+
+                    b.HasIndex("WorkspaceId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_groups_workspace_id_name")
+                        .HasFilter("workspace_id IS NOT NULL");
 
                     b.ToTable("groups", "issues");
                 });
@@ -921,6 +995,119 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.ToTable("pending_link_tickets", "issues");
                 });
 
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.PermissionScheme", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsDefault")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_default");
+
+                    b.Property<bool>("IsSystem")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_system");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_permission_schemes");
+
+                    b.HasIndex("Key")
+                        .IsUnique()
+                        .HasDatabaseName("ix_permission_schemes_key_system")
+                        .HasFilter("workspace_id IS NULL");
+
+                    b.HasIndex("WorkspaceId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_permission_schemes_workspace_id_name")
+                        .HasFilter("workspace_id IS NOT NULL");
+
+                    b.ToTable("permission_schemes", "issues");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.PermissionSchemeRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Effect")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("effect");
+
+                    b.Property<string>("PermissionKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("permission_key");
+
+                    b.Property<Guid>("PermissionSchemeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("permission_scheme_id");
+
+                    b.Property<string>("SubjectKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("subject_key");
+
+                    b.Property<Guid?>("SubjectPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_principal_id");
+
+                    b.Property<string>("SubjectType")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("subject_type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_permission_scheme_rules");
+
+                    b.HasIndex("SubjectPrincipalId")
+                        .HasDatabaseName("ix_permission_scheme_rules_subject_principal_id");
+
+                    b.HasIndex("PermissionSchemeId", "PermissionKey")
+                        .HasDatabaseName("ix_permission_scheme_rules_permission_scheme_id_permission_key");
+
+                    b.ToTable("permission_scheme_rules", "issues");
+                });
+
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.Principal", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1003,6 +1190,10 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasColumnType("ltree")
                         .HasColumnName("path");
 
+                    b.Property<Guid?>("PermissionSchemeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("permission_scheme_id");
+
                     b.Property<int>("SeqCounter")
                         .HasColumnType("integer")
                         .HasColumnName("seq_counter");
@@ -1038,6 +1229,9 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Path"), "gist");
 
+                    b.HasIndex("PermissionSchemeId")
+                        .HasDatabaseName("ix_projects_permission_scheme_id");
+
                     b.HasIndex("WorkflowId")
                         .HasDatabaseName("ix_projects_workflow_id");
 
@@ -1050,6 +1244,62 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasFilter("key_prefix IS NOT NULL");
 
                     b.ToTable("projects", "issues");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.ProjectPermissionOverride", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Effect")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("effect");
+
+                    b.Property<string>("PermissionKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("permission_key");
+
+                    b.Property<Guid>("PrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("principal_id");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_principal_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_project_permission_overrides");
+
+                    b.HasIndex("PrincipalId")
+                        .HasDatabaseName("ix_project_permission_overrides_principal_id");
+
+                    b.HasIndex("UpdatedByPrincipalId")
+                        .HasDatabaseName("ix_project_permission_overrides_updated_by_principal_id");
+
+                    b.HasIndex("ProjectId", "PrincipalId", "PermissionKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_project_permission_overrides_project_id_principal_id_permis~");
+
+                    b.ToTable("project_permission_overrides", "issues");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.ProjectStar", b =>
@@ -2025,6 +2275,10 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<Guid?>("DefaultPermissionSchemeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("default_permission_scheme_id");
+
                     b.Property<Guid?>("DefaultWorkflowId")
                         .HasColumnType("uuid")
                         .HasColumnName("default_workflow_id");
@@ -2050,6 +2304,9 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_workspaces");
+
+                    b.HasIndex("DefaultPermissionSchemeId")
+                        .HasDatabaseName("ix_workspaces_default_permission_scheme_id");
 
                     b.HasIndex("DefaultWorkflowId")
                         .HasDatabaseName("ix_workspaces_default_workflow_id");
@@ -2159,6 +2416,26 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.Navigation("UploadedByPrincipal");
                 });
 
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.AuthzAuditEvent", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "ActorPrincipal")
+                        .WithMany()
+                        .HasForeignKey("ActorPrincipalId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_authz_audit_events_principals_actor_principal_id");
+
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Workspace", "Workspace")
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_authz_audit_events_workspaces_workspace_id");
+
+                    b.Navigation("ActorPrincipal");
+
+                    b.Navigation("Workspace");
+                });
+
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.CliAuthRequest", b =>
                 {
                     b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "ApprovedByPrincipal")
@@ -2254,7 +2531,15 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_groups_principals_principal_id");
 
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Workspace", "Workspace")
+                        .WithMany("Groups")
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_groups_workspaces_workspace_id");
+
                     b.Navigation("Principal");
+
+                    b.Navigation("Workspace");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.InstanceSettings", b =>
@@ -2321,6 +2606,37 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.Navigation("Principal");
                 });
 
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.PermissionScheme", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Workspace", "Workspace")
+                        .WithMany("PermissionSchemes")
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_permission_schemes_workspaces_workspace_id");
+
+                    b.Navigation("Workspace");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.PermissionSchemeRule", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.PermissionScheme", "PermissionScheme")
+                        .WithMany("Rules")
+                        .HasForeignKey("PermissionSchemeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_permission_scheme_rules_permission_schemes_permission_schem~");
+
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "SubjectPrincipal")
+                        .WithMany()
+                        .HasForeignKey("SubjectPrincipalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_permission_scheme_rules_principals_subject_principal_id");
+
+                    b.Navigation("PermissionScheme");
+
+                    b.Navigation("SubjectPrincipal");
+                });
+
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.Project", b =>
                 {
                     b.HasOne("Noa.Atlas.Modules.Issues.Domain.LabelSet", "LabelSet")
@@ -2342,6 +2658,12 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_projects_projects_parent_id");
 
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.PermissionScheme", "PermissionScheme")
+                        .WithMany()
+                        .HasForeignKey("PermissionSchemeId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_projects_permission_schemes_permission_scheme_id");
+
                     b.HasOne("Noa.Atlas.Modules.Issues.Domain.Workflow", "Workflow")
                         .WithMany()
                         .HasForeignKey("WorkflowId")
@@ -2361,9 +2683,40 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
 
                     b.Navigation("Parent");
 
+                    b.Navigation("PermissionScheme");
+
                     b.Navigation("Workflow");
 
                     b.Navigation("Workspace");
+                });
+
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.ProjectPermissionOverride", b =>
+                {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "Principal")
+                        .WithMany()
+                        .HasForeignKey("PrincipalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_permission_overrides_principals_principal_id");
+
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Project", "Project")
+                        .WithMany("PermissionOverrides")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_permission_overrides_projects_project_id");
+
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.Principal", "UpdatedByPrincipal")
+                        .WithMany()
+                        .HasForeignKey("UpdatedByPrincipalId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_project_permission_overrides_principals_updated_by_principa~");
+
+                    b.Navigation("Principal");
+
+                    b.Navigation("Project");
+
+                    b.Navigation("UpdatedByPrincipal");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.ProjectStar", b =>
@@ -2668,6 +3021,12 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.Workspace", b =>
                 {
+                    b.HasOne("Noa.Atlas.Modules.Issues.Domain.PermissionScheme", "DefaultPermissionScheme")
+                        .WithMany()
+                        .HasForeignKey("DefaultPermissionSchemeId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_workspaces_permission_schemes_default_permission_scheme_id");
+
                     b.HasOne("Noa.Atlas.Modules.Issues.Domain.Workflow", "DefaultWorkflow")
                         .WithMany()
                         .HasForeignKey("DefaultWorkflowId")
@@ -2680,6 +3039,8 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_workspaces_principals_owner_principal_id");
+
+                    b.Navigation("DefaultPermissionScheme");
 
                     b.Navigation("DefaultWorkflow");
 
@@ -2730,6 +3091,11 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.Navigation("Labels");
                 });
 
+            modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.PermissionScheme", b =>
+                {
+                    b.Navigation("Rules");
+                });
+
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.Principal", b =>
                 {
                     b.Navigation("GroupProfile");
@@ -2744,6 +3110,8 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                     b.Navigation("MountedTasks");
 
                     b.Navigation("OwnedTasks");
+
+                    b.Navigation("PermissionOverrides");
                 });
 
             modelBuilder.Entity("Noa.Atlas.Modules.Issues.Domain.TaskItem", b =>
@@ -2775,9 +3143,13 @@ namespace Noa.Atlas.Modules.Issues.Data.Migrations
                 {
                     b.Navigation("Cycles");
 
+                    b.Navigation("Groups");
+
                     b.Navigation("LabelSets");
 
                     b.Navigation("Members");
+
+                    b.Navigation("PermissionSchemes");
 
                     b.Navigation("Projects");
 
